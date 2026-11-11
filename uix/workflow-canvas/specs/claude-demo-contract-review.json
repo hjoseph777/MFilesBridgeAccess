@@ -1,0 +1,25 @@
+{
+  "name": "Claude Demo - Supplier Contract Review",
+  "states": [
+    { "id": "request", "name": "Contract Request", "initial": true, "x": 40, "y": 200 },
+    { "id": "legal", "name": "Legal Review", "x": 260, "y": 200 },
+    { "id": "revision", "name": "Revision Needed", "x": 260, "y": 370 },
+    { "id": "finance", "name": "Finance Check", "x": 480, "y": 200 },
+    { "id": "executive", "name": "Executive Approval", "x": 700, "y": 200 },
+    { "id": "rejected", "name": "Rejected", "x": 700, "y": 370 },
+    { "id": "signed", "name": "Signed", "x": 920, "y": 110 },
+    { "id": "archived", "name": "Archived", "x": 1140, "y": 110 }
+  ],
+  "transitions": [
+    { "from": "request", "to": "legal", "name": "Submit" },
+    { "from": "legal", "to": "revision", "name": "Changes requested" },
+    { "from": "revision", "to": "legal", "name": "Resubmit" },
+    { "from": "legal", "to": "finance", "name": "Legal OK" },
+    { "from": "legal", "to": "rejected", "name": "Reject" },
+    { "from": "finance", "to": "revision", "name": "Budget issue" },
+    { "from": "finance", "to": "executive", "name": "Budget OK" },
+    { "from": "executive", "to": "signed", "name": "Approve" },
+    { "from": "executive", "to": "rejected", "name": "Decline" },
+    { "from": "signed", "to": "archived", "name": "Archive" }
+  ]
+}

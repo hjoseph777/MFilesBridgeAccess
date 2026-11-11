@@ -1,0 +1,171 @@
+﻿Name,Type,Layer,Confidence,Found On Tab
+Executive headline: “Replicator” hypothesis disproven,Narrative,Reference / Narrative,Confirmed,Presentation Summary
+Confirmed Conformity → Approbation mechanism,Narrative,Handoff,Confirmed,Presentation Summary
+SQL Query Vault App mechanism (GET_VENDOR_ID traced),Narrative,Backend / Data,Confirmed,Presentation Summary
+Full add-on inventory summary,Narrative,Conformity (Preflight),Confirmed,Presentation Summary
+Open items (not pretending they're closed),Narrative,Governance,Gap/TBD,Presentation Summary
+Full mapping complete — 45 states / 68 transitions,Narrative,Conformity (Preflight),Confirmed,Presentation Summary
+System Layers — front-to-back architecture,Narrative,Reference / Narrative,Confirmed,Presentation Summary
+State 101: RTE_Approval (`WFS.Conformity.Rteapproval`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 102: RTE_Duplicate found =Yes/No (`WFS.Duplicate.DuplicateInvoices`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 103: RTE_Duplicate2 (`WFS.Conformity.Userstaskcontrolbeforeapproval`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 104: RTE_InvoicesWithoutPO (`WFS.Conformity.Taskinvoiceswithoutpo`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 105: RTE_InvoicesWithPO (`WFS.Conformity.Taskinvoicewithpo`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 106: RTE_Missing Value (`WFS.Duplicate.TaskmissingValue`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 108: Rte_OtherDoc_Ctrl (`WFS.Conformity.Rteotherdoc`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 109: RTE_Statement_Ctrl (`WFS.Conformity.Rtestatement`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 110: RTE_To Trash_Ctrl (`WFS.Conformity.ToTrash`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 111: RTE_CP1 (`WFS.Conformity.Taskxtract`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 112: RTE-NewDocument_Clean_PO (`WFS.Duplicate.Newdocument`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 113: DUPLICATE_SEARCH (`WFS.Duplicate.Updduplicate`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 116: SQL_START_GET_VENDOR_ID (`WFS.Conformity.StartSqlGetvendorid`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 119: UPD_VendorID_Complete (`WFS.Duplicate.Updvendorid`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 125: Control_Before_Move To Approval ( TESTING ) (`WFS.Conformity.Userstaskcontrol`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 126: 3- Contrôle doublon (`WFS.Duplicate.Taskduplicate`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 127: Rte_Archive_Ctrl (`WFS.Conformity.Rtearchive`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 130: 1- Contrôle facture (`WFS.Duplicate.Userstaskcontrolinvoices`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 131: Trash (`WFS.Conformity.Trash`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 171: SQL_START_ SET_CREDIT_OR_INVOICE (`WFS.Conformity.Sqlcreditinvoice`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 173: SQL_START_UPDATE_CP1 (`WFS.Conformity.Testupdsqlcp1`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 174: SQL_END_UPDATE_CP1 (`WFS.Conformity.Finipdsqlcp1`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 175: UPD_CP1 (`WFS.Conformity.Updcp1`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 176: UPD_EXPORT_VENDORLIST_CP1 (`WFS.Conformity.Updexportvendorlist`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 177: WAIT_SYNCH_CSV (`WFS.Conformity.Waitsynchcsv`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 178: 2- Contrôle aprentissage (`WFS.Conformity.ControlLearning`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 179: IN_TO_UPD_CP1 (`WFS.Conformity.Intoupdcp1`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 180: OUT_TO_CTRL_DUPLICATE (`WFS.Conformity.Outduplicate`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 183: RTE_CP1_AUTO_SPLIT_DOCUMENT (`WFS.Conformity.ExportFile`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 185: UPD_To CP1 (`WFS.Conformity.Updexportcp1`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 186: OUT_TO_UPD_CP1 (`WFS.Conformity.Outexportcp1`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 188: UPD_CP1_Learning = NO (`WFS.Conformity.UpdxtractLearningNo`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 189: UPD_DUPLICATE2 (`WFS.Conformity.Updduplicate2`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 190: SQL_END_GET_VENDOR_ID (`WFS.Conformity.Sqlendgetvendorid`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 191: RTE_To Trash_Learn (`WFS.Conformity.RtetoTrash`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 192: SQL_END_ SET_CREDIT_OR_INVOICE (`WFS.Conformity.SqlendSetcreditorinvoice`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 193: SQL_ERROR__GET_VENDOR_ID (`WFS.Conformity.Sqlerrorgetvendorid`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 194: SQL_ERROR_ SET_CREDIT_OR_INVOICE (`WFS.Conformity.SqlerrorSetcreditorinvoice`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 195: SQL_ERROR_UPDATE_CP1 (`WFS.Conformity.Sqlerrorupdatecp1`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 196: Clear State (`WFS.Conformity.ClearState`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 197: RTE_To Trash_Ctrl[2] (`WFS.Conformity.RtetoTrashctrl2`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 198: Rte_Archive_Ctrl[2] (`WFS.Conformity.Rtearchivectrl2`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 200: UPD_Learn = no (`WFS.Conformity.LearnNo`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 201: UPD_Retraiter (`WFS.Conformity.UpdretraiterAvecLapprentissageExistant`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+State 209: Set RequireSplit = Y (`WFS.Conformity.SetDecoupeAutomatique`),State,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 2: RTE_Duplicate found =Yes/No → 3- Contrôle doublon (`DUPLICATE FOUND`),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 3: [*] (entry marker) → RTE-NewDocument_Clean_PO (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 5: RTE_Missing Value → 1- Contrôle facture (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 8: RTE_InvoicesWithPO → RTE_CP1 (``),VBScript Gate,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 9: RTE_InvoicesWithoutPO → RTE_CP1 (``),VBScript Gate,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 10: 1- Contrôle facture → RTE_InvoicesWithPO (`1- Facture avec PO`),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 11: 1- Contrôle facture → RTE_InvoicesWithoutPO (`2- Facture Sans PO`),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 13: 1- Contrôle facture → RTE_To Trash_Ctrl (`8- Vers corbeille`),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 17: 3- Contrôle doublon → RTE-NewDocument_Clean_PO (`1- Corriger la valeur et redémarrer`),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 18: Control_Before_Move To Approval ( TESTING ) → RTE_Approval (`1-  Send to approval (Integrator)`),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 23: RTE-NewDocument_Clean_PO → SQL_START_GET_VENDOR_ID (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 29: 1- Contrôle facture → RTE_Statement_Ctrl (`4- Envoyer au relevé`),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 30: 1- Contrôle facture → Rte_OtherDoc_Ctrl (`3- Envoyer vers un autre document`),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 31: RTE_To Trash_Ctrl → Trash (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 32: RTE_Statement_Ctrl → Trash (``),VBScript Gate,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 33: Rte_OtherDoc_Ctrl → Trash (``),VBScript Gate,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 34: RTE_Approval → Trash (``),VBScript Gate,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 35: 1- Contrôle facture → RTE_CP1 (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 36: DUPLICATE_SEARCH → RTE_Duplicate found =Yes/No (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 129: Rte_Archive_Ctrl → Trash (``),VBScript Gate,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 130: 1- Contrôle facture → Rte_Archive_Ctrl (`6- Vers Archive`),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 131: RTE_Duplicate2 → Control_Before_Move To Approval ( TESTING ) (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 147: 2- Contrôle aprentissage → IN_TO_UPD_CP1 (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 151: RTE_Duplicate2 → OUT_TO_CTRL_DUPLICATE (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 156: SQL_START_UPDATE_CP1 → SQL_END_UPDATE_CP1 (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 157: SQL_END_UPDATE_CP1 → UPD_CP1 (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 158: UPD_CP1 → UPD_EXPORT_VENDORLIST_CP1 (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 159: UPD_EXPORT_VENDORLIST_CP1 → WAIT_SYNCH_CSV (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 160: WAIT_SYNCH_CSV → 2- Contrôle aprentissage (``),VBScript Gate,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 162: 2- Contrôle aprentissage → RTE_CP1_AUTO_SPLIT_DOCUMENT (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 165: 1- Contrôle facture → UPD_To CP1 (`7- Retraiter avec l'apprentissage existant`),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 166: OUT_TO_UPD_CP1 → UPD_To CP1 (``),VBScript Gate,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 167: UPD_To CP1 → RTE_To Trash_Ctrl (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 168: RTE_CP1_AUTO_SPLIT_DOCUMENT → IN_TO_UPD_CP1 (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 174: UPD_VendorID_Complete → SQL_START_ SET_CREDIT_OR_INVOICE (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 175: RTE_CP1 → UPD_CP1_Learning = NO (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 176: UPD_CP1_Learning = NO → UPD_DUPLICATE2 (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 177: UPD_DUPLICATE2 → RTE_Duplicate2 (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 178: SQL_START_GET_VENDOR_ID → SQL_END_GET_VENDOR_ID (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 179: SQL_END_GET_VENDOR_ID → UPD_VendorID_Complete (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 180: RTE_To Trash_Learn → Trash (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 181: 2- Contrôle aprentissage → RTE_To Trash_Learn (`4- Vers corbeille`),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 182: SQL_END_ SET_CREDIT_OR_INVOICE → RTE_Missing Value (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 183: SQL_END_ SET_CREDIT_OR_INVOICE → RTE_Missing Value (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 184: SQL_END_ SET_CREDIT_OR_INVOICE → DUPLICATE_SEARCH (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 185: SQL_START_ SET_CREDIT_OR_INVOICE → SQL_END_ SET_CREDIT_OR_INVOICE (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 186: SQL_START_GET_VENDOR_ID → SQL_ERROR__GET_VENDOR_ID (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 188: SQL_START_ SET_CREDIT_OR_INVOICE → SQL_ERROR_ SET_CREDIT_OR_INVOICE (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 190: SQL_START_UPDATE_CP1 → SQL_ERROR_UPDATE_CP1 (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 191: SQL_ERROR_UPDATE_CP1 → SQL_START_UPDATE_CP1 (`RETRY_ SQL_START_UPDATE_CP1`),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 192: SQL_ERROR__GET_VENDOR_ID → SQL_START_GET_VENDOR_ID (`RETRY_SQL_START_GET_VENDOR_ID`),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 193: SQL_ERROR_ SET_CREDIT_OR_INVOICE → SQL_START_ SET_CREDIT_OR_INVOICE (`RETRY_SQL_START_ SET_CREDIT_OR_INVOICE`),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 194: 3- Contrôle doublon → RTE_To Trash_Ctrl[2] (`5- Vers corbeille`),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 195: 3- Contrôle doublon → Rte_Archive_Ctrl[2] (`4- Vers Archive`),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 196: RTE_To Trash_Ctrl[2] → Trash (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 197: Rte_Archive_Ctrl[2] → Trash (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 202: 2- Contrôle aprentissage → UPD_Learn = no (`1- Apprentissage complété`),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 203: UPD_Learn = no → RTE_Duplicate2 (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 204: 2- Contrôle aprentissage → UPD_Retraiter (`2- Retraiter avec l'apprentissage existant`),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 205: UPD_Retraiter → IN_TO_UPD_CP1 (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 215: RTE-NewDocument_Clean_PO → UPD_VendorID_Complete (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 216: RTE_Duplicate found =Yes/No → 1- Contrôle facture (`DUPLICATE NOT FOUND`),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 217: 3- Contrôle doublon → RTE_InvoicesWithPO (`2- Facture avec bon de commande corrigée`),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 218: 3- Contrôle doublon → RTE_InvoicesWithoutPO (`3- Facture sans bon de commande corrigée`),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 219: 1- Contrôle facture → Set RequireSplit = Y (`5- Séparation Automatique`),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 220: Set RequireSplit = Y → RTE_CP1 (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 222: RTE_CP1 → SQL_START_UPDATE_CP1 (`CP1-Learning = Oui`),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+Transition 223: RTE_CP1 → SQL_START_UPDATE_CP1 (``),Transition,Conformity (Preflight),Confirmed,Workflow & State Machine
+VBScript source for transition 8,VBScript Gate,Conformity (Preflight),Confirmed,VBScript Reference
+VBScript source for transition 9,VBScript Gate,Conformity (Preflight),Confirmed,VBScript Reference
+VBScript source for transition 32,VBScript Gate,Conformity (Preflight),Confirmed,VBScript Reference
+VBScript source for transition 33,VBScript Gate,Conformity (Preflight),Confirmed,VBScript Reference
+VBScript source for transition 34,VBScript Gate,Conformity (Preflight),Confirmed,VBScript Reference
+VBScript source for transition 129,VBScript Gate,Conformity (Preflight),Confirmed,VBScript Reference
+VBScript source for transition 160,VBScript Gate,Conformity (Preflight),Confirmed,VBScript Reference
+VBScript source for transition 166,VBScript Gate,Conformity (Preflight),Confirmed,VBScript Reference
+SQL call: Search Vendor & LearningCP1,SQL Call,Backend / Data,Confirmed,SQL Reference
+SQL call: Update_Vendor_info,SQL Call,Backend / Data,Confirmed,SQL Reference
+SQL call: Update_Vendor_CP1_Learning,SQL Call,Backend / Data,Confirmed,SQL Reference
+SQL call: Credit or Invoice and CleanInvoiceNo,SQL Call,Backend / Data,Confirmed,SQL Reference
+SQL call: Facture ou Credit,SQL Call,Backend / Data,Confirmed,SQL Reference
+SQL call: Clean Invoice No,SQL Call,Backend / Data,Confirmed,SQL Reference
+SQL call: Update Vendor CP1,SQL Call,Backend / Data,Confirmed,SQL Reference
+Add-on: ConformityVaultApplication,Add-on,Conformity (Preflight),Confirmed,Add-ons & Modules
+Add-on: M-Files Vault Toolbox,Add-on,Handoff,Confirmed,Add-ons & Modules
+Add-on: AP Extension Refonte,Add-on,Excluded / Not Installed,Excluded from scope,Add-ons & Modules
+Add-on: AP Extension Configurator,Add-on,Excluded / Not Installed,Excluded from scope,Add-ons & Modules
+Add-on: M-Files OLE DB External Object Type Connector,Add-on,Backend / Data,Confirmed,Add-ons & Modules
+Add-on: M-Files Aino,Add-on,Reference / Narrative,Confirmed,Add-ons & Modules
+Add-on: M-Files Custom Agents,Add-on,Reference / Narrative,Confirmed,Add-ons & Modules
+Add-on: M-Files Metadata Agent,Add-on,Reference / Narrative,Confirmed,Add-ons & Modules
+Add-on: M-Files Metadata Agent at Scale,Add-on,Reference / Narrative,Confirmed,Add-ons & Modules
+Add-on: HTTP Caller,Add-on,Excluded / Not Installed,Confirmed,Add-ons & Modules
+Add-on: M-Files Property Calculator,Add-on,Excluded / Not Installed,Confirmed,Add-ons & Modules
+"Add-on: SCOPE CORRECTION: this confirmed inventory is specific to CONFORMITY_3.05 and differs meaningfully from the 14-entry manifest recorded for Conformity_CP1 (which included HTTP Caller, M-Files Compliance Kit/UI, M-Files Property Calculator — none of which are installed here). Earlier notes assumed a shared add-on set across vaults with just different configuration; that assumption does not hold for V3.05 — the actual line-up differs.",Add-on,Reference / Narrative,Confirmed,Add-ons & Modules
+Add-on (ruled out): M-Files Property Calculator,Add-on,Excluded / Not Installed,Ruled Out,Add-ons & Modules
+"Add-on (ruled out): SCOPE CORRECTION: this confirmed inventory is specific to CONFORMITY_3.05 and differs meaningfully from the 14-entry manifest recorded for Conformity_CP1 (which included HTTP Caller, M-Files Compliance Kit/UI, M-Files Property Calculator — none of which are installed here). Earlier notes assumed a shared add-on set across vaults with just different configuration; that assumption does not hold for V3.05 — the actual line-up differs.",Add-on,Excluded / Not Installed,Ruled Out,Add-ons & Modules
+Property: None (None),Property Definition,Backend / Data,Confirmed,Data Model (pointer)
+Property: None (None),Property Definition,Backend / Data,Confirmed,Data Model (pointer)
+Property: None (None),Property Definition,Backend / Data,Confirmed,Data Model (pointer)
+"Property: DatabaseName, DatabaseServerName, TableNameMASTERDATA, TableNameMASTERDATE, OutputFilePathPROD, OutputFilePathLEARN, ObjectID, DBmanager (nvarchar)",Property Definition,Backend / Data,Looks like the routing config telling the SQL Query Vault App which master/learning table to use per ObjectID — likely central to per-customer/per-vault branching. Worth checking if ObjectID here is an M-Files object type ID.,Data Model (pointer)
+Full property catalog (~51 referenced) — see external MFilesPropertiesMap.xlsx,Property Definition,Reference / Narrative,Gap/TBD,Data Model (pointer)
+"(pass-through views over CloudBIStaging.dbo.src_*): SQL Views: view_fournisseur, view_FactureDetail/Entete, view_ComptesGl, view_GroupeProduit, view_Produit, view_Projets, view_ReglementDetail/Entete",Database Object,Backend / Data,"A SEPARATE staging database (CloudBIStaging) feeds these views via an apparent ETL layer. facture=invoice, reglement=payment/settlement, comptes GL=general ledger. Likely where invoice/payment/GL data originates before Conformity touches it — worth tracing what populates CloudBIStaging.dbo.src_*.",Data Model (pointer)
+"ACT-001: Dangling Target State ID 114 — CONFIRMED real, not a mapping gap. Move…",Action Item,Governance,Resolved,Action Items & Risk Matrix
+ACT-002: 365-Day TriggerInDays — CONFIRMED not a one-off. Pulled TriggerInDays …,Action Item,Governance,Resolved,Action Items & Risk Matrix
+ACT-003: Unresolved Transition GUID {5E557377-0F79-4A51-8DFD-EF2AF3FEFF0D} — CO…,Action Item,Governance,Resolved,Action Items & Risk Matrix
+ACT-004: Destination Vault Naming Inconsistency — still unresolved which live v…,Action Item,Governance,Under Review,Action Items & Risk Matrix
+ACT-005: Security Governance — Plaintext Credential Columns: MfilesData.Company…,Action Item,Governance,Open,Action Items & Risk Matrix
+"ACT-006: SQL_ERROR state logic bug: all three SQL_ERROR_* states (193, 194, 195…",Action Item,Governance,Open,Action Items & Risk Matrix
+"ACT-007: Alias/workflow naming split is wider than first flagged: states 102, 1…",Action Item,Governance,Open,Action Items & Risk Matrix
+ACT-008: ReplicationV3 sibling vault ({A1F2138A-...}) not investigated — stayed…,Action Item,Governance,Open,Action Items & Risk Matrix
+ACT-009: Confidentiality-exclusion mechanism corrected: Harry's earlier shortha…,Action Item,Governance,Resolved,Action Items & Risk Matrix
+"ACT-010: “Replicator” naming origin reframed — real artifact found, not the wor…",Action Item,Governance,Resolved,Action Items & Risk Matrix
+"ACT-011: DEBUGSQL = YES in PRODUCTION, not just DEV — real, live finding, not s…",Action Item,Governance,Open,Action Items & Risk Matrix
+ACT-012: Workflow Visual Notation — final COM-level resolution (2026-09-22 live…,Action Item,Governance,Resolved,Action Items & Risk Matrix
+"ACT-013: State-icon-color name-prefix convention is VAULT-SPECIFIC, not portabl…",Action Item,Governance,Resolved,Action Items & Risk Matrix
+"ACT-014: RESOLVED (2026-09-22, closing pass) — the underlying premise was wrong…",Action Item,Governance,Resolved,Action Items & Risk Matrix
+"ACT-015: Icon-consistency QA scan (blind, hash-based, all 45 states, data-deriv…",Action Item,Governance,Confirmed,Action Items & Risk Matrix

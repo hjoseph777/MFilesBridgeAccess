@@ -1,0 +1,9 @@
+﻿Transition ID,Source -> Target,What it likely gates,Script file,Status
+8,RTE_InvoicesWithPO → RTE_CP1 (``),Only allows advancing a with-PO invoice to RTE_CP1 once ≥1 minute has elapsed since the object was created.,scripts/transition-8.vbs,Confirmed
+9,RTE_InvoicesWithoutPO → RTE_CP1 (``),Identical 1-minute-since-creation throttle for without-PO invoices advancing to RTE_CP1.,scripts/transition-9.vbs,Confirmed
+32,RTE_Statement_Ctrl → Trash (``),Statement-control documents only move to Trash after a 1-minute delay since creation.,scripts/transition-32.vbs,Confirmed
+33,Rte_OtherDoc_Ctrl → Trash (``),Same 1-minute delay before “other document” control moves to Trash.,scripts/transition-33.vbs,Confirmed
+34,RTE_Approval → Trash (``),"OUTLIER: an approval-stage document only moves to Trash after 2 minutes — every other instance of this pattern uses 1 minute; not explained, reported as-is.",scripts/transition-34.vbs,Confirmed
+129,Rte_Archive_Ctrl → Trash (``),Archive-control documents move to Trash after a 1-minute delay.,scripts/transition-129.vbs,Confirmed
+160,WAIT_SYNCH_CSV → 2- Contrôle aprentissage (``),The one instance where this pattern matches its own state's name — waits 1 minute (presumably for the CSV sync to actually land) before entering learning-control.,scripts/transition-160.vbs,Confirmed
+166,OUT_TO_UPD_CP1 → UPD_To CP1 (``),1-minute delay before advancing into the CP1 update state.,scripts/transition-166.vbs,Confirmed

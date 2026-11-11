@@ -1,0 +1,17 @@
+{
+  "startedAt": "2026-11-10T12:24:04.3709844-05:00",
+  "vaultName": "test",
+  "vaultGuid": "{A81EA5C5-46E7-43B7-825C-89C658900A74}",
+  "workflowName": "Bridge Test - 2026-11-10 08:36",
+  "operator": "DESKTOP-DKCS42P\\Owner",
+  "steps": [
+    "created property 1057 'Bridge Test Amount'",
+    "created workflow shell 111",
+    "added 4 states",
+    "added 5 transitions",
+    "wrote LayoutData (4 state positions read back)"
+  ],
+  "workflowId": 111,
+  "finishedAt": "2026-11-10T12:24:06.3019087-05:00",
+  "result": "created"
+}

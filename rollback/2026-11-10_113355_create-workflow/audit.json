@@ -1,0 +1,16 @@
+{
+  "startedAt": "2026-11-10T11:33:55.8876244-05:00",
+  "vaultName": "test",
+  "vaultGuid": "{A81EA5C5-46E7-43B7-825C-89C658900A74}",
+  "workflowName": "Demotest",
+  "operator": "DESKTOP-DKCS42P\\Owner",
+  "steps": [
+    "created workflow shell 110",
+    "added 7 states",
+    "added 9 transitions",
+    "wrote LayoutData (7 state positions read back)"
+  ],
+  "workflowId": 110,
+  "finishedAt": "2026-11-10T11:33:58.3873755-05:00",
+  "result": "created"
+}

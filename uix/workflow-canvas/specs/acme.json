@@ -1,0 +1,65 @@
+{
+  "name": "Acme",
+  "properties": [
+    { "name": "Contract Amount", "dataType": "floating" }
+  ],
+  "states": [
+    { "id": "received", "name": "Contract Received", "initial": true, "x": 40, "y": 220 },
+    { "id": "lead", "name": "Team Lead Review", "x": 280, "y": 100 },
+    { "id": "director", "name": "Director Review", "x": 280, "y": 340 },
+    { "id": "changes", "name": "Changes Requested", "x": 40, "y": 460 },
+    { "id": "legal", "name": "Legal Check", "x": 520, "y": 220 },
+    { "id": "declined", "name": "Declined", "x": 520, "y": 460 },
+    { "id": "active", "name": "Contract Active", "x": 760, "y": 220 }
+  ],
+  "transitions": [
+    {
+      "from": "received", "to": "lead", "name": "Amount < $10,000",
+      "automatic": true,
+      "condition": { "property": "Contract Amount", "operator": "<", "value": 10000 },
+      "description": "Automatic: moves to Team Lead Review as soon as Contract Amount is less than 10,000."
+    },
+    {
+      "from": "received", "to": "director", "name": "Amount >= $10,000",
+      "automatic": true,
+      "condition": { "property": "Contract Amount", "operator": ">=", "value": 10000 },
+      "description": "Automatic: moves to Director Review as soon as Contract Amount is 10,000 or more."
+    },
+    {
+      "from": "lead", "to": "legal", "name": "Approve for Legal",
+      "description": "Manual: the team lead must review the terms and confirm the contract can go to Legal."
+    },
+    {
+      "from": "lead", "to": "changes", "name": "Request Changes",
+      "description": "Manual: the team lead must specify the terms the vendor has to change."
+    },
+    {
+      "from": "lead", "to": "declined", "name": "Decline",
+      "description": "Manual: the team lead must decide the contract should not go ahead."
+    },
+    {
+      "from": "director", "to": "legal", "name": "Approve for Legal",
+      "description": "Manual: the director must review the terms and amount and confirm the contract can go to Legal."
+    },
+    {
+      "from": "director", "to": "changes", "name": "Request Changes",
+      "description": "Manual: the director must specify the terms the vendor has to change."
+    },
+    {
+      "from": "director", "to": "declined", "name": "Decline",
+      "description": "Manual: the director must decide the contract should not go ahead."
+    },
+    {
+      "from": "changes", "to": "received", "name": "Resubmit",
+      "description": "Manual: the requester must upload the revised contract; it is then routed again by amount."
+    },
+    {
+      "from": "legal", "to": "active", "name": "Legal Approves",
+      "description": "Manual: Legal must confirm the contract terms are compliant before it becomes active."
+    },
+    {
+      "from": "legal", "to": "declined", "name": "Legal Declines",
+      "description": "Manual: Legal must record why the contract cannot be accepted."
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "name": "Acme - NDA",
+  "states": [
+    { "id": "draft", "name": "Draft", "initial": true, "x": 40, "y": 200,
+      "description": "The customer drafts the NDA and sends it to Acme; a Contract Manager files it here (spec 1.3.2)." },
+    { "id": "review", "name": "In Review", "x": 280, "y": 200,
+      "description": "One or several Acme employees, typically a manager, check that the NDA terms are acceptable for Acme (spec 1.3.5)." },
+    { "id": "employee-sign", "name": "Awaiting Employee Signature", "x": 520, "y": 200,
+      "description": "Notify the Employee who is the subject of the NDA that they have an NDA to sign (spec 1.3.6)." },
+    { "id": "signed", "name": "Signed", "x": 800, "y": 200,
+      "description": "Signed by the Employee. Requires Effective Date, converts the document to PDF, and prevents editing. NDAs never expire (spec 1.3.2, 1.3.6)." },
+    { "id": "discarded", "name": "Discarded", "x": 280, "y": 400,
+      "description": "Obsolete before signing: kept, never deleted. Can be returned to drafting (spec 1.3.9)." }
+  ],
+  "transitions": [
+    { "from": "draft", "to": "review", "name": "Send for Review",
+      "description": "Manual: a Contract Manager must send the customer's NDA to the reviewer(s)." },
+    { "from": "review", "to": "employee-sign", "name": "Terms Accepted",
+      "description": "Manual: the reviewer must confirm the NDA terms are acceptable for Acme." },
+    { "from": "review", "to": "draft", "name": "Terms Not Acceptable",
+      "description": "Manual: the reviewer must record which terms Acme cannot accept; the NDA goes back to the customer." },
+    { "from": "employee-sign", "to": "signed", "name": "Sign NDA",
+      "description": "Manual: the Employee who is the subject of the NDA must sign it and enter the Effective Date." },
+    { "from": "draft", "to": "discarded", "name": "Discard",
+      "description": "Manual: a Contract Manager must decide the NDA is obsolete." },
+    { "from": "review", "to": "discarded", "name": "Discard",
+      "description": "Manual: a Contract Manager must decide the NDA is obsolete." },
+    { "from": "employee-sign", "to": "discarded", "name": "Discard",
+      "description": "Manual: a Contract Manager must decide the NDA is obsolete." },
+    { "from": "discarded", "to": "draft", "name": "Return to Drafting",
+      "description": "Manual: a Contract Manager must decide to revive the discarded NDA." }
+  ]
+}

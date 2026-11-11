@@ -1,0 +1,11 @@
+{
+  "startedAt": "2026-11-10T12:59:56.2518238-05:00",
+  "vaultName": "test",
+  "vaultGuid": "{A81EA5C5-46E7-43B7-825C-89C658900A74}",
+  "target": "property",
+  "targetId": 1058,
+  "nameChecked": "Bridge Test Amount",
+  "operator": "DESKTOP-DKCS42P\\Owner",
+  "result": "deleted",
+  "finishedAt": "2026-11-10T12:59:56.3345569-05:00"
+}

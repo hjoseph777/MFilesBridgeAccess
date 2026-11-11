@@ -1,0 +1,41 @@
+html, body {
+  margin: 0;
+  height: 100%;
+  font-family: 'Segoe UI', Tahoma, sans-serif;
+  background: #ffffff;
+  color: #1f2933;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+#bar {
+  display: flex;
+  gap: 16px;
+  align-items: baseline;
+  padding: 8px 12px;
+  border-bottom: 1px solid #d9dee5;
+}
+
+#title {
+  font-weight: 600;
+}
+
+#status {
+  font-size: 12px;
+  color: #52606d;
+}
+
+#status.error {
+  color: #b42318;
+}
+
+/* The canvas fills whatever the popup gives it; canvas.js matches the backing store to this size. */
+#wf-canvas {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: block;
+}

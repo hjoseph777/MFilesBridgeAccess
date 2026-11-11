@@ -1,0 +1,61 @@
+{
+  "name": "Claude Demo 3 - Contract Routing",
+  "properties": [
+    { "name": "Contract Amount", "dataType": "floating" }
+  ],
+  "states": [
+    { "id": "request", "name": "Contract Request", "initial": true, "x": 40, "y": 220 },
+    { "id": "initial-review", "name": "Initial Review", "x": 280, "y": 100 },
+    { "id": "executive-review", "name": "Executive Review", "x": 280, "y": 340 },
+    { "id": "revision", "name": "Revision Needed", "x": 40, "y": 460 },
+    { "id": "approved", "name": "Approved", "x": 540, "y": 220 },
+    { "id": "rejected", "name": "Rejected", "x": 540, "y": 460 },
+    { "id": "signed", "name": "Contract Signed", "x": 780, "y": 220 }
+  ],
+  "transitions": [
+    {
+      "from": "request", "to": "initial-review", "name": "Amount < $3,000",
+      "automatic": true,
+      "condition": { "property": "Contract Amount", "operator": "<", "value": 3000 },
+      "description": "Automatic: moves to Initial Review as soon as Contract Amount is less than 3,000."
+    },
+    {
+      "from": "request", "to": "executive-review", "name": "Amount >= $3,000",
+      "automatic": true,
+      "condition": { "property": "Contract Amount", "operator": ">=", "value": 3000 },
+      "description": "Automatic: moves to Executive Review as soon as Contract Amount is 3,000 or more."
+    },
+    {
+      "from": "initial-review", "to": "approved", "name": "Approve",
+      "description": "Manual: the reviewer confirms the terms and the amount are acceptable."
+    },
+    {
+      "from": "initial-review", "to": "revision", "name": "Request changes",
+      "description": "Manual: the reviewer finds terms that must change before approval."
+    },
+    {
+      "from": "initial-review", "to": "rejected", "name": "Reject",
+      "description": "Manual: the reviewer decides the contract should not go ahead."
+    },
+    {
+      "from": "executive-review", "to": "approved", "name": "Approve",
+      "description": "Manual: the executive confirms the terms and the amount are acceptable."
+    },
+    {
+      "from": "executive-review", "to": "revision", "name": "Request changes",
+      "description": "Manual: the executive finds terms that must change before approval."
+    },
+    {
+      "from": "executive-review", "to": "rejected", "name": "Reject",
+      "description": "Manual: the executive decides the contract should not go ahead."
+    },
+    {
+      "from": "revision", "to": "request", "name": "Resubmit",
+      "description": "Manual: the requester has made the changes; the contract is routed again by amount."
+    },
+    {
+      "from": "approved", "to": "signed", "name": "Sign",
+      "description": "Manual: the signatory confirms the contract has been signed."
+    }
+  ]
+}

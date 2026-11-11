@@ -1,0 +1,57 @@
+{
+  "name": "Demotest",
+  "properties": [
+    { "name": "Contract Amount", "dataType": "floating" }
+  ],
+  "states": [
+    { "id": "draft", "name": "Draft", "initial": true, "x": 40, "y": 220 },
+    { "id": "submitted", "name": "Submitted", "x": 280, "y": 220 },
+    { "id": "manager-review", "name": "Manager Review", "x": 520, "y": 100 },
+    { "id": "director-review", "name": "Director Review", "x": 520, "y": 340 },
+    { "id": "approved", "name": "Approved", "x": 780, "y": 220 },
+    { "id": "rejected", "name": "Rejected", "x": 780, "y": 480 },
+    { "id": "archived", "name": "Archived", "x": 1020, "y": 220 }
+  ],
+  "transitions": [
+    {
+      "from": "draft", "to": "submitted", "name": "Submit",
+      "description": "Manual: the author confirms the document is complete and submits it."
+    },
+    {
+      "from": "submitted", "to": "manager-review", "name": "Amount < $5,000",
+      "automatic": true,
+      "condition": { "property": "Contract Amount", "operator": "<", "value": 5000 },
+      "description": "Automatic: moves to Manager Review as soon as Contract Amount is less than 5,000."
+    },
+    {
+      "from": "submitted", "to": "director-review", "name": "Amount >= $5,000",
+      "automatic": true,
+      "condition": { "property": "Contract Amount", "operator": ">=", "value": 5000 },
+      "description": "Automatic: moves to Director Review as soon as Contract Amount is 5,000 or more."
+    },
+    {
+      "from": "manager-review", "to": "approved", "name": "Approve",
+      "description": "Manual: the manager confirms the document and amount are acceptable."
+    },
+    {
+      "from": "manager-review", "to": "rejected", "name": "Reject",
+      "description": "Manual: the manager decides the document should not go ahead."
+    },
+    {
+      "from": "director-review", "to": "approved", "name": "Approve",
+      "description": "Manual: the director confirms the document and amount are acceptable."
+    },
+    {
+      "from": "director-review", "to": "rejected", "name": "Reject",
+      "description": "Manual: the director decides the document should not go ahead."
+    },
+    {
+      "from": "rejected", "to": "draft", "name": "Rework",
+      "description": "Manual: the author reopens the document to make changes and resubmit."
+    },
+    {
+      "from": "approved", "to": "archived", "name": "Archive",
+      "description": "Manual: the records owner confirms the approved document can be archived."
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<application xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.m-files.com/schemas/appdef-client-v5.xsd">
+  <guid>27631501-530D-4033-88E4-076F636ACEE8</guid>
+  <name>ProvisioningAI Workflow Canvas</name>
+  <version>0.2</version>
+  <description>Display-only canvas that draws a workflow (states and transitions) from a JSON spec. Reads and writes nothing in the vault.</description>
+  <publisher>ProvisioningAI</publisher>
+  <enabled-by-default>true</enabled-by-default>
+  <modules>
+    <module environment="shellui">
+      <file>main.js</file>
+    </module>
+  </modules>
+  <dashboards>
+    <dashboard id="WorkflowCanvas">
+      <content>canvas.html</content>
+    </dashboard>
+  </dashboards>
+</application>

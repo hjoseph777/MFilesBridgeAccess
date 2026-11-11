@@ -1,0 +1,12 @@
+#!/bin/sh
+# encoding: ASCII only (no BOM). Blocks a commit if any scripts/*.ps1 file
+# contains a byte above 0x7F, so every script keeps parsing under
+# Windows PowerShell 5.1 as well as PowerShell 7+.
+# Activate once per clone with: git config core.hooksPath .githooks
+repo_root=$(git rev-parse --show-toplevel) || exit 1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$repo_root/scripts/check-ascii.ps1"
+status=$?
+if [ $status -ne 0 ]; then
+    echo "pre-commit: non-ASCII bytes found in scripts/*.ps1 (see above). Commit blocked." >&2
+fi
+exit $status

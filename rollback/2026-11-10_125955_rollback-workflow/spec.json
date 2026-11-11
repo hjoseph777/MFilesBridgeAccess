@@ -1,0 +1,26 @@
+{
+  "name": "Bridge Test - 2026-11-10 08:36",
+  "properties": [
+    { "name": "Bridge Test Amount", "dataType": "floating" }
+  ],
+  "states": [
+    { "id": "draft", "name": "Draft", "x": 100, "y": 100 },
+    { "id": "review", "name": "Review", "x": 300, "y": 100 },
+    { "id": "approved", "name": "Approved", "x": 500, "y": 100 },
+    { "id": "rejected", "name": "Rejected", "x": 300, "y": 250 }
+  ],
+  "transitions": [
+    { "from": "draft", "to": "review", "name": "Submit",
+      "description": "Manual: the author submits the draft for review." },
+    { "from": "review", "to": "approved", "name": "Approve",
+      "description": "Manual: the reviewer approves the document." },
+    { "from": "review", "to": "approved", "name": "Auto-approve over 1000",
+      "automatic": true,
+      "condition": { "property": "Bridge Test Amount", "operator": ">=", "value": 1000 },
+      "description": "Automatic: moves to Approved as soon as Bridge Test Amount is 1000 or more." },
+    { "from": "review", "to": "rejected", "name": "Reject",
+      "description": "Manual: the reviewer rejects the document." },
+    { "from": "rejected", "to": "draft", "name": "Return to draft",
+      "description": "Manual: the author takes the rejected document back to Draft for changes." }
+  ]
+}

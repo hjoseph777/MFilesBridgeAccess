@@ -1,0 +1,2 @@
+﻿Date,Symptom/Error,Root Cause,Solution/Workaround,Vault/Module,Log Reference,Lesson Learned
+2026-09-xx (example),Validation rule not firing,"Rule set to ""After check-in"" instead of ""Before""",Changed trigger event to Before check-in,CP1,n/a,Always check trigger timing first

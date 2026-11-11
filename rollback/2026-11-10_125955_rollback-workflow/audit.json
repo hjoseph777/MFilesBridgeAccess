@@ -1,0 +1,11 @@
+{
+  "startedAt": "2026-11-10T12:59:55.7522648-05:00",
+  "vaultName": "test",
+  "vaultGuid": "{A81EA5C5-46E7-43B7-825C-89C658900A74}",
+  "target": "workflow",
+  "targetId": 112,
+  "nameChecked": "Bridge Test - 2026-11-10 08:36",
+  "operator": "DESKTOP-DKCS42P\\Owner",
+  "result": "deleted",
+  "finishedAt": "2026-11-10T12:59:55.8824963-05:00"
+}

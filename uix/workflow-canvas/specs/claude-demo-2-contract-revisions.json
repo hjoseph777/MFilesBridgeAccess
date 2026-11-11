@@ -1,0 +1,24 @@
+{
+  "name": "Claude Demo 2 - Contract Revisions",
+  "states": [
+    { "id": "request", "name": "Contract Request", "initial": true, "x": 40, "y": 220 },
+    { "id": "initial-review", "name": "Initial Review", "x": 280, "y": 100 },
+    { "id": "executive-review", "name": "Executive Review", "x": 280, "y": 340 },
+    { "id": "revision", "name": "Revision Needed", "x": 40, "y": 460 },
+    { "id": "approved", "name": "Approved", "x": 540, "y": 220 },
+    { "id": "rejected", "name": "Rejected", "x": 540, "y": 460 },
+    { "id": "signed", "name": "Contract Signed", "x": 780, "y": 220 }
+  ],
+  "transitions": [
+    { "from": "request", "to": "initial-review", "name": "Under $3,000" },
+    { "from": "request", "to": "executive-review", "name": "$3,000 or more" },
+    { "from": "initial-review", "to": "approved", "name": "Approve" },
+    { "from": "initial-review", "to": "revision", "name": "Request changes" },
+    { "from": "initial-review", "to": "rejected", "name": "Reject" },
+    { "from": "executive-review", "to": "approved", "name": "Approve" },
+    { "from": "executive-review", "to": "revision", "name": "Request changes" },
+    { "from": "executive-review", "to": "rejected", "name": "Reject" },
+    { "from": "revision", "to": "request", "name": "Resubmit" },
+    { "from": "approved", "to": "signed", "name": "Sign" }
+  ]
+}

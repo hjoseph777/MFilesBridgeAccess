@@ -1,0 +1,5 @@
+# Local secrets and machine-only files (PRD section 10, rule 7). Never commit.
+local/
+
+# Editor/backup leftovers
+*.bak
