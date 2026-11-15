@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "mfiles-bridge": {
+      "command": "C:\\Users\\50594893\\AppData\\Local\\MFilesBridge\\venv\\Scripts\\python.exe",
+      "args": [
+        "C:\\Users\\50594893\\OneDrive - Xerox\\Documents\\Xerox\\MFilesBridgeAccess\\mcp\\server.py"
+      ],
+      "env": {}
+    }
+  }
+}

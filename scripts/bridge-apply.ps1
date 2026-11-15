@@ -1,0 +1,1545 @@
+param(
+    [string]$PlanId,
+    [string]$Rollback,
+    [string]$Readback,
+    [switch]$Status,
+    [switch]$Apply,
+    [string]$ApprovalFile,
+    [switch]$Json
+)
+
+. "$PSScriptRoot\_mfiles-common.ps1"
+. "$PSScriptRoot\lib\bridge-guard.ps1"
+
+# Steps 8b, 8c and 8d: apply and rollback for value lists, values, object types, property definitions,
+# workflows, states, (manual) transitions and classes.
+$ErrorActionPreference = 'Stop'
+$ExpectedVaultName = 'testVault'
+$ExpectedVaultGuid = [guid]'{A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2}'
+$PlanDirectory = Join-Path $PSScriptRoot '..\local\plans'
+$JournalDirectory = Join-Path $PSScriptRoot '..\local\applied'
+$ApprovalDirectory = Join-Path $PSScriptRoot '..\local\approvals'
+$ApprovalMinutes = 15
+$script:consumedApproval = $null
+$SupportedKinds = @('valueList', 'value', 'objectType', 'propertyDef', 'workflow', 'state', 'transition', 'class')
+# Property 0 (name or title) and the 11 system properties; class readback ignores them.
+$SystemPropertyIds = @(0, 20, 21, 22, 23, 24, 25, 30, 31, 32, 89, 101)
+$NamePropertyName = 'Name or title'
+$DataTypes = @{ Text = 1; Integer = 2; Floating = 3; Date = 5; Timestamp = 7; Boolean = 8; Lookup = 9; MultiSelectLookup = 10; MultiLineText = 13 }
+$result = [ordered]@{
+    command = 'apply'; ok = $false; bridgeVersion = '0.1.0'
+    blueprintVersion = ''; vault = ''; startedAt = [DateTime]::UtcNow.ToString('o')
+    planId = ''; dryRun = $true
+    items = [System.Collections.Generic.List[object]]::new()
+    readback = [System.Collections.Generic.List[object]]::new()
+    observations = [System.Collections.Generic.List[object]]::new()
+    counts = [ordered]@{}
+    rollbackRemoved = [System.Collections.Generic.List[object]]::new()
+    rollbackRemaining = [System.Collections.Generic.List[object]]::new()
+    countsCheck = $null
+    errors = [System.Collections.Generic.List[object]]::new()
+    warnings = [System.Collections.Generic.List[object]]::new()
+    auditFolder = ''
+}
+
+function Add-Error([string]$Code, [string]$Message, [string]$Where) {
+    $result.errors.Add([ordered]@{ code = $Code; message = $Message; where = $Where })
+}
+
+function Add-Warning([string]$Code, [string]$Message, [string]$Where) {
+    $result.warnings.Add([ordered]@{ code = $Code; message = $Message; where = $Where })
+}
+
+function Add-Item([string]$Kind, [string]$Key, [string]$Name, [string]$Action, [string]$Reason, $VaultId = $null) {
+    $item = [ordered]@{ kind = $Kind; key = $Key; name = $Name; action = $Action; reason = $Reason }
+    if ($null -ne $VaultId) { $item.vaultId = [int]$VaultId }
+    $result.items.Add($item)
+}
+
+function New-BridgeError([string]$Code, [string]$Message) {
+    $exception = [System.InvalidOperationException]::new($Message)
+    $exception.Data['Code'] = $Code
+    return $exception
+}
+
+function Finish-Result {
+    $result.ok = $result.errors.Count -eq 0
+    if ($Json) {
+        $result | ConvertTo-Json -Depth 100 -Compress
+    } else {
+        foreach ($field in @('command', 'ok', 'dryRun', 'bridgeVersion', 'blueprintVersion', 'vault', 'planId', 'startedAt', 'auditFolder')) {
+            Write-Output ("{0}: {1}" -f $field, $result[$field])
+        }
+        foreach ($name in $result.counts.Keys) {
+            $c = $result.counts[$name]
+            Write-Output ("counts {0}: value lists={1}, object types={2}, properties={3}, classes={4}, workflows={5}, metadata version={6}" -f
+                $name, $c.valueLists, $c.objectTypes, $c.properties, $c.classes, $c.workflows, $c.metadataVersion)
+        }
+        foreach ($item in $result.items) {
+            $id = if ($item.Contains('vaultId')) { $item.vaultId } else { '' }
+            Write-Output ("item: kind={0}; key={1}; action={2}; reason={3}; vaultId={4}" -f $item.kind, $item.key, $item.action, $item.reason, $id)
+        }
+        foreach ($line in $result.readback) {
+            Write-Output ("readback: kind={0}; key={1}; vaultId={2}; status={3}; detail={4}" -f $line.kind, $line.key, $line.vaultId, $line.status, $line.detail)
+        }
+        foreach ($observation in $result.observations) {
+            Write-Output ("observation: {0}" -f ($observation | ConvertTo-Json -Depth 10 -Compress))
+        }
+        foreach ($line in $result.rollbackRemoved) {
+            Write-Output ("removed: kind={0}; key={1}; vaultId={2}; reason={3}" -f $line.kind, $line.key, $line.vaultId, $line.reason)
+        }
+        foreach ($line in $result.rollbackRemaining) {
+            Write-Output ("remaining: kind={0}; key={1}; vaultId={2}; reason={3}" -f $line.kind, $line.key, $line.vaultId, $line.reason)
+        }
+        if ($null -ne $result.countsCheck) {
+            $deltaText = if ($result.countsCheck.delta.Count -eq 0) { 'none' } else { ($result.countsCheck.delta.Keys | ForEach-Object { '{0} {1:+0;-0}' -f $_, $result.countsCheck.delta[$_] }) -join ', ' }
+            Write-Output ("countsCheck: against={0}; match={1}; delta={2}" -f $result.countsCheck.against, $result.countsCheck.match, $deltaText)
+        }
+        foreach ($errorItem in $result.errors) {
+            Write-Output ("error: {0}; {1}; {2}" -f $errorItem.code, $errorItem.where, $errorItem.message)
+        }
+        foreach ($warning in $result.warnings) {
+            Write-Output ("warning: {0}; {1}; {2}" -f $warning.code, $warning.where, $warning.message)
+        }
+    }
+    if ($result.ok) { exit 0 }
+    exit 1
+}
+
+function Read-Confirmation {
+    return (Read-Host "Type $ExpectedVaultName to confirm")
+}
+
+function Get-CurrentUserName {
+    return "$([Environment]::UserDomainName)\$([Environment]::UserName)"
+}
+
+# A typed confirmation needs a real console: input not redirected, interactive session, no -NonInteractive.
+function Test-ConsoleAvailable {
+    if ([Console]::IsInputRedirected -or -not [Environment]::UserInteractive) { return $false }
+    return (@([Environment]::GetCommandLineArgs() | Where-Object { $_ -ieq '-NonInteractive' -or $_ -ieq '-noni' }).Count -eq 0)
+}
+
+function Write-JsonAtomic([string]$Path, $Object) {
+    $temporary = "$Path.$([guid]::NewGuid().ToString('N')).tmp"
+    [IO.File]::WriteAllText($temporary, ($Object | ConvertTo-Json -Depth 20), [Text.UTF8Encoding]::new($false))
+    [IO.File]::Move($temporary, $Path, $true)
+}
+
+function Get-JournalSha256([string]$Id) {
+    $path = Get-JournalPath $Id
+    if (-not (Test-Path -LiteralPath $path)) { return '' }
+    return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([IO.File]::ReadAllBytes($path))).ToLowerInvariant()
+}
+
+function Get-ApprovalTime($Value) {
+    $parsed = [DateTimeOffset]::MinValue
+    if (-not [DateTimeOffset]::TryParse([string]$Value, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$parsed)) { return $null }
+    return $parsed.ToUniversalTime()
+}
+
+function Test-ApprovalFileLink($Item) {
+    $linkType = [string]$Item.LinkType
+    $linkTarget = [string]$Item.LinkTarget
+    return ($linkType -in @('SymbolicLink', 'Junction') -or -not [string]::IsNullOrEmpty($linkTarget))
+}
+
+# Validates an approval file written by bridge-approve.ps1, then consumes it (single use) before any write.
+# Returns the approval record for the journal, or $null after adding E_NOT_APPROVED or E_VAULT_NOT_ALLOWED.
+function Use-ApprovalFile([string]$Action, [string]$Id, [string]$Binding) {
+    $planGuid = ConvertTo-PlanGuid $Id
+    $directory = [IO.Path]::GetFullPath($ApprovalDirectory).TrimEnd('\')
+    $path = [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ApprovalFile))
+    $fail = { param($Code, $Message) Add-Error $Code $Message 'approval'; return $null }
+    if ([IO.Path]::GetDirectoryName($path) -ine $directory) { return (& $fail 'E_NOT_APPROVED' 'The approval file must be in local\approvals.') }
+    if ([IO.Path]::GetFileName($path) -ine "$planGuid.$Action.json") { return (& $fail 'E_NOT_APPROVED' "The approval file must be named $planGuid.$Action.json.") }
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return (& $fail 'E_NOT_APPROVED' 'The approval file was not found.') }
+    if (Test-ApprovalFileLink (Get-Item -LiteralPath $path -Force)) { return (& $fail 'E_NOT_APPROVED' 'The approval file must not be a link.') }
+    try { $approval = [IO.File]::ReadAllText($path) | ConvertFrom-Json -AsHashtable } catch { return (& $fail 'E_NOT_APPROVED' 'The approval file is not valid JSON.') }
+    if ($approval -isnot [System.Collections.IDictionary]) { return (& $fail 'E_NOT_APPROVED' 'The approval file is not valid JSON.') }
+    $approvedPlan = [guid]::Empty
+    if (-not [guid]::TryParse([string]$approval.planId, [ref]$approvedPlan) -or $approvedPlan.ToString() -cne $planGuid) { return (& $fail 'E_NOT_APPROVED' 'The approval is for another plan.') }
+    if ([string]$approval.action -cne $Action) { return (& $fail 'E_NOT_APPROVED' "The approval is not for $Action.") }
+    $approvedVault = [guid]::Empty
+    if ([string]$approval.vaultName -cne $ExpectedVaultName -or -not [guid]::TryParse([string]$approval.vaultGuid, [ref]$approvedVault) -or $approvedVault -ne $ExpectedVaultGuid) {
+        return (& $fail 'E_VAULT_NOT_ALLOWED' "The approval must name $ExpectedVaultName with its GUID.")
+    }
+    $field = if ($Action -ceq 'apply') { 'planFingerprint' } else { 'journalSha256' }
+    if (-not [string]$approval[$field] -or [string]$approval[$field] -cne $Binding) {
+        $what = if ($Action -ceq 'apply') { 'plan fingerprint' } else { 'journal' }
+        return (& $fail 'E_NOT_APPROVED' "The approved $what does not match the current one; approve again.")
+    }
+    if ($Action -ceq 'rollback' -and [string]$approval.journalId -cne $planGuid) { return (& $fail 'E_NOT_APPROVED' 'The approval names another journal.') }
+    $approvedAt = Get-ApprovalTime $approval.approvedAt
+    $expiresAt = Get-ApprovalTime $approval.expiresAt
+    $now = [DateTimeOffset]::UtcNow
+    if ($null -eq $approvedAt -or $null -eq $expiresAt -or $approvedAt -gt $now.AddMinutes(1) -or
+        $expiresAt -gt $approvedAt.AddMinutes($ApprovalMinutes) -or $now -ge $expiresAt) {
+        return (& $fail 'E_NOT_APPROVED' 'The approval has expired or its times are not valid; approve again.')
+    }
+    $approvalId = [guid]::Empty
+    if (-not [guid]::TryParse([string]$approval.approvalId, [ref]$approvalId)) { return (& $fail 'E_NOT_APPROVED' 'The approval has no valid approvalId.') }
+    $marker = Join-Path $directory "$planGuid.$Action.$approvalId.used"
+    if ($approval.used -ne $false -or (Test-Path -LiteralPath $marker)) { return (& $fail 'E_NOT_APPROVED' 'The approval was already used; approve again.') }
+    if ([string]$approval.approvedBy -ine (Get-CurrentUserName)) { return (& $fail 'E_NOT_APPROVED' 'The approval was given by another Windows user.') }
+    # Single use: the marker is created exclusively, so a second run with the same approval fails here.
+    try { ([IO.File]::Open($marker, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)).Dispose() }
+    catch { return (& $fail 'E_NOT_APPROVED' 'The approval was already used; approve again.') }
+    $approval.used = $true
+    $approval.usedAt = $now.ToString('o')
+    $approval.outcome = 'started'
+    Write-JsonAtomic $path $approval
+    $script:consumedApproval = [pscustomobject]@{ path = $path; data = $approval }
+    return [ordered]@{ method = 'approvalFile'; approvalId = $approvalId.ToString(); approvedBy = [string]$approval.approvedBy
+        approvedAt = $approvedAt.ToString('o'); at = $now.ToString('o') }
+}
+
+# Records the run outcome in a consumed approval file (atomically), also when the run failed.
+function Complete-Approval([bool]$Ok) {
+    if ($null -eq $script:consumedApproval) { return }
+    $data = $script:consumedApproval.data
+    $data.outcome = if ($Ok) { 'ok' } else { 'failed' }
+    $data.finishedAt = [DateTime]::UtcNow.ToString('o')
+    Write-JsonAtomic $script:consumedApproval.path $data
+    $script:consumedApproval = $null
+}
+
+# Confirmation before the first write: approval file when given, otherwise the typed vault name in a console.
+function Confirm-Write([string]$Action, [string]$Id, [string]$Binding) {
+    if ($ApprovalFile) { return (Use-ApprovalFile $Action $Id $Binding) }
+    if (-not (Test-ConsoleAvailable)) {
+        Add-Error 'E_NOT_APPROVED' 'No console for the typed confirmation and no -ApprovalFile; nothing written. A person must run scripts\bridge-approve.ps1 in a console first.' 'confirmation'
+        return $null
+    }
+    $confirmation = Read-Confirmation
+    if ([string]$confirmation -cne $ExpectedVaultName) {
+        $verb = if ($Action -ceq 'apply') { 'written' } else { 'removed' }
+        Add-Error 'E_VAULT_NOT_ALLOWED' "Typed confirmation did not match testVault exactly; nothing $verb." 'confirmation'
+        return $null
+    }
+    return [ordered]@{ method = 'typedConfirmation'; typedConfirmation = $true; at = [DateTime]::UtcNow.ToString('o') }
+}
+
+function Get-Aliases($Admin) {
+    return @(([string]$Admin.SemanticAliases.Value -split ';') |
+        ForEach-Object { Normalize-BridgeName $_ } | Where-Object { $_ -ne '' } | Sort-Object)
+}
+
+function Get-EntryAlias($Entry) {
+    if ($null -ne $Entry -and $Entry.Contains('alias')) { return (Normalize-BridgeName ([string]$Entry.alias)) }
+    return ''
+}
+
+function ConvertTo-PlanGuid([string]$Id) {
+    $parsed = [guid]::Empty
+    if (-not [guid]::TryParse($Id, [ref]$parsed)) { throw (New-BridgeError 'E_PLAN_STALE' 'A plan GUID is required.') }
+    return $parsed.ToString()
+}
+
+function Get-StoredPlan([string]$Id) {
+    $guid = ConvertTo-PlanGuid $Id
+    $path = Join-Path $PlanDirectory "$guid.json"
+    if (-not (Test-Path -LiteralPath $path)) { throw (New-BridgeError 'E_PLAN_STALE' "Plan '$guid' was not found.") }
+    $plan = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+    if ([string]$plan.planId -ine $guid) { throw (New-BridgeError 'E_PLAN_STALE' 'Plan ID does not match its filename.') }
+    return $plan
+}
+
+function Get-JournalPath([string]$Id) {
+    return Join-Path $JournalDirectory "$(ConvertTo-PlanGuid $Id).json"
+}
+
+function Get-Journal([string]$Id) {
+    $path = Get-JournalPath $Id
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    $journal = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+    $journal.entries = [System.Collections.Generic.List[object]]@($journal.entries | Where-Object { $null -ne $_ })
+    return $journal
+}
+
+function Save-Journal($Journal) {
+    [void](New-Item -ItemType Directory -Path $JournalDirectory -Force)
+    $path = Get-JournalPath $Journal.planId
+    $temp = "$path.tmp"
+    $Journal | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $temp -Encoding utf8NoBOM
+    Move-Item -LiteralPath $temp -Destination $path -Force
+    return $path
+}
+
+function Add-JournalEntry($Journal, [string]$Kind, [string]$Key, [string]$Name, [int]$VaultId, [bool]$CanRollback, [hashtable]$Extra = @{}) {
+    $entry = [ordered]@{
+        seq = $Journal.entries.Count + 1; kind = $Kind; key = $Key; name = $Name; vaultId = $VaultId
+        rollback = $CanRollback; timestamp = [DateTime]::UtcNow.ToString('o')
+    }
+    foreach ($field in $Extra.Keys) { $entry[$field] = $Extra[$field] }
+    $Journal.entries.Add($entry)
+    return $entry
+}
+
+function Test-PlanTarget($Plan) {
+    $guid = [guid]::Empty
+    if ([string]$Plan.target.vaultName -cne $ExpectedVaultName -or
+        -not [guid]::TryParse([string]$Plan.target.vaultGuid, [ref]$guid) -or $guid -ne $ExpectedVaultGuid) {
+        Add-Error 'E_VAULT_NOT_ALLOWED' "The plan target must be $ExpectedVaultName with its recorded GUID." 'plan.target'
+        return $false
+    }
+    return $true
+}
+
+function Test-ConnectedVault($Vault, [string]$Where) {
+    $guid = [guid]::Empty
+    if ($null -eq $Vault -or [string]$Vault.Name -cne $ExpectedVaultName -or
+        -not [guid]::TryParse([string]$Vault.GetGUID(), [ref]$guid) -or $guid -ne $ExpectedVaultGuid) {
+        Add-Error 'E_VAULT_NOT_ALLOWED' 'Connected vault name or GUID does not match.' $Where
+        return $false
+    }
+    return $true
+}
+
+function Invoke-PlanVerify([string]$Id) {
+    $planner = Join-Path $PSScriptRoot 'bridge-plan.ps1'
+    $output = & (Join-Path $PSHOME 'pwsh.exe') -NoProfile -File $planner -Verify $Id -Json
+    $verification = ($output -join "`n") | ConvertFrom-Json -AsHashtable
+    if ($verification -isnot [System.Collections.IDictionary] -or -not $verification.Contains('ok')) {
+        throw (New-BridgeError 'E_API' 'Plan verification returned an invalid result.')
+    }
+    return $verification
+}
+
+function Get-PlanBlueprint($Plan) {
+    $path = [string]$Plan.blueprintPath
+    if (-not $path -or -not (Test-Path -LiteralPath $path)) {
+        Add-Error 'E_PLAN_STALE' 'The plan blueprint file is missing.' 'blueprint'
+        return $null
+    }
+    $text = [IO.File]::ReadAllText($path)
+    $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([IO.File]::ReadAllBytes($path))).ToLowerInvariant()
+    if ($hash -cne [string]$Plan.blueprintSha256) {
+        Add-Error 'E_PLAN_STALE' 'Blueprint checksum changed since the plan was made.' 'blueprint'
+        return $null
+    }
+    return ($text | ConvertFrom-Json -AsHashtable)
+}
+
+function Test-ApplyGates($Plan, $Blueprint, $Verification) {
+    if (-not [bool]$Verification.ok) {
+        $stale = @($Verification.errors | Where-Object { $null -ne $_ })
+        if ($stale.Count -eq 0) { Add-Error 'E_PLAN_STALE' 'Plan verification failed.' 'plan' }
+        foreach ($errorItem in $stale) { Add-Error ([string]$errorItem.code) ([string]$errorItem.message) ([string]$errorItem.where) }
+    }
+    $conflicts = @($Plan.items | Where-Object { $_.action -ceq 'refuse' }).Count
+    if ($conflicts -gt 0 -or [int]$Plan.summary.conflict -gt 0) {
+        Add-Error 'E_DIFFERS' "The plan has $([Math]::Max($conflicts, [int]$Plan.summary.conflict)) conflict(s); apply refused." 'plan.items'
+    }
+    if (-not [bool]$Plan.designApproved -or $null -eq $Blueprint -or -not [bool]$Blueprint.approval.design) {
+        Add-Error 'E_NOT_APPROVED' 'Design approval is not true; apply refused.' 'approval.design'
+    }
+    foreach ($item in @($Plan.items | Where-Object { $_.action -ceq 'create' -and $SupportedKinds -cnotcontains $_.kind })) {
+        Add-Error 'E_UNSUPPORTED' "Create of $($item.kind) is not supported." "$($item.kind).$($item.key)"
+    }
+    if ($null -ne $Blueprint) {
+        Test-WorkflowScope $Plan $Blueprint
+        Test-ClassScope $Plan $Blueprint
+    }
+}
+
+# 8d scope: a class is written with object type, name, alias, associated properties (required flag) and
+# workflow (forced flag). Anything else on a class or an association is refused.
+function Test-ClassScope($Plan, $Blueprint) {
+    $allowedClass = @('name', 'alias', 'mode', 'objectType', 'properties', 'workflow', 'workflowMode', 'source', 'evidence')
+    $allowedAssociation = @('name', 'required', 'mode')
+    foreach ($class in @($Blueprint.classes)) {
+        $key = [string]$class.name
+        $item = @($Plan.items | Where-Object { $_.kind -ceq 'class' -and $_.key -ceq $key -and $_.action -cne 'implicit' })
+        if ($item.Count -ne 1 -or $item[0].action -cne 'create') { continue }
+        foreach ($field in @($class.Keys)) {
+            if ($allowedClass -cnotcontains $field) {
+                Add-Error 'E_UNSUPPORTED' "Field '$field' on a class is outside the 8d scope (object type, name, alias, properties with required, workflow with forced)." "class.$key"
+            }
+        }
+        $mode = if ($class.Contains('workflowMode')) { [string]$class.workflowMode } else { 'default' }
+        $hasWorkflow = $class.Contains('workflow') -and $null -ne $class.workflow -and ([string]$class.workflow).Trim()
+        if ($mode -cnotin @('default', 'forced')) { Add-Error 'E_UNSUPPORTED' "workflowMode '$mode' is not supported." "class.$key" }
+        if ($mode -ceq 'forced' -and -not $hasWorkflow) { Add-Error 'E_UNSUPPORTED' 'workflowMode forced needs a workflow.' "class.$key" }
+        $seen = @{}
+        foreach ($association in @($class.properties)) {
+            $name = ([string]$association.name).Trim()
+            foreach ($field in @($association.Keys)) {
+                if ($allowedAssociation -cnotcontains $field) {
+                    Add-Error 'E_UNSUPPORTED' "Field '$field' on a class property is outside the 8d scope (name, required)." "class.$key.$name"
+                }
+            }
+            if ($name -ieq $NamePropertyName) {
+                Add-Error 'E_UNSUPPORTED' "'$NamePropertyName' is the class name property; the bridge adds it (required) and it must not be listed." "class.$key.$name"
+            }
+            if ($seen.ContainsKey($name.ToLowerInvariant())) { Add-Error 'E_UNSUPPORTED' "Property '$name' is listed twice." "class.$key.$name" }
+            $seen[$name.ToLowerInvariant()] = $true
+        }
+    }
+}
+
+# 8c scope: workflows, states and manual transitions (name, from, to) only. Automatic transitions,
+# criteria, triggers, notifications and descriptions are not proven and are refused.
+function Test-WorkflowScope($Plan, $Blueprint) {
+    $allowed = @{
+        workflow = @('name', 'mode', 'states', 'transitions', 'source', 'evidence')
+        state = @('id', 'name', 'mode', 'x', 'y', 'source', 'evidence')
+        transition = @('from', 'to', 'name', 'mode', 'source', 'evidence', 'automatic')
+    }
+    foreach ($workflow in @($Blueprint.workflows)) {
+        $wfName = [string]$workflow.name
+        $wfItem = @($Plan.items | Where-Object { $_.kind -ceq 'workflow' -and $_.key -ceq $wfName -and $_.action -cne 'implicit' })
+        $wfCreated = $wfItem.Count -eq 1 -and $wfItem[0].action -ceq 'create'
+        $children = @(@($workflow.states | ForEach-Object { [pscustomobject]@{ kind = 'state'; entry = $_ } }) +
+            @($workflow.transitions | ForEach-Object { [pscustomobject]@{ kind = 'transition'; entry = $_ } }))
+        $anyCreate = $wfCreated
+        foreach ($child in $children) {
+            $key = "$wfName/$($child.entry.name)"
+            $childItem = @($Plan.items | Where-Object { $_.kind -ceq $child.kind -and $_.key -ceq $key })
+            if ($childItem.Count -ne 1 -or $childItem[0].action -cne 'create') { continue }
+            $anyCreate = $true
+            if (-not $wfCreated) {
+                Add-Error 'E_UNSUPPORTED' "Adding a $($child.kind) to an existing workflow changes an item the bridge did not create; not supported in 8c." "$($child.kind).$key"
+            }
+        }
+        if (-not $anyCreate) { continue }
+        $checks = @([pscustomobject]@{ kind = 'workflow'; key = $wfName; entry = $workflow }) +
+            @($children | ForEach-Object { [pscustomobject]@{ kind = $_.kind; key = "$wfName/$($_.entry.name)"; entry = $_.entry } })
+        foreach ($check in $checks) {
+            foreach ($field in @($check.entry.Keys)) {
+                if ($allowed[$check.kind] -cnotcontains $field) {
+                    Add-Error 'E_UNSUPPORTED' "Field '$field' on a $($check.kind) is outside the 8c scope (workflow, state, manual transition: name, from, to)." "$($check.kind).$($check.key)"
+                }
+            }
+            if ($check.kind -ceq 'transition' -and $check.entry.Contains('automatic') -and [bool]$check.entry.automatic) {
+                Add-Error 'E_UNSUPPORTED' 'Automatic transitions are not proven; only manual transitions are supported in 8c.' "transition.$($check.key)"
+            }
+        }
+    }
+}
+
+function Get-PlanItem($Plan, [string]$Kind, [string]$Key) {
+    $found = @($Plan.items | Where-Object { $_.kind -ceq $Kind -and $_.key -ceq $Key -and $_.action -cne 'implicit' })
+    if ($found.Count -ne 1) { throw (New-BridgeError 'E_PLAN_STALE' "Plan item $Kind '$Key' is missing or ambiguous.") }
+    return $found[0]
+}
+
+function New-Work([int]$Order, [string]$Kind, [string]$Key, $Entry, $PlanItem, [string]$Parent = '') {
+    return [pscustomobject]@{ order = $Order; kind = $Kind; key = $Key; name = ([string]$Entry.name).Trim(); entry = $Entry; planItem = $PlanItem; parent = $Parent }
+}
+
+# Apply order: value lists, values, object types, property definitions, workflows, states, transitions, classes.
+function Get-WorkList($Plan, $Blueprint) {
+    $Blueprint = Normalize-BridgeBlueprintNames $Blueprint
+    $work = [System.Collections.Generic.List[object]]::new()
+    foreach ($list in $Blueprint.valueLists) {
+        $work.Add((New-Work 1 'valueList' ([string]$list.name) $list (Get-PlanItem $Plan 'valueList' ([string]$list.name))))
+    }
+    foreach ($list in $Blueprint.valueLists) {
+        foreach ($value in $list.values) {
+            $key = "$($list.name)/$($value.name)"
+            $work.Add((New-Work 2 'value' $key $value (Get-PlanItem $Plan 'value' $key) $list.name.Trim()))
+        }
+    }
+    foreach ($type in $Blueprint.objectTypes) {
+        $work.Add((New-Work 3 'objectType' ([string]$type.name) $type (Get-PlanItem $Plan 'objectType' ([string]$type.name))))
+    }
+    foreach ($property in $Blueprint.propertyDefs) {
+        $work.Add((New-Work 4 'propertyDef' ([string]$property.name) $property (Get-PlanItem $Plan 'propertyDef' ([string]$property.name))))
+    }
+    foreach ($workflow in $Blueprint.workflows) {
+        $work.Add((New-Work 5 'workflow' ([string]$workflow.name) $workflow (Get-PlanItem $Plan 'workflow' ([string]$workflow.name))))
+    }
+    foreach ($workflow in $Blueprint.workflows) {
+        foreach ($state in $workflow.states) {
+            $key = "$($workflow.name)/$($state.name)"
+            $work.Add((New-Work 6 'state' $key $state (Get-PlanItem $Plan 'state' $key) $workflow.name.Trim()))
+        }
+    }
+    foreach ($workflow in $Blueprint.workflows) {
+        foreach ($transition in $workflow.transitions) {
+            $key = "$($workflow.name)/$($transition.name)"
+            $work.Add((New-Work 7 'transition' $key $transition (Get-PlanItem $Plan 'transition' $key) $workflow.name.Trim()))
+        }
+    }
+    foreach ($class in $Blueprint.classes) {
+        $work.Add((New-Work 8 'class' ([string]$class.name) $class (Get-PlanItem $Plan 'class' ([string]$class.name))))
+    }
+    return $work
+}
+
+$ChildKinds = @('value', 'state', 'transition')
+
+function Get-KnownIds($Work, $Journal) {
+    $ids = @{}
+    foreach ($w in $Work) {
+        if ($ChildKinds -cnotcontains $w.kind -and $w.planItem.action -ceq 'reuse' -and $w.planItem.Contains('vaultId')) {
+            $ids["$($w.kind):$($w.name)"] = [int]$w.planItem.vaultId
+        }
+    }
+    if ($null -ne $Journal) {
+        foreach ($entry in $Journal.entries) {
+            if ($entry.rollback -and $ChildKinds -cnotcontains $entry.kind) { $ids["$($entry.kind):$($entry.name)"] = [int]$entry.vaultId }
+        }
+    }
+    return $ids
+}
+
+# Workflow snapshot by ID: states and transitions with IDs. Reads the workflow admin only, never built-in list items.
+function Get-WorkflowSnapshot($Vault, [int]$Id) {
+    $found = @($Vault.WorkflowOperations.GetWorkflowsAdmin() | Where-Object { [int]$_.Workflow.ID -eq $Id })
+    if ($found.Count -ne 1) { return $null }
+    $admin = $Vault.WorkflowOperations.GetWorkflowAdmin($Id)
+    return [pscustomobject]@{
+        id = $Id; name = [string]$admin.Workflow.Name; aliases = @(Get-Aliases $admin)
+        states = @($admin.States | ForEach-Object { [pscustomobject]@{ id = [int]$_.ID; name = [string]$_.Name } })
+        transitions = @($admin.StateTransitions | ForEach-Object {
+            [pscustomobject]@{ id = [int]$_.ID; name = [string]$_.Name; from = [int]$_.FromState; to = [int]$_.ToState; triggerMode = [int]$_.TriggerMode }
+        })
+    }
+}
+
+function Get-AllWorkflowSnapshots($Vault) {
+    return @($Vault.WorkflowOperations.GetWorkflowsAdmin() | ForEach-Object { Get-WorkflowSnapshot $Vault ([int]$_.Workflow.ID) } | Where-Object { $null -ne $_ })
+}
+
+function Find-VaultMatches($Vault, [string]$Kind, [string]$Name, [string]$Alias, [int]$ListId = 0) {
+    $records = switch ($Kind) {
+        { $_ -in @('valueList', 'objectType') } {
+            foreach ($admin in $Vault.ValueListOperations.GetValueListsAdmin()) {
+                [pscustomobject]@{ id = [int]$admin.ObjectType.ID; name = [string]$admin.ObjectType.NameSingular; aliases = @(Get-Aliases $admin) }
+            }
+        }
+        'propertyDef' {
+            foreach ($admin in $Vault.PropertyDefOperations.GetPropertyDefsAdmin()) {
+                [pscustomobject]@{ id = [int]$admin.PropertyDef.ID; name = [string]$admin.PropertyDef.Name; aliases = @(Get-Aliases $admin) }
+            }
+        }
+        'value' {
+            foreach ($value in $Vault.ValueListItemOperations.GetValueListItems($ListId, $true, 0)) {
+                [pscustomobject]@{ id = [int]$value.ID; name = [string]$value.Name; aliases = @() }
+            }
+        }
+        'workflow' {
+            foreach ($admin in $Vault.WorkflowOperations.GetWorkflowsAdmin()) {
+                [pscustomobject]@{ id = [int]$admin.Workflow.ID; name = [string]$admin.Workflow.Name; aliases = @(Get-Aliases $admin) }
+            }
+        }
+        'class' {
+            # Same enumeration as the planner inventory: classes per object type, names and aliases.
+            foreach ($type in $Vault.ObjectTypeOperations.GetObjectTypesAdmin()) {
+                foreach ($admin in $Vault.ClassOperations.GetObjectClassesAdmin([int]$type.ObjectType.ID)) {
+                    [pscustomobject]@{ id = [int]$admin.ID; name = [string]$admin.Name; aliases = @(Get-Aliases $admin) }
+                }
+            }
+        }
+        { $_ -in @('state', 'transition') } {
+            # $ListId carries the workflow ID for workflow children.
+            $snapshot = Get-WorkflowSnapshot $Vault $ListId
+            if ($null -ne $snapshot) {
+                $children = if ($Kind -ceq 'state') { $snapshot.states } else { $snapshot.transitions }
+                foreach ($child in $children) { [pscustomobject]@{ id = $child.id; name = $child.name; aliases = @() } }
+            }
+        }
+    }
+    $name = Normalize-BridgeName $Name
+    $alias = Normalize-BridgeName $Alias
+    return @($records | Where-Object { $null -ne $_ } | Where-Object {
+        (Test-BridgeNameEqual ([string]$_.name) $name -IgnoreCase) -or
+        @($_.aliases | Where-Object { Test-BridgeNameEqual ([string]$_) $name -IgnoreCase }).Count -gt 0 -or
+        ($alias -and ((Test-BridgeNameEqual ([string]$_.name) $alias -IgnoreCase) -or
+            @($_.aliases | Where-Object { Test-BridgeNameEqual ([string]$_) $alias -IgnoreCase }).Count -gt 0))
+    })
+}
+
+function Invoke-Create($Vault, $Work, [int]$ParentId, [int]$TargetId, [int]$SecondId = 0) {
+    $entry = $Work.entry
+    $name = Normalize-BridgeName ([string]$Work.name)
+    $alias = Get-EntryAlias $entry
+    switch ($Work.kind) {
+        'valueList' {
+            $admin = New-Object -ComObject MFilesAPI.ObjTypeAdmin
+            $admin.ObjectType.NameSingular = $name
+            $admin.ObjectType.NamePlural = $name
+            $admin.ObjectType.RealObjectType = $false
+            if ($alias) { $admin.SemanticAliases.Value = $alias }
+            return [int]$Vault.ValueListOperations.AddValueListAdmin($admin).ObjectType.ID
+        }
+        'value' {
+            $item = New-Object -ComObject MFilesAPI.ValueListItem
+            $item.Name = $name
+            $item.ValueListID = $ParentId
+            return [int]$Vault.ValueListItemOperations.AddValueListItem($ParentId, $item, $true).ID
+        }
+        'objectType' {
+            $admin = New-Object -ComObject MFilesAPI.ObjTypeAdmin
+            $admin.ObjectType.NameSingular = $name
+            $admin.ObjectType.NamePlural = Normalize-BridgeName ([string]$entry.plural)
+            $admin.ObjectType.RealObjectType = $true
+            $admin.ObjectType.External = $false
+            $admin.ObjectType.CanHaveFiles = $false
+            $admin.ObjectType.Hierarchical = $false
+            if ($alias) { $admin.SemanticAliases.Value = $alias }
+            return [int]$Vault.ObjectTypeOperations.AddObjectTypeAdmin($admin).ObjectType.ID
+        }
+        'propertyDef' {
+            $admin = New-Object -ComObject MFilesAPI.PropertyDefAdmin
+            $admin.PropertyDef.Name = $name
+            $admin.PropertyDef.DataType = $DataTypes[[string]$entry.dataType]
+            if ($entry.Contains('lookupTarget')) {
+                $admin.PropertyDef.BasedOnValueList = $true
+                $admin.PropertyDef.ValueList = $TargetId
+            }
+            if ($alias) { $admin.SemanticAliases.Value = $alias }
+            return [int]$Vault.PropertyDefOperations.AddPropertyDefAdmin($admin, $null).PropertyDef.ID
+        }
+        'workflow' {
+            $admin = New-Object -ComObject MFilesAPI.WorkflowAdmin
+            $admin.Workflow.Name = $name
+            return [int]$Vault.WorkflowOperations.AddWorkflowAdmin($admin).Workflow.ID
+        }
+        'state' {
+            $admin = $Vault.WorkflowOperations.GetWorkflowAdmin($ParentId)
+            $before = @($admin.States | ForEach-Object { [int]$_.ID })
+            $state = New-Object -ComObject MFilesAPI.StateAdmin
+            $state.Name = $name
+            $admin.States.Add(-1, $state)
+            [void]$Vault.WorkflowOperations.UpdateWorkflowAdmin($admin)
+            $new = @((Get-WorkflowSnapshot $Vault $ParentId).states | Where-Object { $before -notcontains $_.id -and (Test-BridgeNameEqual ([string]$_.name) $name) })
+            if ($new.Count -ne 1) { throw (New-BridgeError 'E_READBACK' "State '$($Work.key)' was not found exactly once after the update.") }
+            return [int]$new[0].id
+        }
+        'transition' {
+            $admin = $Vault.WorkflowOperations.GetWorkflowAdmin($ParentId)
+            $before = @($admin.StateTransitions | ForEach-Object { [int]$_.ID })
+            $transition = New-Object -ComObject MFilesAPI.StateTransition
+            $transition.FromState = $TargetId
+            $transition.ToState = $SecondId
+            $transition.Name = $name
+            $admin.StateTransitions.Add(-1, $transition)
+            [void]$Vault.WorkflowOperations.UpdateWorkflowAdmin($admin)
+            $new = @((Get-WorkflowSnapshot $Vault $ParentId).transitions | Where-Object { $before -notcontains $_.id -and (Test-BridgeNameEqual ([string]$_.name) $name) })
+            if ($new.Count -ne 1) { throw (New-BridgeError 'E_READBACK' "Transition '$($Work.key)' was not found exactly once after the update.") }
+            return [int]$new[0].id
+        }
+        'class' {
+            # Proven pattern (spike-custom-class.ps1, spike-structure.ps1): name property first and required,
+            # then the blueprint associations in blueprint order; workflow and forced flag set at creation.
+            $binding = $Work.binding
+            $admin = New-Object -ComObject MFilesAPI.ObjectClassAdmin
+            $admin.Name = $name
+            if ($alias) { $admin.SemanticAliases.Value = $alias }
+            $admin.ObjectType = $binding.objectTypeId
+            $admin.NamePropertyDef = $binding.namePropertyDef
+            if ($binding.workflowId -gt 0) {
+                $admin.Workflow = $binding.workflowId
+                $admin.ForceWorkflow = $binding.forceWorkflow
+            }
+            $associations = New-Object -ComObject MFilesAPI.AssociatedPropertyDefs
+            foreach ($pair in @(@([ordered]@{ propertyId = $binding.namePropertyDef; required = $true }) + @($binding.associations))) {
+                $association = New-Object -ComObject MFilesAPI.AssociatedPropertyDef
+                $association.PropertyDef = [int]$pair.propertyId
+                $association.Required = [bool]$pair.required
+                $associations.Add(-1, $association)
+            }
+            $admin.AssociatedPropertyDefs = $associations
+            return [int]$Vault.ClassOperations.AddObjectClassAdmin($admin).ID
+        }
+    }
+    throw (New-BridgeError 'E_UNSUPPORTED' "Create of $($Work.kind) is not supported.")
+}
+
+# The class name property, looked up by name ('Name or title'); exactly one match is required.
+function Get-NamePropertyId($Vault) {
+    $found = @($Vault.PropertyDefOperations.GetPropertyDefsAdmin() | ForEach-Object { $_.PropertyDef } |
+        Where-Object { ([string]$_.Name).Trim() -ieq $NamePropertyName })
+    if ($found.Count -ne 1) { throw (New-BridgeError 'E_MISSING_DEPENDENCY' "Property '$NamePropertyName' was found $($found.Count) times; exactly one is required.") }
+    return [int]$found[0].ID
+}
+
+function Get-TypeDefaultProperty($Vault, [int]$TypeId) {
+    return ConvertTo-PropertySummary $Vault ([int]$Vault.ObjectTypeOperations.GetObjectTypeAdmin($TypeId).ObjectType.DefaultPropertyDef)
+}
+
+# Resolves the IDs a class needs, right before its create. Associations resolve, in this order, to: a property
+# declared, created or reused in this plan; a plan propertyDef item reused with a vault ID (planner-verified implicit
+# property of a reused type); or the implicit property of an object type created in this run, by its verified
+# DefaultPropertyDef ID (multi-select, on that type, equal to the journal implicitPropertyDef entry). Never by name alone.
+function Resolve-ClassBinding($Vault, $Work, $Plan, $Ids, $Journal) {
+    $entry = $Work.entry
+    $typeName = ([string]$entry.objectType).Trim()
+    if (-not $Ids.ContainsKey("objectType:$typeName")) { throw (New-BridgeError 'E_MISSING_DEPENDENCY' "Object type '$typeName' of class '$($Work.key)' has no ID.") }
+    $workflowId = 0
+    $workflowName = if ($entry.Contains('workflow') -and $null -ne $entry.workflow) { ([string]$entry.workflow).Trim() } else { '' }
+    if ($workflowName) {
+        if (-not $Ids.ContainsKey("workflow:$workflowName")) { throw (New-BridgeError 'E_MISSING_DEPENDENCY' "Workflow '$workflowName' of class '$($Work.key)' has no ID.") }
+        $workflowId = [int]$Ids["workflow:$workflowName"]
+    }
+    $force = $workflowId -gt 0 -and $entry.Contains('workflowMode') -and [string]$entry.workflowMode -ceq 'forced'
+    $associations = [System.Collections.Generic.List[object]]::new()
+    foreach ($association in @($entry.properties)) {
+        $name = ([string]$association.name).Trim()
+        $required = $association.Contains('required') -and [bool]$association.required
+        $propertyId = $null
+        $source = ''
+        if ($Ids.ContainsKey("propertyDef:$name")) {
+            $propertyId = [int]$Ids["propertyDef:$name"]; $source = 'propertyDef'
+        } else {
+            $reused = @($Plan.items | Where-Object { $_.kind -ceq 'propertyDef' -and $_.key -ceq $name -and $_.action -ceq 'reuse' -and $_.Contains('vaultId') })
+            $implicit = @($Plan.items | Where-Object { $_.kind -ceq 'propertyDef' -and $_.key -ceq $name -and $_.action -ceq 'implicit' })
+            if ($reused.Count -eq 1) {
+                $propertyId = [int]$reused[0].vaultId; $source = 'reuse'
+            } elseif ($implicit.Count -eq 1) {
+                $typeEntry = @($Journal.entries | Where-Object { $_.kind -ceq 'objectType' -and $_.rollback -and [string]$_.name -ceq $name })
+                if ($typeEntry.Count -ne 1) { throw (New-BridgeError 'E_MISSING_DEPENDENCY' "Implicit property '$name' of class '$($Work.key)': object type '$name' was not created in this run.") }
+                $typeId = [int]$typeEntry[0].vaultId
+                $default = Get-TypeDefaultProperty $Vault $typeId
+                $journaled = @($Journal.entries | Where-Object { $_.kind -ceq 'implicitPropertyDef' -and $_.parentKind -ceq 'objectType' -and [int]$_.parentId -eq $typeId })
+                if ($null -eq $default -or $default.id -le 0 -or $default.dataType -ne 10 -or $default.valueList -ne $typeId -or
+                    $journaled.Count -ne 1 -or [int]$journaled[0].vaultId -ne $default.id) {
+                    throw (New-BridgeError 'E_MISSING_DEPENDENCY' "Implicit property '$name' of class '$($Work.key)' could not be verified as the DefaultPropertyDef of object type $typeId.")
+                }
+                $propertyId = $default.id; $source = 'implicit'
+            }
+        }
+        if ($null -eq $propertyId) { throw (New-BridgeError 'E_MISSING_DEPENDENCY' "Property '$name' of class '$($Work.key)' has no ID.") }
+        $associations.Add([ordered]@{ name = $name; propertyId = $propertyId; required = $required; source = $source })
+    }
+    return [pscustomobject]@{
+        objectTypeId = [int]$Ids["objectType:$typeName"]; workflowId = $workflowId; forceWorkflow = [bool]$force
+        namePropertyDef = Get-NamePropertyId $Vault; associations = @($associations)
+    }
+}
+
+function Get-PropertyIds($Vault) {
+    return @($Vault.PropertyDefOperations.GetPropertyDefsAdmin() | ForEach-Object { [int]$_.PropertyDef.ID })
+}
+
+function Get-PropertyName($Vault, [int]$PropertyId) {
+    return [string]$Vault.PropertyDefOperations.GetPropertyDefAdmin($PropertyId).PropertyDef.Name
+}
+
+function ConvertTo-PropertySummary($Vault, [int]$PropertyId) {
+    if ($PropertyId -le 0) { return $null }
+    $property = $Vault.PropertyDefOperations.GetPropertyDefAdmin($PropertyId).PropertyDef
+    return [pscustomobject]@{ id = [int]$property.ID; name = [string]$property.Name; dataType = [int]$property.DataType; valueList = [int]$property.ValueList }
+}
+
+# A created object type brings an implicit class, an implicit multi-select property (DefaultPropertyDef)
+# and an automatic 'Owner (<type>)' property (OwnerPropertyDef). None of them is created or removed by the bridge.
+function Get-ImplicitItems($Vault, [int]$TypeId, [string]$TypeName) {
+    $classes = @($Vault.ClassOperations.GetObjectClassesAdmin($TypeId) | Where-Object {
+        Test-BridgeNameEqual ([string]$_.Name) $TypeName -IgnoreCase
+    })
+    $type = $Vault.ObjectTypeOperations.GetObjectTypeAdmin($TypeId).ObjectType
+    return [pscustomobject]@{
+        classes = @($classes | ForEach-Object { [pscustomobject]@{ id = [int]$_.ID; name = [string]$_.Name } })
+        property = ConvertTo-PropertySummary $Vault ([int]$type.DefaultPropertyDef)
+        owner = ConvertTo-PropertySummary $Vault ([int]$type.OwnerPropertyDef)
+    }
+}
+
+function Get-Counts($Vault) {
+    return [ordered]@{
+        valueLists = @($Vault.ValueListOperations.GetValueListsAdmin()).Count
+        objectTypes = @($Vault.ObjectTypeOperations.GetObjectTypesAdmin()).Count
+        properties = @($Vault.PropertyDefOperations.GetPropertyDefsAdmin()).Count
+        classes = @($Vault.ClassOperations.GetAllObjectClasses()).Count
+        workflows = @($Vault.WorkflowOperations.GetWorkflowsAdmin()).Count
+        metadataVersion = [int]$Vault.GetMetadataStructureVersionID()
+    }
+}
+
+function Test-AliasReadback($Admin, $Work) {
+    if ($null -eq $Work) { return 'blueprint entry not found' }
+    $alias = Get-EntryAlias $Work.entry
+    if ($alias -and @((Get-Aliases $Admin) | Where-Object { Test-BridgeNameEqual ([string]$_) $alias -IgnoreCase }).Count -eq 0) { return "alias '$alias' not read back" }
+    return ''
+}
+
+function Test-Readback($Vault, $Entry, $Work, $Ids, $Journal = $null) {
+    $id = [int]$Entry.vaultId
+    switch ($Entry.kind) {
+        'valueList' {
+            $admin = $Vault.ValueListOperations.GetValueListAdmin($id)
+            if (-not (Test-BridgeNameEqual ([string]$admin.ObjectType.NameSingular) ([string]$Entry.name))) { return "name is '$($admin.ObjectType.NameSingular)'" }
+            if ($admin.ObjectType.RealObjectType) { return 'read back as a real object type' }
+            return (Test-AliasReadback $admin $Work)
+        }
+        'value' {
+            $found = @($Vault.ValueListItemOperations.GetValueListItems([int]$Entry.listId, $true, 0) | Where-Object { [int]$_.ID -eq $id })
+            if ($found.Count -ne 1) { return 'value not found in its list' }
+            if (-not (Test-BridgeNameEqual ([string]$found[0].Name) ([string]$Entry.name))) { return "name is '$($found[0].Name)'" }
+            return ''
+        }
+        'objectType' {
+            $admin = $Vault.ObjectTypeOperations.GetObjectTypeAdmin($id)
+            $type = $admin.ObjectType
+            if (-not (Test-BridgeNameEqual ([string]$type.NameSingular) ([string]$Entry.name))) { return "name is '$($type.NameSingular)'" }
+            if (-not $type.RealObjectType -or $type.External) { return 'not a real, internal object type' }
+            if ($null -ne $Work -and -not (Test-BridgeNameEqual ([string]$type.NamePlural) ([string]$Work.entry.plural))) { return "plural is '$($type.NamePlural)'" }
+            return (Test-AliasReadback $admin $Work)
+        }
+        'propertyDef' {
+            $admin = $Vault.PropertyDefOperations.GetPropertyDefAdmin($id)
+            $property = $admin.PropertyDef
+            if (-not (Test-BridgeNameEqual ([string]$property.Name) ([string]$Entry.name))) { return "name is '$($property.Name)'" }
+            if ($null -eq $Work) { return 'blueprint entry not found' }
+            if ([int]$property.DataType -ne $DataTypes[[string]$Work.entry.dataType]) { return "data type is $([int]$property.DataType)" }
+            if ($Work.entry.Contains('lookupTarget')) {
+                $target = $Ids["$($Work.entry.lookupTarget.kind):$($Work.entry.lookupTarget.name.Trim())"]
+                if (-not $property.BasedOnValueList -or $null -eq $target -or [int]$property.ValueList -ne [int]$target) {
+                    return "lookup target is $([int]$property.ValueList), expected $target"
+                }
+            }
+            return (Test-AliasReadback $admin $Work)
+        }
+        'implicitClass' {
+            $found = @($Vault.ClassOperations.GetAllObjectClasses() | Where-Object { [int]$_.ID -eq $id })
+            if ($found.Count -ne 1) { return 'implicit class not found' }
+            if ([int]$found[0].ObjectType -ne [int]$Entry.parentId) { return "implicit class is on object type $([int]$found[0].ObjectType)" }
+            if ($null -ne $Journal -and @($Journal.entries | Where-Object { $_.kind -ceq 'class' -and $_.rollback -and [int]$_.vaultId -eq $id }).Count -gt 0) {
+                return 'implicit class is also journaled as created by the bridge'
+            }
+            return ''
+        }
+        'implicitPropertyDef' {
+            $found = @($Vault.PropertyDefOperations.GetPropertyDefsAdmin() | ForEach-Object { $_.PropertyDef } | Where-Object { [int]$_.ID -eq $id })
+            if ($found.Count -ne 1) { return 'implicit property not found' }
+            if ($Entry.parentKind -ceq 'objectType' -and ([int]$found[0].DataType -ne 10 -or [int]$found[0].ValueList -ne [int]$Entry.parentId)) {
+                return "implicit property is type $([int]$found[0].DataType) on list $([int]$found[0].ValueList)"
+            }
+            return ''
+        }
+        'ownerPropertyDef' {
+            $found = @($Vault.PropertyDefOperations.GetPropertyDefsAdmin() | ForEach-Object { $_.PropertyDef } | Where-Object { [int]$_.ID -eq $id })
+            if ($found.Count -ne 1) { return 'owner property not found' }
+            if ([int]$found[0].DataType -ne 9 -or [int]$found[0].ValueList -ne [int]$Entry.parentId) {
+                return "owner property is type $([int]$found[0].DataType) on list $([int]$found[0].ValueList)"
+            }
+            return ''
+        }
+    }
+    return "unknown journal kind '$($Entry.kind)'"
+}
+
+$WorkflowKinds = @('workflow', 'state', 'transition', 'automaticState', 'automaticTransition')
+
+# Effective class definition by ID (GetObjectClass; GetObjectClassAdmin lists only property 0 on this server).
+# The alias is read from GetObjectClassAdmin.
+function Get-ClassSnapshot($Vault, [int]$Id) {
+    $found = @($Vault.ClassOperations.GetAllObjectClasses() | Where-Object { [int]$_.ID -eq $Id })
+    if ($found.Count -ne 1) { return $null }
+    $class = $Vault.ClassOperations.GetObjectClass($Id)
+    return [pscustomobject]@{
+        id = $Id; name = [string]$class.Name; objectType = [int]$class.ObjectType; workflow = [int]$class.Workflow
+        forceWorkflow = [bool]$class.ForceWorkflow; namePropertyDef = [int]$class.NamePropertyDef
+        aliases = @(Get-Aliases $Vault.ClassOperations.GetObjectClassAdmin($Id))
+        associations = @($class.AssociatedPropertyDefs | ForEach-Object { [pscustomobject]@{ propertyId = [int]$_.PropertyDef; required = [bool]$_.Required } })
+    }
+}
+
+# Class readback: name, alias, object type, workflow and forced flag, name property, and each journal association
+# with its required flag. Property 0 and the 11 system properties are ignored; any other unlisted property is
+# reported as W_EXTRA_PROPERTY (decision G), not as a mismatch.
+function Test-ClassReadback($Vault, $Entry, $Work) {
+    $snapshot = Get-ClassSnapshot $Vault ([int]$Entry.vaultId)
+    if ($null -eq $snapshot) { return 'class not found' }
+    if (-not (Test-BridgeNameEqual ([string]$snapshot.name) ([string]$Entry.name))) { return "name is '$($snapshot.name)'" }
+    if ($null -eq $Work) { return 'blueprint entry not found' }
+    $alias = Get-EntryAlias $Work.entry
+    if ($alias -and $snapshot.aliases -inotcontains $alias) { return "alias '$alias' not read back" }
+    if ($snapshot.objectType -ne [int]$Entry.objectTypeId) { return "object type is $($snapshot.objectType), expected $($Entry.objectTypeId)" }
+    if ($snapshot.workflow -ne [int]$Entry.workflowId) { return "workflow is $($snapshot.workflow), expected $($Entry.workflowId)" }
+    if ($snapshot.forceWorkflow -ne [bool]$Entry.forceWorkflow) { return "ForceWorkflow is $($snapshot.forceWorkflow), expected $([bool]$Entry.forceWorkflow)" }
+    if ($snapshot.namePropertyDef -ne [int]$Entry.namePropertyDef) { return "name property is $($snapshot.namePropertyDef), expected $($Entry.namePropertyDef)" }
+    $journalAssociations = @($Entry.associations)
+    $blueprintAssociations = @($Work.entry.properties)
+    if ($blueprintAssociations.Count -ne $journalAssociations.Count) { return 'blueprint properties differ from the journal' }
+    for ($i = 0; $i -lt $journalAssociations.Count; $i++) {
+        $declared = $blueprintAssociations[$i]
+        $declaredRequired = $declared.Contains('required') -and [bool]$declared.required
+        if (-not (Test-BridgeNameEqual ([string]$declared.name) ([string]$journalAssociations[$i].name)) -or $declaredRequired -ne [bool]$journalAssociations[$i].required) {
+            return "blueprint property $($i + 1) differs from the journal"
+        }
+    }
+    foreach ($association in $journalAssociations) {
+        $found = @($snapshot.associations | Where-Object { $_.propertyId -eq [int]$association.propertyId })
+        if ($found.Count -ne 1) { return "property '$($association.name)' (id $($association.propertyId)) not associated" }
+        if ($found[0].required -ne [bool]$association.required) { return "property '$($association.name)' required is $($found[0].required), expected $([bool]$association.required)" }
+    }
+    $listed = @($journalAssociations | ForEach-Object { [int]$_.propertyId }) + @([int]$Entry.namePropertyDef)
+    foreach ($extra in @($snapshot.associations | Where-Object { $SystemPropertyIds -notcontains $_.propertyId -and $listed -notcontains $_.propertyId })) {
+        Add-Warning 'W_EXTRA_PROPERTY' "Class '$($Entry.name)' has unlisted property id $($extra.propertyId)." "class.$($Entry.key)"
+    }
+    return ''
+}
+
+function Test-WorkflowReadback($Vault, $Entry, $Work, $Journal) {
+    $id = [int]$Entry.vaultId
+    if ($Entry.kind -ceq 'workflow') {
+        $snapshot = Get-WorkflowSnapshot $Vault $id
+        if ($null -eq $snapshot) { return 'workflow not found' }
+        if (-not (Test-BridgeNameEqual ([string]$snapshot.name) ([string]$Entry.name))) { return "name is '$($snapshot.name)'" }
+        return ''
+    }
+    $workflowId = if ($Entry.Contains('workflowId')) { [int]$Entry.workflowId } else { [int]$Entry.parentId }
+    $snapshot = Get-WorkflowSnapshot $Vault $workflowId
+    if ($null -eq $snapshot) { return "parent workflow $workflowId not found" }
+    $isState = $Entry.kind -in @('state', 'automaticState')
+    $children = if ($isState) { $snapshot.states } else { $snapshot.transitions }
+    $found = @($children | Where-Object { $_.id -eq $id })
+    if ($found.Count -ne 1) { return "not found in workflow $workflowId" }
+    if ($Entry.kind -in @('automaticState', 'automaticTransition')) { return '' }
+    if (-not (Test-BridgeNameEqual ([string]$found[0].name) ([string]$Entry.name))) { return "name is '$($found[0].name)'" }
+    if ($Entry.kind -ceq 'state') { return '' }
+    $transition = $found[0]
+    if ($transition.from -ne [int]$Entry.fromStateId) { return "from state is $($transition.from), expected $($Entry.fromStateId)" }
+    if ($transition.to -ne [int]$Entry.toStateId) { return "to state is $($transition.to), expected $($Entry.toStateId)" }
+    if ($transition.triggerMode -ne 0) { return "trigger mode is $($transition.triggerMode), expected 0 (manual)" }
+    if ($null -eq $Work) { return 'blueprint entry not found' }
+    if ([string]$Work.entry.from -cne [string]$Entry.fromRef -or [string]$Work.entry.to -cne [string]$Entry.toRef) { return 'blueprint from/to differ from the journal' }
+    foreach ($pair in @(@($Entry.fromRef, $Entry.fromStateId), @($Entry.toRef, $Entry.toStateId))) {
+        $stateEntry = @($Journal.entries | Where-Object { $_.kind -ceq 'state' -and [int]$_.workflowId -eq $workflowId -and [string]$_.stateRef -ceq [string]$pair[0] })
+        if ($stateEntry.Count -ne 1 -or [int]$stateEntry[0].vaultId -ne [int]$pair[1]) { return "state '$($pair[0])' does not resolve to id $($pair[1]) in the journal" }
+    }
+    return ''
+}
+
+function Invoke-Readback($Vault, $Journal, $Work, $Ids) {
+    foreach ($entry in $Journal.entries) {
+        if ($entry.Contains('removedAt') -and $entry.removedAt) { continue }
+        $match = @($Work | Where-Object { $_.kind -ceq $entry.kind -and $_.key -ceq $entry.key })
+        $workItem = if ($match.Count -eq 1) { $match[0] } else { $null }
+        $reason = try {
+            if ($WorkflowKinds -ccontains $entry.kind) { Test-WorkflowReadback $Vault $entry $workItem $Journal }
+            elseif ($entry.kind -ceq 'class') { Test-ClassReadback $Vault $entry $workItem }
+            else { Test-Readback $Vault $entry $workItem $Ids $Journal }
+        } catch { "read failed: $($_.Exception.Message)" }
+        $status = if ($reason) { 'mismatch' } else { 'match' }
+        $result.readback.Add([ordered]@{ kind = $entry.kind; key = $entry.key; vaultId = [int]$entry.vaultId; status = $status; detail = $reason })
+        if ($reason) { Add-Error 'E_READBACK' "$($entry.kind) '$($entry.key)': $reason" "readback.$($entry.kind).$($entry.key)" }
+    }
+}
+
+function Get-ParentKey($Work) {
+    switch ($Work.kind) {
+        'value' { return "valueList:$($Work.parent)" }
+        { $_ -in @('state', 'transition') } { return "workflow:$($Work.parent)" }
+    }
+    return ''
+}
+
+# Any state or transition in a created workflow that the journal does not list was added by M-Files.
+# It is journaled with rollback false (same pattern as ownerPropertyDef) and identified by ID only.
+function Add-AutomaticWorkflowItems($Vault, $Journal, [int]$WorkflowId, $Work, [bool]$IsShell) {
+    $snapshot = Get-WorkflowSnapshot $Vault $WorkflowId
+    if ($null -eq $snapshot) { throw (New-BridgeError 'E_READBACK' "Workflow $WorkflowId not found after the create.") }
+    if ($IsShell) {
+        $observation = [ordered]@{ question = 'workflow automatic items'; workflow = $Work.name; workflowId = $WorkflowId
+            statesAfterShell = @($snapshot.states).Count; transitionsAfterShell = @($snapshot.transitions).Count }
+        $Journal.observations.Add($observation)
+        $result.observations.Add($observation)
+    }
+    $known = @($Journal.entries | Where-Object {
+        $_.kind -in @('state', 'transition', 'automaticState', 'automaticTransition') -and
+        ([int]$(if ($_.Contains('workflowId')) { $_.workflowId } else { $_.parentId })) -eq $WorkflowId
+    } | ForEach-Object { "$($_.kind -replace '^automatic', '')".ToLowerInvariant() + ":$([int]$_.vaultId)" })
+    foreach ($pair in @(@('state', $snapshot.states), @('transition', $snapshot.transitions))) {
+        foreach ($child in @($pair[1])) {
+            if ($known -contains "$($pair[0]):$($child.id)") { continue }
+            $kind = if ($pair[0] -ceq 'state') { 'automaticState' } else { 'automaticTransition' }
+            [void](Add-JournalEntry $Journal $kind $Work.key $child.name $child.id $false @{ parentKind = 'workflow'; parentId = $WorkflowId })
+            $observation = [ordered]@{ question = 'automatic workflow item'; kind = $kind; id = $child.id; name = $child.name; workflowId = $WorkflowId; after = "$($Work.kind) '$($Work.key)'" }
+            $Journal.observations.Add($observation)
+            $result.observations.Add($observation)
+            Add-Warning 'W_AUTOMATIC_ITEM' "M-Files added $kind '$($child.name)' (id $($child.id)) to workflow $WorkflowId." "$($Work.kind).$($Work.key)"
+        }
+    }
+    [void](Save-Journal $Journal)
+}
+
+function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
+    $result.command = 'apply'
+    $result.dryRun = -not $DoApply
+    $result.planId = ConvertTo-PlanGuid $Id
+    $plan = Get-StoredPlan $Id
+    $result.vault = [string]$plan.target.vaultName
+    if (-not (Test-PlanTarget $plan)) { return }
+    if ($null -ne (Get-Journal $Id)) {
+        Add-Error 'E_PLAN_STALE' 'This plan was already applied (journal exists); nothing written. Make a fresh plan.' 'journal'
+        return
+    }
+    $verification = Invoke-PlanVerify $Id
+    $blueprint = Get-PlanBlueprint $plan
+    if ($null -ne $blueprint) { $result.blueprintVersion = [string]$blueprint.version }
+    Test-ApplyGates $plan $blueprint $verification
+    if ($null -eq $blueprint) { return }
+    $vault = (Connect-BridgeVault).Vault
+    if (-not (Test-ConnectedVault $vault 'target')) { return }
+    $work = @(Get-WorkList $plan $blueprint)
+    $ids = Get-KnownIds $work $null
+    foreach ($item in @($plan.items | Where-Object { $_.action -ceq 'create' -and $SupportedKinds -ccontains $_.kind })) {
+        if (@($work | Where-Object { $_.kind -ceq $item.kind -and $_.key -ceq $item.key }).Count -eq 0) {
+            Add-Error 'E_PLAN_STALE' 'Plan create item has no entry in the blueprint; apply refused.' "$($item.kind).$($item.key)"
+            Add-Item $item.kind $item.key $item.name 'refuse' 'no blueprint entry'
+        }
+    }
+    $creates = @($work | Where-Object { $_.planItem.action -ceq 'create' })
+    foreach ($w in @($work | Where-Object { $_.planItem.action -cne 'create' })) {
+        $id = if ($w.planItem.Contains('vaultId')) { $w.planItem.vaultId } else { $null }
+        Add-Item $w.kind $w.key $w.name 'none' "$($w.planItem.action): not written" $id
+    }
+    foreach ($item in @($plan.items | Where-Object { $_.action -ceq 'implicit' })) {
+        Add-Item $item.kind $item.key $item.name 'none' 'implicit: made by M-Files with the object type, never written or removed by the bridge'
+    }
+    foreach ($item in @($plan.items | Where-Object { $_.action -ceq 'reuse' })) {
+        if (@($work | Where-Object { $_.kind -ceq $item.kind -and $_.key -ceq $item.key }).Count -eq 0) {
+            Add-Item $item.kind $item.key $item.name 'none' 'reuse: not written' $item.vaultId
+        }
+    }
+    foreach ($item in @($plan.items | Where-Object { $_.action -ceq 'create' -and $SupportedKinds -cnotcontains $_.kind })) {
+        Add-Item $item.kind $item.key $item.name 'refuse' 'not supported'
+    }
+    $result.counts.before = Get-Counts $vault
+
+    if (-not $DoApply) {
+        foreach ($w in $creates) {
+            $parentKey = Get-ParentKey $w
+            $parentCreated = $parentKey -and -not $ids.ContainsKey($parentKey)
+            $hits = if ($parentCreated) { @() } else {
+                @(Find-VaultMatches $vault $w.kind $w.name (Get-EntryAlias $w.entry) $(if ($parentKey) { [int]$ids[$parentKey] } else { 0 }))
+            }
+            if ($hits.Count -gt 0) {
+                Add-Error 'E_PLAN_STALE' "An item with this name or alias now exists (id $($hits[0].id))." "$($w.kind).$($w.key)"
+                Add-Item $w.kind $w.key $w.name 'refuse' 'exists in the vault since the plan was made'
+            } else {
+                Add-Item $w.kind $w.key $w.name 'create' 'dry run: would create'
+            }
+        }
+        Add-Warning 'W_DRY_RUN' 'Dry run: nothing was written. Use -Apply and type testVault to write.' 'apply'
+        return
+    }
+
+    if ($result.errors.Count -gt 0) {
+        Add-Warning 'W_NOTHING_WRITTEN' 'Apply refused before any write.' 'apply'
+        return
+    }
+    $approval = Confirm-Write 'apply' $result.planId ([string]$plan.fingerprint)
+    if ($null -eq $approval) { return }
+    $journal = [ordered]@{
+        planId = $result.planId; vaultName = [string]$vault.Name; vaultGuid = [string]$vault.GetGUID()
+        blueprintPath = [string]$plan.blueprintPath; blueprintSha256 = [string]$plan.blueprintSha256
+        status = 'running'; startedAt = [DateTime]::UtcNow.ToString('o'); finishedAt = ''
+        approval = $approval
+        countsBefore = $result.counts.before; countsAfter = $null
+        entries = [System.Collections.Generic.List[object]]::new()
+        observations = [System.Collections.Generic.List[object]]::new()
+    }
+    $result.auditFolder = Save-Journal $journal
+    $stateIds = @{}
+    try {
+        foreach ($w in $creates) {
+            $parentId = 0
+            $targetId = 0
+            $secondId = 0
+            $parentKey = Get-ParentKey $w
+            if ($parentKey) {
+                if (-not $ids.ContainsKey($parentKey)) { throw (New-BridgeError 'E_MISSING_DEPENDENCY' "Parent '$parentKey' has no ID.") }
+                $parentId = [int]$ids[$parentKey]
+            }
+            if ($w.kind -ceq 'transition') {
+                foreach ($ref in @([string]$w.entry.from, [string]$w.entry.to)) {
+                    if (-not $stateIds.ContainsKey("$($w.parent)|$ref")) { throw (New-BridgeError 'E_MISSING_DEPENDENCY' "State '$ref' of workflow '$($w.parent)' has no ID.") }
+                }
+                $targetId = [int]$stateIds["$($w.parent)|$($w.entry.from)"]
+                $secondId = [int]$stateIds["$($w.parent)|$($w.entry.to)"]
+            }
+            if ($w.kind -ceq 'propertyDef' -and $w.entry.Contains('lookupTarget')) {
+                $targetKey = "$($w.entry.lookupTarget.kind):$($w.entry.lookupTarget.name.Trim())"
+                if (-not $ids.ContainsKey($targetKey)) { throw (New-BridgeError 'E_MISSING_DEPENDENCY' "Lookup target '$targetKey' has no ID.") }
+                $targetId = [int]$ids[$targetKey]
+            }
+            if ($w.kind -ceq 'class') {
+                $w | Add-Member -NotePropertyName binding -NotePropertyValue (Resolve-ClassBinding $vault $w $plan $ids $journal) -Force
+            }
+            # Idempotence: re-check name and alias right before the create.
+            $hits = @(Find-VaultMatches $vault $w.kind $w.name (Get-EntryAlias $w.entry) $parentId)
+            if ($hits.Count -gt 0) {
+                throw (New-BridgeError 'E_PLAN_STALE' "$($w.kind) '$($w.key)' now matches existing id $($hits[0].id); stopped before writing it.")
+            }
+            $propertiesBefore = if ($w.kind -ceq 'valueList') { @(Get-PropertyIds $vault) } else { @() }
+            $newId = Invoke-Create $vault $w $parentId $targetId $secondId
+            $extra = switch ($w.kind) {
+                'value' { @{ listId = $parentId } }
+                'state' { @{ workflowId = $parentId; stateRef = [string]$w.entry.id } }
+                'transition' { @{ workflowId = $parentId; fromRef = [string]$w.entry.from; toRef = [string]$w.entry.to; fromStateId = $targetId; toStateId = $secondId } }
+                'class' {
+                    @{ objectTypeId = $w.binding.objectTypeId; workflowId = $w.binding.workflowId; forceWorkflow = $w.binding.forceWorkflow
+                        namePropertyDef = $w.binding.namePropertyDef; associations = @($w.binding.associations) }
+                }
+                default { @{} }
+            }
+            [void](Add-JournalEntry $journal $w.kind $w.key $w.name $newId $true $extra)
+            [void](Save-Journal $journal)
+            if ($ChildKinds -cnotcontains $w.kind) { $ids["$($w.kind):$($w.name)"] = $newId }
+            if ($w.kind -ceq 'state') { $stateIds["$($w.parent)|$($w.entry.id)"] = $newId }
+            Add-Item $w.kind $w.key $w.name 'create' 'created' $newId
+            if ($w.kind -in @('workflow', 'state', 'transition')) {
+                $workflowId = if ($w.kind -ceq 'workflow') { $newId } else { $parentId }
+                Add-AutomaticWorkflowItems $vault $journal $workflowId $w ($w.kind -ceq 'workflow')
+            }
+            if ($w.kind -ceq 'valueList') {
+                $propertiesAfter = @(Get-PropertyIds $vault)
+                $newProperties = @($propertiesAfter | Where-Object { $propertiesBefore -notcontains $_ })
+                $observation = [ordered]@{ question = 'value list implicit property'; valueList = $w.name; valueListId = $newId
+                    propertyCountBefore = $propertiesBefore.Count; propertyCountAfter = $propertiesAfter.Count; newPropertyIds = $newProperties }
+                $journal.observations.Add($observation)
+                $result.observations.Add($observation)
+                foreach ($propertyId in $newProperties) {
+                    [void](Add-JournalEntry $journal 'implicitPropertyDef' $w.key (Get-PropertyName $vault $propertyId) $propertyId $false @{ parentKind = 'valueList'; parentId = $newId })
+                    Add-Warning 'W_VALUELIST_PROPERTY' "Value list '$($w.name)' brought property $propertyId." "valueList.$($w.key)"
+                }
+                [void](Save-Journal $journal)
+            }
+            if ($w.kind -ceq 'objectType') {
+                $implicit = Get-ImplicitItems $vault $newId $w.name
+                foreach ($class in $implicit.classes) {
+                    [void](Add-JournalEntry $journal 'implicitClass' $w.key $class.name $class.id $false @{ parentKind = 'objectType'; parentId = $newId })
+                }
+                if ($null -ne $implicit.property) {
+                    [void](Add-JournalEntry $journal 'implicitPropertyDef' $w.key $implicit.property.name $implicit.property.id $false @{ parentKind = 'objectType'; parentId = $newId })
+                }
+                if ($null -ne $implicit.owner) {
+                    [void](Add-JournalEntry $journal 'ownerPropertyDef' $w.key $implicit.owner.name $implicit.owner.id $false @{ parentKind = 'objectType'; parentId = $newId })
+                }
+                $observation = [ordered]@{ question = 'object type implicit items'; objectType = $w.name; objectTypeId = $newId
+                    implicitClassIds = @($implicit.classes | ForEach-Object { $_.id }); implicitProperty = $implicit.property; ownerProperty = $implicit.owner }
+                $journal.observations.Add($observation)
+                $result.observations.Add($observation)
+                if (@($implicit.classes).Count -ne 1 -or $null -eq $implicit.property -or $null -eq $implicit.owner) {
+                    Add-Warning 'W_IMPLICIT_MISSING' "Object type '$($w.name)' did not show exactly one implicit class, one implicit property and one owner property." "objectType.$($w.key)"
+                }
+                [void](Save-Journal $journal)
+            }
+        }
+        $journal.status = 'complete'
+    } catch {
+        $journal.status = 'failed'
+        $code = $_.Exception.Data['Code']
+        if (-not $code) { $code = 'E_API' }
+        Add-Error $code $_.Exception.Message 'apply'
+    } finally {
+        try { Invoke-Readback $vault $journal $work (Get-KnownIds $work $journal) }
+        catch { Add-Error 'E_READBACK' "Readback failed: $($_.Exception.Message)" 'readback' }
+        try { $result.counts.after = Get-Counts $vault; $journal.countsAfter = $result.counts.after }
+        catch { Add-Error 'E_API' "Counts after apply failed: $($_.Exception.Message)" 'counts' }
+        $journal.finishedAt = [DateTime]::UtcNow.ToString('o')
+        $result.auditFolder = Save-Journal $journal
+    }
+}
+
+function Get-CurrentRecord($Vault, $Entry) {
+    $id = [int]$Entry.vaultId
+    $found = @()
+    switch ($Entry.kind) {
+        { $_ -in @('propertyDef', 'implicitPropertyDef', 'ownerPropertyDef') } {
+            $found = @($Vault.PropertyDefOperations.GetPropertyDefsAdmin() | ForEach-Object { $_.PropertyDef } |
+                Where-Object { [int]$_.ID -eq $id } | ForEach-Object { [pscustomobject]@{ id = $id; name = [string]$_.Name } })
+        }
+        'objectType' {
+            $found = @($Vault.ObjectTypeOperations.GetObjectTypesAdmin() | ForEach-Object { $_.ObjectType } |
+                Where-Object { [int]$_.ID -eq $id } | ForEach-Object { [pscustomobject]@{ id = $id; name = [string]$_.NameSingular } })
+        }
+        'valueList' {
+            $found = @($Vault.ValueListOperations.GetValueListsAdmin() | ForEach-Object { $_.ObjectType } |
+                Where-Object { [int]$_.ID -eq $id -and -not $_.RealObjectType } | ForEach-Object { [pscustomobject]@{ id = $id; name = [string]$_.NameSingular } })
+        }
+        'value' {
+            $listId = [int]$Entry.listId
+            $lists = @($Vault.ValueListOperations.GetValueListsAdmin() | Where-Object { [int]$_.ObjectType.ID -eq $listId })
+            if ($lists.Count -eq 1) {
+                $found = @($Vault.ValueListItemOperations.GetValueListItems($listId, $true, 0) |
+                    Where-Object { [int]$_.ID -eq $id } | ForEach-Object { [pscustomobject]@{ id = $id; name = [string]$_.Name } })
+            }
+        }
+        { $_ -in @('implicitClass', 'class') } {
+            $found = @($Vault.ClassOperations.GetAllObjectClasses() | Where-Object { [int]$_.ID -eq $id } |
+                ForEach-Object { [pscustomobject]@{ id = $id; name = [string]$_.Name } })
+        }
+        'workflow' {
+            $snapshot = Get-WorkflowSnapshot $Vault $id
+            if ($null -ne $snapshot) { $found = @([pscustomobject]@{ id = $id; name = $snapshot.name }) }
+        }
+        { $_ -in @('state', 'transition', 'automaticState', 'automaticTransition') } {
+            # Search every workflow by ID: a child must not be reported absent only because its parent ID moved.
+            $isState = $_ -in @('state', 'automaticState')
+            $found = @(Get-AllWorkflowSnapshots $Vault | ForEach-Object { if ($isState) { $_.states } else { $_.transitions } } |
+                Where-Object { $_.id -eq $id } | ForEach-Object { [pscustomobject]@{ id = $id; name = [string]$_.name } })
+        }
+    }
+    if ($found.Count -eq 0) { return $null }
+    return $found[0]
+}
+
+function Get-ClassesUsingProperty($Vault, [int]$PropertyId) {
+    $users = foreach ($class in $Vault.ClassOperations.GetAllObjectClasses()) {
+        $effective = $Vault.ClassOperations.GetObjectClass([int]$class.ID)
+        if (@($effective.AssociatedPropertyDefs | Where-Object { [int]$_.PropertyDef -eq $PropertyId }).Count -gt 0) {
+            [pscustomobject]@{ id = [int]$class.ID; name = [string]$class.Name }
+        }
+    }
+    return @($users)
+}
+
+function Get-TypeClasses($Vault, [int]$TypeId) {
+    return @($Vault.ClassOperations.GetObjectClassesAdmin($TypeId) | ForEach-Object { [pscustomobject]@{ id = [int]$_.ID; name = [string]$_.Name } })
+}
+
+function Get-LookupProperties($Vault, [int]$ListId) {
+    return @($Vault.PropertyDefOperations.GetPropertyDefsAdmin() | ForEach-Object { $_.PropertyDef } |
+        Where-Object { $_.BasedOnValueList -and [int]$_.ValueList -eq $ListId } |
+        ForEach-Object { [pscustomobject]@{ id = [int]$_.ID; name = [string]$_.Name } })
+}
+
+# IDs of the automatic properties M-Files keeps for a list or type (OwnerPropertyDef, and DefaultPropertyDef for a type).
+function Get-AutomaticPropertyIds($Vault, [string]$Kind, [int]$Id) {
+    $type = if ($Kind -ceq 'objectType') { $Vault.ObjectTypeOperations.GetObjectTypeAdmin($Id).ObjectType } else { $Vault.ValueListOperations.GetValueListAdmin($Id).ObjectType }
+    return @(@([int]$type.OwnerPropertyDef, [int]$type.DefaultPropertyDef) | Where-Object { $_ -gt 0 })
+}
+
+function Test-InUse($Vault, $Entry, $Journal) {
+    $id = [int]$Entry.vaultId
+    $children = @($Journal.entries | Where-Object { -not $_.rollback -and [int]$_.parentId -eq $id -and $_.parentKind -ceq $Entry.kind })
+    $exemptClasses = @($children | Where-Object { $_.kind -ceq 'implicitClass' } | ForEach-Object { [int]$_.vaultId })
+    $exemptProperties = @($children | Where-Object { $_.kind -in @('implicitPropertyDef', 'ownerPropertyDef') } | ForEach-Object { [int]$_.vaultId })
+    switch ($Entry.kind) {
+        'propertyDef' {
+            $users = @(Get-ClassesUsingProperty $Vault $id)
+            if ($users.Count -gt 0) { return "used by class '$($users[0].name)' (id $($users[0].id))" }
+        }
+        { $_ -in @('objectType', 'valueList') } {
+            # Exempt by ID only: a foreign property that merely carries the name 'Owner (<type>)' still counts as in use.
+            $exemptProperties += @(Get-AutomaticPropertyIds $Vault $Entry.kind $id)
+            if ($Entry.kind -ceq 'objectType') {
+                $classes = @(Get-TypeClasses $Vault $id | Where-Object { $exemptClasses -notcontains $_.id })
+                if ($classes.Count -gt 0) { return "has class '$($classes[0].name)' (id $($classes[0].id)) not created with it" }
+            }
+            $lookups = @(Get-LookupProperties $Vault $id | Where-Object { $exemptProperties -notcontains $_.id })
+            if ($lookups.Count -gt 0) { return "property '$($lookups[0].name)' (id $($lookups[0].id)) points to it" }
+        }
+        'workflow' {
+            $users = @(Get-ClassesUsingWorkflow $Vault $id)
+            if ($users.Count -gt 0) { return "used by class '$($users[0].name)' (id $($users[0].id))" }
+            # The workflow is removed whole, so every state and transition in it must be a journal item (by ID).
+            $journalChildren = @($Journal.entries | Where-Object { $_.kind -in @('state', 'transition', 'automaticState', 'automaticTransition') } | ForEach-Object { [int]$_.vaultId })
+            $snapshot = Get-WorkflowSnapshot $Vault $id
+            if ($null -ne $snapshot) {
+                $foreignStates = @($snapshot.states | Where-Object { $journalChildren -notcontains [int]$_.id })
+                if ($foreignStates.Count -gt 0) { return "has state '$($foreignStates[0].name)' (id $($foreignStates[0].id)) not created by this plan" }
+                $foreignTransitions = @($snapshot.transitions | Where-Object { $journalChildren -notcontains [int]$_.id })
+                if ($foreignTransitions.Count -gt 0) { return "has transition '$($foreignTransitions[0].name)' (id $($foreignTransitions[0].id)) not created by this plan" }
+            }
+        }
+        'state' {
+            $users = @(Get-ClassesUsingWorkflow $Vault ([int]$Entry.workflowId))
+            if ($users.Count -gt 0) { return "its workflow $($Entry.workflowId) is used by class '$($users[0].name)' (id $($users[0].id))" }
+            # A transition that is not in the journal and still points at this state.
+            $journalTransitions = @($Journal.entries | Where-Object { $_.kind -in @('transition', 'automaticTransition') } | ForEach-Object { [int]$_.vaultId })
+            $refs = @(Get-StateReferences $Vault $id | Where-Object { $journalTransitions -notcontains $_.id })
+            if ($refs.Count -gt 0) { return "transition '$($refs[0].name)' (id $($refs[0].id)) not created by this plan references it" }
+        }
+        'transition' {
+            $users = @(Get-ClassesUsingWorkflow $Vault ([int]$Entry.workflowId))
+            if ($users.Count -gt 0) { return "its workflow $($Entry.workflowId) is used by class '$($users[0].name)' (id $($users[0].id))" }
+        }
+        'class' {
+            # No API member reports the object count of a class; objects are not searched (testVault has none).
+            Add-Warning 'W_OBJECTS_NOT_CHECKED' "Objects of class id $id were not checked (no API member reports them); removal relies on the server refusing a class in use." "class.$($Entry.key)"
+        }
+    }
+    return ''
+}
+
+function Get-ClassesUsingWorkflow($Vault, [int]$WorkflowId) {
+    return @($Vault.ClassOperations.GetAllObjectClasses() | Where-Object { [int]$_.Workflow -eq $WorkflowId } |
+        ForEach-Object { [pscustomobject]@{ id = [int]$_.ID; name = [string]$_.Name } })
+}
+
+function Get-StateReferences($Vault, [int]$StateId) {
+    return @(Get-AllWorkflowSnapshots $Vault | ForEach-Object { $_.transitions } | Where-Object { $_.from -eq $StateId -or $_.to -eq $StateId } |
+        ForEach-Object { [pscustomobject]@{ id = $_.id; name = $_.name } })
+}
+
+# Fallback only: removes one state or transition by ID from the workflow that holds it; every other child must stay
+# before the update is sent.
+function Remove-WorkflowChild($Vault, $Entry) {
+    $id = [int]$Entry.vaultId
+    $isState = $Entry.kind -ceq 'state'
+    $holders = @(Get-AllWorkflowSnapshots $Vault | Where-Object {
+        @($(if ($isState) { $_.states } else { $_.transitions }) | Where-Object { [int]$_.id -eq $id }).Count -gt 0 })
+    if ($holders.Count -ne 1) { throw (New-BridgeError 'E_NAME_CHECK' "$($Entry.kind) id $id is not found in exactly one workflow.") }
+    $workflowId = [int]$holders[0].id
+    $admin = $Vault.WorkflowOperations.GetWorkflowAdmin($workflowId)
+    $collection = if ($Entry.kind -ceq 'state') { $admin.States } else { $admin.StateTransitions }
+    $before = @($collection | ForEach-Object { [int]$_.ID })
+    $index = 0
+    for ($i = 1; $i -le $collection.Count; $i++) {
+        if ([int]$collection.Item($i).ID -eq $id) { $index = $i; break }
+    }
+    if ($index -eq 0) { throw (New-BridgeError 'E_NAME_CHECK' "$($Entry.kind) id $id is not in workflow $workflowId.") }
+    $collection.Remove($index)
+    $after = @($collection | ForEach-Object { [int]$_.ID })
+    $expected = @($before | Where-Object { $_ -ne $id })
+    if ($after.Count -ne $expected.Count -or @($expected | Where-Object { $after -notcontains $_ }).Count -gt 0 -or $after -contains $id) {
+        throw (New-BridgeError 'E_API' "Local removal of $($Entry.kind) id $id did not remove exactly that item; nothing sent.")
+    }
+    [void]$Vault.WorkflowOperations.UpdateWorkflowAdmin($admin)
+}
+
+function Invoke-Remove($Vault, $Entry) {
+    $id = [int]$Entry.vaultId
+    switch ($Entry.kind) {
+        'propertyDef' { $Vault.PropertyDefOperations.RemovePropertyDefAdmin($id, $false, 0, $false, $false); return }
+        'objectType' { $Vault.ObjectTypeOperations.RemoveObjectTypeAdmin($id); return }
+        'value' { $Vault.ValueListItemOperations.RemoveValueListItem([int]$Entry.listId, $id); return }
+        'valueList' { $Vault.ValueListOperations.RemoveValueListAdmin($id); return }
+        'workflow' { $Vault.WorkflowOperations.RemoveWorkflowAdmin($id); return }
+        'class' { $Vault.ClassOperations.RemoveObjectClassAdmin($id); return }
+        { $_ -in @('state', 'transition') } { Remove-WorkflowChild $Vault $Entry; return }
+    }
+    throw (New-BridgeError 'E_NOT_OURS' "Journal kind '$($Entry.kind)' is never removed by the bridge.")
+}
+
+# Rollback order: classes, workflows (removed whole with RemoveWorkflowAdmin), then their journal transitions and
+# states (checked gone; removed by ID only as a fallback), property definitions, object types (their implicit class
+# and properties go with them), values, value lists.
+function Get-RollbackTargets($Journal) {
+    $targets = [System.Collections.Generic.List[object]]::new()
+    foreach ($kind in @('class', 'workflow', 'transition', 'state', 'propertyDef', 'objectType', 'value', 'valueList')) {
+        foreach ($entry in @($Journal.entries | Where-Object { $_.kind -ceq $kind -and $_.rollback -and -not ($_.Contains('removedAt') -and $_.removedAt) } | Sort-Object { [int]$_.seq } -Descending)) {
+            $targets.Add($entry)
+        }
+    }
+    return $targets
+}
+
+function Invoke-RollbackPlan([string]$Id, [bool]$DoApply) {
+    $result.command = 'rollback'
+    $result.dryRun = -not $DoApply
+    $result.planId = ConvertTo-PlanGuid $Id
+    $journal = Get-Journal $Id
+    if ($null -eq $journal) {
+        Add-Error 'E_NOT_OURS' 'No journal for this plan; the bridge removes only what its journal lists.' 'journal'
+        return
+    }
+    $result.vault = [string]$journal.vaultName
+    $guid = [guid]::Empty
+    if ([string]$journal.vaultName -cne $ExpectedVaultName -or -not [guid]::TryParse([string]$journal.vaultGuid, [ref]$guid) -or $guid -ne $ExpectedVaultGuid) {
+        Add-Error 'E_VAULT_NOT_ALLOWED' "The journal target must be $ExpectedVaultName with its recorded GUID." 'journal'
+        return
+    }
+    $vault = (Connect-BridgeVault).Vault
+    if (-not (Test-ConnectedVault $vault 'target')) { return }
+    $result.counts.before = Get-Counts $vault
+    $targets = @(Get-RollbackTargets $journal)
+    $live = [System.Collections.Generic.List[object]]::new()
+    foreach ($entry in $targets) {
+        $current = Get-CurrentRecord $vault $entry
+        if ($null -eq $current) {
+            Add-Item $entry.kind $entry.key $entry.name 'none' 'already absent' $entry.vaultId
+            Add-Warning 'W_ALREADY_ABSENT' "$($entry.kind) id $($entry.vaultId) is already absent." "$($entry.kind).$($entry.key)"
+        } elseif (-not (Test-BridgeNameEqual ([string]$current.name) ([string]$entry.name))) {
+            Add-Error 'E_NAME_CHECK' "id $($entry.vaultId) is now named '$($current.name)', journal says '$($entry.name)'." "$($entry.kind).$($entry.key)"
+            Add-Item $entry.kind $entry.key $entry.name 'refuse' 'name check failed' $entry.vaultId
+        } else {
+            $live.Add($entry)
+        }
+    }
+    if (-not $DoApply) {
+        $wholeWorkflows = @($live | Where-Object { $_.kind -ceq 'workflow' } | ForEach-Object { [int]$_.vaultId })
+        foreach ($entry in $live) {
+            $reason = if ($entry.kind -in @('state', 'transition') -and $wholeWorkflows -contains [int]$entry.workflowId) { 'dry run: would go with its workflow' } else { 'dry run: would remove' }
+            Add-Item $entry.kind $entry.key $entry.name 'delete' $reason $entry.vaultId
+        }
+        Add-RollbackSummary $vault $journal $null
+        Add-Warning 'W_DRY_RUN' 'Dry run: nothing was removed. Use -Rollback <planId> -Apply and type testVault to remove.' 'rollback'
+        return
+    }
+    if ($result.errors.Count -gt 0) {
+        Add-RollbackSummary $vault $journal $null
+        Add-Warning 'W_NOTHING_WRITTEN' 'Rollback refused before any removal.' 'rollback'
+        return
+    }
+    if ($live.Count -eq 0) {
+        Add-RollbackSummary $vault $journal $null
+        Add-Warning 'W_NOTHING_TO_DO' 'Every journal item is already removed; nothing written.' 'rollback'
+        return
+    }
+    $approval = Confirm-Write 'rollback' $result.planId (Get-JournalSha256 $result.planId)
+    if ($null -eq $approval) { return }
+    $journal.rollbackApproval = $approval
+    $journal.status = 'rollingBack'
+    $result.auditFolder = Save-Journal $journal
+    $stop = $null
+    try {
+        foreach ($entry in $live) {
+            $stop = $entry
+            $reason = 'removed'
+            if ($entry.kind -in @('state', 'transition')) {
+                $parent = @($journal.entries | Where-Object { $_.kind -ceq 'workflow' -and $_.rollback -and [int]$_.vaultId -eq [int]$entry.workflowId -and $_.Contains('removedAt') -and $_.removedAt })
+                if ($parent.Count -gt 0) {
+                    if ($null -eq (Get-CurrentRecord $vault $entry)) {
+                        $entry.removedAt = [DateTime]::UtcNow.ToString('o')
+                        $entry.removedRun = $result.startedAt
+                        $entry.removedWith = 'workflow'
+                        [void](Save-Journal $journal)
+                        Add-Item $entry.kind $entry.key $entry.name 'delete' 'removed with its workflow' $entry.vaultId
+                        continue
+                    }
+                    Add-Warning 'W_IMPLICIT_REMAINS' "$($entry.kind) id $($entry.vaultId) is still found after workflow $($entry.workflowId) was removed; removing it by ID (fallback)." "$($entry.kind).$($entry.key)"
+                    $reason = 'removed by ID (fallback)'
+                }
+            }
+            $current = Get-CurrentRecord $vault $entry
+            if ($null -eq $current -or -not (Test-BridgeNameEqual ([string]$current.name) ([string]$entry.name))) {
+                throw (New-BridgeError 'E_NAME_CHECK' "$($entry.kind) id $($entry.vaultId) changed before removal.")
+            }
+            $inUse = Test-InUse $vault $entry $journal
+            if ($inUse) { throw (New-BridgeError 'E_IN_USE' "$($entry.kind) '$($entry.key)' $inUse.") }
+            Invoke-Remove $vault $entry
+            $entry.removedAt = [DateTime]::UtcNow.ToString('o')
+            $entry.removedRun = $result.startedAt
+            [void](Save-Journal $journal)
+            Add-Item $entry.kind $entry.key $entry.name 'delete' $reason $entry.vaultId
+            if ($entry.kind -ceq 'workflow') {
+                $workflowChildren = @($journal.entries | Where-Object { $_.kind -in @('state', 'transition') -and [int]$_.workflowId -eq [int]$entry.vaultId })
+                $stillFound = @($workflowChildren | Where-Object { $null -ne (Get-CurrentRecord $vault $_) })
+                $result.observations.Add([ordered]@{ question = 'workflow children gone after workflow removal'; workflowId = [int]$entry.vaultId; journalChildren = $workflowChildren.Count; stillFound = $stillFound.Count })
+            }
+        }
+        $stop = $null
+        $journal.status = 'rolledBack'
+    } catch {
+        $journal.status = 'rollbackFailed'
+        $code = $_.Exception.Data['Code']
+        if (-not $code) { $code = 'E_API' }
+        Add-Error $code $_.Exception.Message 'rollback'
+        if ($null -ne $stop) { $stop = [pscustomobject]@{ entry = $stop; reason = "$code $($_.Exception.Message)" } }
+    } finally {
+        foreach ($entry in @($journal.entries | Where-Object { -not $_.rollback })) {
+            $parentRemoved = @($journal.entries | Where-Object { $_.rollback -and [int]$_.vaultId -eq [int]$entry.parentId -and $_.kind -ceq $entry.parentKind -and $_.Contains('removedAt') -and $_.removedAt }).Count -gt 0
+            if (-not $parentRemoved) { continue }
+            $stillThere = $null -ne (Get-CurrentRecord $vault $entry)
+            $observation = [ordered]@{ question = 'implicit item removed with its parent'; kind = $entry.kind; id = [int]$entry.vaultId; parentKind = $entry.parentKind; parentId = [int]$entry.parentId; removedWithParent = -not $stillThere }
+            $result.observations.Add($observation)
+            if ($stillThere) { Add-Warning 'W_IMPLICIT_REMAINS' "$($entry.kind) id $($entry.vaultId) remains after its $($entry.parentKind) was removed; the bridge does not remove it separately." "$($entry.kind).$($entry.key)" }
+        }
+        Add-RollbackSummary $vault $journal $stop
+        $journal.rolledBackAt = [DateTime]::UtcNow.ToString('o')
+        $result.auditFolder = Save-Journal $journal
+    }
+}
+
+# Rollback report: removed (with IDs), remaining (with the reason), counts now against countsBefore of the journal.
+function Add-RollbackSummary($Vault, $Journal, $Stop) {
+    foreach ($entry in $Journal.entries) {
+        $removed = $entry.Contains('removedAt') -and $entry.removedAt
+        $present = $null -ne (Get-CurrentRecord $Vault $entry)
+        $line = [ordered]@{ kind = $entry.kind; key = $entry.key; name = $entry.name; vaultId = [int]$entry.vaultId; reason = '' }
+        if ($entry.rollback) {
+            if ($removed) {
+                $line.reason = if ($entry.Contains('removedRun') -and $entry.removedRun -ceq $result.startedAt) { 'removed by this run' } else { 'removed by an earlier run' }
+                $result.rollbackRemoved.Add($line)
+            } elseif (-not $present) {
+                $line.reason = 'already absent from the vault'
+                $result.rollbackRemoved.Add($line)
+            } else {
+                $line.reason = if ($null -ne $Stop -and [int]$Stop.entry.vaultId -eq [int]$entry.vaultId -and $Stop.entry.kind -ceq $entry.kind) { "stopped here: $($Stop.reason)" }
+                    elseif ($null -ne $Stop) { 'not reached: rollback stopped earlier' }
+                    elseif ($result.dryRun) { 'dry run: would remove' }
+                    else { 'not removed' }
+                $result.rollbackRemaining.Add($line)
+            }
+        } elseif ($present) {
+            $line.reason = "automatic item of $($entry.parentKind) $($entry.parentId); never removed separately; goes with its parent"
+            $result.rollbackRemaining.Add($line)
+        } else {
+            $line.reason = "automatic item; gone with $($entry.parentKind) $($entry.parentId)"
+            $result.rollbackRemoved.Add($line)
+        }
+    }
+    $result.counts.after = Get-Counts $Vault
+    $Journal.countsAfterRollback = $result.counts.after
+    if ($null -ne $Journal.countsBefore) {
+        $delta = [ordered]@{}
+        foreach ($field in @('valueLists', 'objectTypes', 'properties', 'classes', 'workflows')) {
+            $difference = [int]$result.counts.after[$field] - [int]$Journal.countsBefore[$field]
+            if ($difference -ne 0) { $delta[$field] = $difference }
+        }
+        $same = $delta.Count -eq 0
+        $result.countsCheck = [ordered]@{ against = 'journal countsBefore'; match = $same; delta = $delta }
+        $result.observations.Add([ordered]@{ question = 'counts back to the pre-apply state'; match = $same })
+        if (-not $same) {
+            $text = ($delta.Keys | ForEach-Object { '{0} {1:+0;-0}' -f $_, $delta[$_] }) -join ', '
+            Add-Warning 'W_COUNTS_DIFFER' "Counts differ from the counts before apply: $text." 'counts'
+        }
+    }
+}
+
+function Invoke-ReadbackPlan([string]$Id) {
+    $result.command = 'readback'
+    $result.dryRun = $true
+    $result.planId = ConvertTo-PlanGuid $Id
+    $journal = Get-Journal $Id
+    if ($null -eq $journal) { Add-Error 'E_NOT_OURS' 'No journal for this plan.' 'journal'; return }
+    $result.vault = [string]$journal.vaultName
+    $plan = Get-StoredPlan $Id
+    if (-not (Test-PlanTarget $plan)) { return }
+    $blueprint = Get-PlanBlueprint $plan
+    if ($null -eq $blueprint) { return }
+    $result.blueprintVersion = [string]$blueprint.version
+    $vault = (Connect-BridgeVault).Vault
+    if (-not (Test-ConnectedVault $vault 'target')) { return }
+    $work = @(Get-WorkList $plan $blueprint)
+    Invoke-Readback $vault $journal $work (Get-KnownIds $work $journal)
+    $result.counts.now = Get-Counts $vault
+    $result.observations.Add([ordered]@{ question = 'journal status'; status = [string]$journal.status })
+}
+
+# Read-only vault counts for vault_status and bridge-approve.ps1; never writes.
+function Invoke-StatusCheck {
+    $result.command = 'status'
+    $result.dryRun = $true
+    $result.vault = $ExpectedVaultName
+    $vault = (Connect-BridgeVault).Vault
+    if (-not (Test-ConnectedVault $vault 'target')) { return }
+    $result.counts.now = Get-Counts $vault
+}
+
+function Invoke-Main {
+    if ($PSVersionTable.PSVersion.Major -lt 7) { throw (New-BridgeError 'E_API' 'PowerShell 7 is required.') }
+    $modes = @(@($PlanId, $Rollback, $Readback) | Where-Object { $_ })
+    if ($Status) {
+        if ($modes.Count -gt 0 -or $Apply -or $ApprovalFile) { throw (New-BridgeError 'E_SCHEMA' '-Status is read-only and takes no other mode, -Apply or -ApprovalFile.') }
+        Invoke-StatusCheck
+        return
+    }
+    if ($modes.Count -ne 1) { throw (New-BridgeError 'E_SCHEMA' 'Use exactly one of -PlanId, -Rollback, -Readback or -Status.') }
+    if ($Readback -and ($Apply -or $ApprovalFile)) { throw (New-BridgeError 'E_SCHEMA' 'Readback is read-only; -Apply and -ApprovalFile are not allowed with it.') }
+    if ($ApprovalFile -and -not $Apply) { throw (New-BridgeError 'E_SCHEMA' '-ApprovalFile is used only with -Apply.') }
+    if ($PlanId) { Invoke-ApplyPlan $PlanId $Apply.IsPresent }
+    elseif ($Rollback) { Invoke-RollbackPlan $Rollback $Apply.IsPresent }
+    else { Invoke-ReadbackPlan $Readback }
+}
+
+try {
+    Invoke-Main
+} catch {
+    $code = $_.Exception.Data['Code']
+    if (-not $code) { $code = 'E_API' }
+    Add-Error $code $_.Exception.Message $result.command
+} finally {
+    Complete-Approval ($result.errors.Count -eq 0)
+}
+Finish-Result

@@ -1,0 +1,86 @@
+{
+  "version": "1.0",
+  "target": { "vaultName": "testVault" },
+  "approval": { "design": false, "approvedBy": null, "date": null },
+  "valueLists": [
+    { "name": "Region", "alias": "Example.Region", "source": "Extracted", "evidence": "1.3.4", "values": [
+      { "name": "APAC", "source": "Extracted", "evidence": "1.3.4" },
+      { "name": "EMEA", "source": "Extracted", "evidence": "1.3.4" },
+      { "name": "AMER", "source": "Extracted", "evidence": "1.3.4" }
+    ] },
+    { "name": "Role", "alias": "Example.Role", "source": "Extracted", "evidence": "1.3.4; Table 1", "values": [
+      { "name": "CEO", "source": "Extracted", "evidence": "Table 1" },
+      { "name": "CFO", "source": "Extracted", "evidence": "Table 1" },
+      { "name": "Sales Director", "source": "Extracted", "evidence": "Table 1" },
+      { "name": "Engineering Manager", "source": "Extracted", "evidence": "Table 1" },
+      { "name": "Key Account Manager", "source": "Extracted", "evidence": "Table 1" },
+      { "name": "Sales Engineer", "source": "Extracted", "evidence": "Table 1" },
+      { "name": "Solution Architect", "source": "Extracted", "evidence": "Table 1" },
+      { "name": "Service Manager", "source": "Extracted", "evidence": "Table 1" }
+    ] }
+  ],
+  "objectTypes": [
+    { "name": "Document", "plural": "Documents", "mode": "reuse", "source": "Derived", "evidence": "1.1; 1.3.4" },
+    { "name": "Customer", "plural": "Customers", "alias": "Example.Customer", "source": "Extracted", "evidence": "1.3.1" },
+    { "name": "Employee", "plural": "Employees", "alias": "Example.Employee", "source": "Extracted", "evidence": "1.3.1" },
+    { "name": "Contact Person", "plural": "Contact Persons", "alias": "Example.ContactPerson", "source": "Extracted", "evidence": "1.3.1" },
+    { "name": "Vendor", "plural": "Vendors", "alias": "Example.Vendor", "mode": "create", "source": "Designed" },
+    { "name": "Company", "plural": "Companies", "alias": "Example.Company", "mode": "create", "source": "Designed" }
+  ],
+  "propertyDefs": [
+    { "name": "Contract Title", "alias": "Example.ContractTitle", "dataType": "Text", "source": "Extracted", "evidence": "Tables 2 and 3" },
+    { "name": "Contract Number", "alias": "Example.ContractNumber", "dataType": "Text", "source": "Extracted", "evidence": "Tables 2 and 3" },
+    { "name": "Region", "alias": "Example.PropRegion", "dataType": "Lookup", "lookupTarget": { "kind": "valueList", "name": "Region" }, "source": "Derived", "evidence": "1.3.4; Table 2" },
+    { "name": "Subject", "alias": "Example.Subject", "dataType": "Text", "source": "Extracted", "evidence": "Table 2" },
+    { "name": "Contract Owner", "alias": "Example.ContractOwner", "dataType": "Lookup", "lookupTarget": { "kind": "objectType", "name": "Employee" }, "source": "Derived", "evidence": "Table 2" },
+    { "name": "Reviewer(s)", "alias": "Example.Reviewers", "dataType": "MultiSelectLookup", "lookupTarget": { "kind": "objectType", "name": "Employee" }, "source": "Derived", "evidence": "Tables 2 and 3; 1.3.5" },
+    { "name": "Signer", "alias": "Example.Signer", "dataType": "Lookup", "lookupTarget": { "kind": "objectType", "name": "Employee" }, "source": "Derived", "evidence": "Table 2" },
+    { "name": "External Signer", "alias": "Example.ExternalSigner", "dataType": "Lookup", "lookupTarget": { "kind": "objectType", "name": "Contact Person" }, "source": "Derived", "evidence": "Table 2" },
+    { "name": "Contract Value (EUR)", "alias": "Example.ContractValue", "dataType": "Floating", "source": "Derived", "evidence": "Table 2" },
+    { "name": "Description", "alias": "Example.Description", "dataType": "MultiLineText", "source": "Derived", "evidence": "Tables 2 and 3" },
+    { "name": "Document Date", "alias": "Example.DocumentDate", "dataType": "Date", "source": "Extracted", "evidence": "Tables 2 and 3" },
+    { "name": "Effective Date", "alias": "Example.EffectiveDate", "dataType": "Date", "source": "Extracted", "evidence": "Tables 2 and 3" },
+    { "name": "Expiration Date", "alias": "Example.ExpirationDate", "dataType": "Date", "source": "Extracted", "evidence": "Table 2" },
+    { "name": "Role", "alias": "Example.PropRole", "dataType": "Lookup", "lookupTarget": { "kind": "valueList", "name": "Role" }, "source": "Derived", "evidence": "1.3.4; Table 1" },
+    { "name": "Phone Number", "alias": "Example.PhoneNumber", "dataType": "Text", "source": "Derived", "evidence": "1.3.1" },
+    { "name": "Contract Manager", "alias": "Example.ContractManager", "dataType": "Boolean", "source": "Extracted", "evidence": "Table 1" },
+    { "name": "Invoice Number", "alias": "Example.InvoiceNumber", "dataType": "Text", "source": "Designed" },
+    { "name": "Invoice Date", "alias": "Example.InvoiceDate", "dataType": "Date", "source": "Designed" },
+    { "name": "Due Date", "alias": "Example.DueDate", "dataType": "Date", "source": "Designed" },
+    { "name": "Total Amount", "alias": "Example.TotalAmount", "dataType": "Floating", "source": "Designed" }
+  ],
+  "workflows": [
+    { "name": "Service Agreement Workflow", "source": "Designed", "states": [
+      { "id": "sa-draft", "name": "Service Agreement Draft", "x": 0, "y": 0, "source": "Designed" },
+      { "id": "sa-review", "name": "Service Agreement Review", "x": 200, "y": 0, "source": "Designed" },
+      { "id": "sa-done", "name": "Service Agreement Done", "x": 400, "y": 0, "source": "Designed" }
+    ], "transitions": [
+      { "from": "sa-draft", "to": "sa-review", "name": "Service Agreement Submit", "automatic": false, "source": "Designed" },
+      { "from": "sa-review", "to": "sa-done", "name": "Service Agreement Complete", "automatic": false, "source": "Designed" }
+    ] },
+    { "name": "NDA Workflow", "source": "Designed", "states": [
+      { "id": "nda-draft", "name": "NDA Draft", "x": 0, "y": 0, "source": "Designed" },
+      { "id": "nda-review", "name": "NDA Review", "x": 200, "y": 0, "source": "Designed" },
+      { "id": "nda-done", "name": "NDA Done", "x": 400, "y": 0, "source": "Designed" }
+    ], "transitions": [
+      { "from": "nda-draft", "to": "nda-review", "name": "NDA Submit", "automatic": false, "source": "Designed" },
+      { "from": "nda-review", "to": "nda-done", "name": "NDA Complete", "automatic": false, "source": "Designed" }
+    ] }
+  ],
+  "classes": [
+    { "name": "Service Agreement", "alias": "Example.ServiceAgreement", "objectType": "Document", "workflow": "Service Agreement Workflow", "workflowMode": "default", "source": "Extracted", "evidence": "1.1; Table 2", "properties": [
+      { "name": "Contract Title" }, { "name": "Contract Number" }, { "name": "Customer" }, { "name": "Region" },
+      { "name": "Subject" }, { "name": "Contract Owner" }, { "name": "Reviewer(s)" }, { "name": "Signer" },
+      { "name": "External Signer" }, { "name": "Contract Value (EUR)" }, { "name": "Description" },
+      { "name": "Document Date" }, { "name": "Effective Date" }, { "name": "Expiration Date" }
+    ] },
+    { "name": "NDA", "alias": "Example.NDA", "objectType": "Document", "workflow": "NDA Workflow", "workflowMode": "default", "source": "Derived", "evidence": "1.1; Table 3", "properties": [
+      { "name": "Contract Title" }, { "name": "Contract Number" }, { "name": "Customer" }, { "name": "Employee" },
+      { "name": "Reviewer(s)" }, { "name": "Description" }, { "name": "Document Date" }, { "name": "Effective Date" }
+    ] },
+    { "name": "Invoice", "alias": "Example.Invoice", "objectType": "Document", "workflow": null, "workflowMode": "default", "source": "Designed", "properties": [
+      { "name": "Invoice Number" }, { "name": "Invoice Date" }, { "name": "Due Date" }, { "name": "Total Amount" },
+      { "name": "Vendor" }, { "name": "Company" }
+    ] }
+  ]
+}

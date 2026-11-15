@@ -1,0 +1,196 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Minimal subset per D52; step 1.6 extends it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "target", "approval", "valueLists", "objectTypes", "propertyDefs", "workflows", "classes"],
+  "properties": {
+    "version": { "const": "1.0" },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vaultName"],
+      "properties": { "vaultName": { "type": "string", "minLength": 1 } }
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["design", "approvedBy", "date"],
+      "properties": {
+        "design": { "type": "boolean" },
+        "approvedBy": { "type": ["string", "null"] },
+        "date": { "type": ["string", "null"] }
+      },
+      "allOf": [{
+        "if": { "properties": { "design": { "const": true } }, "required": ["design"] },
+        "then": { "properties": {
+          "approvedBy": { "type": "string", "pattern": "\\S" },
+          "date": { "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$" }
+        } }
+      }]
+    },
+    "valueLists": { "type": "array", "items": { "$ref": "#/definitions/valueList" } },
+    "objectTypes": { "type": "array", "items": { "$ref": "#/definitions/objectType" } },
+    "propertyDefs": { "type": "array", "items": { "$ref": "#/definitions/propertyDef" } },
+    "workflows": { "type": "array", "items": { "$ref": "#/definitions/workflow" } },
+    "classes": { "type": "array", "items": { "$ref": "#/definitions/class" } }
+  },
+  "definitions": {
+    "nonempty": { "type": "string", "pattern": "\\S" },
+    "mode": { "enum": ["reuse", "create", "reuse-or-create"], "default": "reuse-or-create" },
+    "source": { "enum": ["Extracted", "Derived", "Designed"] },
+    "evidence": { "type": "string" },
+    "evidenceWhenExtracted": {
+      "if": { "properties": { "source": { "const": "Extracted" } }, "required": ["source"] },
+      "then": { "required": ["evidence"], "properties": { "evidence": { "type": "string", "pattern": "\\S" } } }
+    },
+    "aliasUnlessReuse": {
+      "if": { "not": { "properties": { "mode": { "const": "reuse" } }, "required": ["mode"] } },
+      "then": { "required": ["alias"] }
+    },
+    "value": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "source"],
+      "properties": {
+        "name": { "$ref": "#/definitions/nonempty" },
+        "mode": { "$ref": "#/definitions/mode" },
+        "source": { "$ref": "#/definitions/source" },
+        "evidence": { "$ref": "#/definitions/evidence" }
+      },
+      "allOf": [{ "$ref": "#/definitions/evidenceWhenExtracted" }]
+    },
+    "valueList": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "source", "values"],
+      "properties": {
+        "name": { "$ref": "#/definitions/nonempty" },
+        "alias": { "$ref": "#/definitions/nonempty" },
+        "mode": { "$ref": "#/definitions/mode" },
+        "source": { "$ref": "#/definitions/source" },
+        "evidence": { "$ref": "#/definitions/evidence" },
+        "values": { "type": "array", "items": { "$ref": "#/definitions/value" } }
+      },
+      "allOf": [{ "$ref": "#/definitions/evidenceWhenExtracted" }, { "$ref": "#/definitions/aliasUnlessReuse" }]
+    },
+    "objectType": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "plural", "source"],
+      "properties": {
+        "name": { "$ref": "#/definitions/nonempty" },
+        "plural": { "$ref": "#/definitions/nonempty" },
+        "alias": { "$ref": "#/definitions/nonempty" },
+        "mode": { "$ref": "#/definitions/mode" },
+        "source": { "$ref": "#/definitions/source" },
+        "evidence": { "$ref": "#/definitions/evidence" }
+      },
+      "allOf": [{ "$ref": "#/definitions/evidenceWhenExtracted" }, { "$ref": "#/definitions/aliasUnlessReuse" }]
+    },
+    "propertyDef": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "dataType", "source"],
+      "properties": {
+        "name": { "$ref": "#/definitions/nonempty" },
+        "alias": { "$ref": "#/definitions/nonempty" },
+        "mode": { "$ref": "#/definitions/mode" },
+        "dataType": { "enum": ["Text", "Integer", "Floating", "Date", "Timestamp", "Boolean", "MultiLineText", "Lookup", "MultiSelectLookup"] },
+        "lookupTarget": {
+          "type": "object", "additionalProperties": false,
+          "required": ["kind", "name"],
+          "properties": {
+            "kind": { "enum": ["valueList", "objectType"] },
+            "name": { "$ref": "#/definitions/nonempty" }
+          }
+        },
+        "source": { "$ref": "#/definitions/source" },
+        "evidence": { "$ref": "#/definitions/evidence" }
+      },
+      "allOf": [
+        { "$ref": "#/definitions/evidenceWhenExtracted" },
+        { "$ref": "#/definitions/aliasUnlessReuse" },
+        {
+          "if": { "properties": { "dataType": { "enum": ["Lookup", "MultiSelectLookup"] } }, "required": ["dataType"] },
+          "then": { "required": ["lookupTarget"] },
+          "else": { "not": { "required": ["lookupTarget"] } }
+        }
+      ]
+    },
+    "state": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "name", "x", "y", "source"],
+      "properties": {
+        "id": { "$ref": "#/definitions/nonempty" },
+        "name": { "$ref": "#/definitions/nonempty" },
+        "mode": { "$ref": "#/definitions/mode" },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "description": { "type": "string" },
+        "source": { "$ref": "#/definitions/source" },
+        "evidence": { "$ref": "#/definitions/evidence" }
+      },
+      "allOf": [{ "$ref": "#/definitions/evidenceWhenExtracted" }]
+    },
+    "transition": {
+      "type": "object", "additionalProperties": false,
+      "required": ["from", "to", "name", "source"],
+      "properties": {
+        "from": { "$ref": "#/definitions/nonempty" },
+        "to": { "$ref": "#/definitions/nonempty" },
+        "name": { "$ref": "#/definitions/nonempty" },
+        "mode": { "$ref": "#/definitions/mode" },
+        "description": { "type": "string" },
+        "automatic": { "type": "boolean" },
+        "condition": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "property": { "$ref": "#/definitions/nonempty" },
+            "operator": { "enum": ["=", "!=", ">", "<", ">=", "<="] },
+            "value": { "type": ["string", "number", "boolean", "null"] },
+            "function": { "const": "daysTo" },
+            "trigger": { "enum": ["allAssignmentsCompleted", "assignmentRejected"] }
+          }
+        },
+        "source": { "$ref": "#/definitions/source" },
+        "evidence": { "$ref": "#/definitions/evidence" }
+      },
+      "allOf": [{ "$ref": "#/definitions/evidenceWhenExtracted" }]
+    },
+    "workflow": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "states", "transitions", "source"],
+      "properties": {
+        "name": { "$ref": "#/definitions/nonempty" },
+        "mode": { "$ref": "#/definitions/mode" },
+        "states": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/state" } },
+        "transitions": { "type": "array", "items": { "$ref": "#/definitions/transition" } },
+        "source": { "$ref": "#/definitions/source" },
+        "evidence": { "$ref": "#/definitions/evidence" }
+      },
+      "allOf": [{ "$ref": "#/definitions/evidenceWhenExtracted" }]
+    },
+    "association": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/definitions/nonempty" },
+        "mode": { "$ref": "#/definitions/mode" },
+        "required": { "type": "boolean", "default": false }
+      }
+    },
+    "class": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "objectType", "properties", "workflow", "workflowMode", "source"],
+      "properties": {
+        "name": { "$ref": "#/definitions/nonempty" },
+        "alias": { "$ref": "#/definitions/nonempty" },
+        "mode": { "$ref": "#/definitions/mode" },
+        "objectType": { "$ref": "#/definitions/nonempty" },
+        "properties": { "type": "array", "items": { "$ref": "#/definitions/association" } },
+        "workflow": { "oneOf": [{ "$ref": "#/definitions/nonempty" }, { "type": "null" }] },
+        "workflowMode": { "enum": ["default", "forced"] },
+        "source": { "$ref": "#/definitions/source" },
+        "evidence": { "$ref": "#/definitions/evidence" }
+      },
+      "allOf": [{ "$ref": "#/definitions/evidenceWhenExtracted" }, { "$ref": "#/definitions/aliasUnlessReuse" }]
+    }
+  }
+}

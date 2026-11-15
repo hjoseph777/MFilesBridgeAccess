@@ -21,3 +21,63 @@
 #   . "$PSScriptRoot\_mfiles-common.ps1"
 # See skills.md's matching entry for the full incident history.
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+
+function Normalize-BridgeName([AllowNull()][string]$Value) {
+    if ($null -eq $Value) { return '' }
+    return $Value.Trim().Normalize([Text.NormalizationForm]::FormC)
+}
+
+function Get-BridgeNameKey([AllowNull()][string]$Value) {
+    return (Normalize-BridgeName $Value).ToUpperInvariant()
+}
+
+function Test-BridgeNameEqual([AllowNull()][string]$Left, [AllowNull()][string]$Right, [switch]$IgnoreCase) {
+    $comparison = if ($IgnoreCase) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+    return [string]::Equals((Normalize-BridgeName $Left), (Normalize-BridgeName $Right), $comparison)
+}
+
+function Normalize-BridgeBlueprintNames($Blueprint) {
+    foreach ($kind in @('valueLists', 'objectTypes', 'propertyDefs', 'workflows', 'classes')) {
+        foreach ($entry in @($Blueprint[$kind])) {
+            if ($entry -isnot [System.Collections.IDictionary]) { continue }
+            if ($entry.Contains('name')) { $entry['name'] = Normalize-BridgeName ([string]$entry['name']) }
+            if ($entry.Contains('alias')) { $entry['alias'] = Normalize-BridgeName ([string]$entry['alias']) }
+            switch ($kind) {
+                'valueLists' {
+                    foreach ($value in @($entry.values)) {
+                        if ($value -is [System.Collections.IDictionary] -and $value.Contains('name')) {
+                            $value['name'] = Normalize-BridgeName ([string]$value['name'])
+                        }
+                    }
+                }
+                'objectTypes' {
+                    if ($entry.Contains('plural')) { $entry['plural'] = Normalize-BridgeName ([string]$entry['plural']) }
+                }
+                'propertyDefs' {
+                    if ($entry.Contains('lookupTarget') -and $entry.lookupTarget -is [System.Collections.IDictionary]) {
+                        $entry.lookupTarget['name'] = Normalize-BridgeName ([string]$entry.lookupTarget['name'])
+                    }
+                }
+                'workflows' {
+                    foreach ($child in @($entry.states) + @($entry.transitions)) {
+                        if ($child -is [System.Collections.IDictionary] -and $child.Contains('name')) {
+                            $child['name'] = Normalize-BridgeName ([string]$child['name'])
+                        }
+                    }
+                }
+                'classes' {
+                    if ($entry.Contains('objectType')) { $entry['objectType'] = Normalize-BridgeName ([string]$entry['objectType']) }
+                    if ($entry.Contains('workflow') -and $null -ne $entry['workflow']) {
+                        $entry['workflow'] = Normalize-BridgeName ([string]$entry['workflow'])
+                    }
+                    foreach ($property in @($entry.properties)) {
+                        if ($property -is [System.Collections.IDictionary] -and $property.Contains('name')) {
+                            $property['name'] = Normalize-BridgeName ([string]$property['name'])
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return $Blueprint
+}

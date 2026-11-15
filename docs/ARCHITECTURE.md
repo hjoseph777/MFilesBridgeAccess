@@ -55,9 +55,9 @@ How the script implements these rules (from its code, not quoted):
 - `-Apply` writes `rollback/<timestamp>_create-workflow/audit.json`. A rollback with `-Apply` writes `rollback/<timestamp>_rollback-workflow/` or `_rollback-property/`, holding `audit.json` and `spec.json`. The audit is saved as `started` before the delete, then updated to `deleted` or `failed: ...`.
 - Both rollback switches refuse to act unless the target's name matches the spec.
 
-### Permitted target for this folder (operator decision, 2026-11-10)
+### Permitted target for this folder (updated 2026-11-12; prior decision 2026-11-10)
 
-This bridge's permitted target vault is **`test`** (`{A81EA5C5-46E7-43B7-825C-89C658900A74}`). For this folder, that replaces the "Target vault: Conformity only" condition in the Decision 8 quote above. The quote stays verbatim as the historical source, and its other conditions still apply: additive-only, dry-run-first, and a rollback plan before any real write. Writing to any other vault needs a new, explicit decision recorded here.
+This bridge's permitted target vault is **`testVault`**. The earlier `test` vault is separate (GUID `{A81EA5C5-46E7-43B7-825C-89C658900A74}`); that GUID does not identify `testVault`. Record the `testVault` GUID in `docs/PROGRESS.md` before any write. For this folder, the permitted target replaces the "Target vault: Conformity only" condition in the Decision 8 quote above. The quote stays verbatim as the historical source, and its other conditions still apply: additive-only, dry-run-first, and a rollback plan before any real write. Writing to any other vault needs a new, explicit decision recorded here.
 
 ## 2. LayoutData format
 

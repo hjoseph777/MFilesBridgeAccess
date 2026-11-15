@@ -1,5 +1,8 @@
 # Local secrets and machine-only files (PRD section 10, rule 7). Never commit.
 local/
+rollback/
+Logs/
+vault-history.json
 
 # Editor/backup leftovers
 *.bak

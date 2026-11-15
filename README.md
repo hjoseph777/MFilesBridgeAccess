@@ -22,3 +22,14 @@ Exit codes: `0` on success, including every dry run; `1` on any failure, includi
 Every `-Apply` run writes an audit folder under `rollback/`: `<timestamp>_create-workflow/`, `<timestamp>_rollback-workflow/` or `<timestamp>_rollback-property/`. After a create, the script prints the exact rollback command with full paths, so it works from any folder.
 
 **Known issue:** `uix/workflow-canvas/sample-workflow.json` fails validation. Four of its transitions are `"automatic": true` with no `"condition"`, so the script stops with `Invalid spec` (exit 1) before connecting. The file is intentionally left unedited (see ARCHITECTURE.md section 4).
+
+# mcpServers CONFIGURATION
+
+"mcpServers": {
+  "mfiles-bridge": {
+    "command": "C:\\Users\\50594893\\AppData\\Local\\MFilesBridge\\venv\\Scripts\\python.exe",
+    "args": [
+      "C:\\Users\\50594893\\OneDrive - Xerox\\Documents\\Xerox\\MFilesBridgeAccess\\mcp\\server.py"
+    ]
+  }
+}

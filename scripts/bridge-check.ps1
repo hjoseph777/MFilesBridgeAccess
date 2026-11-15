@@ -1,0 +1,213 @@
+param(
+    [string]$BlueprintPath
+)
+
+. "$PSScriptRoot\_mfiles-common.ps1"
+
+$ErrorActionPreference = 'Stop'
+if ($PSVersionTable.PSVersion.Major -lt 7) {
+    [ordered]@{
+        command = 'check'; ok = $false; items = @()
+        errors = @(@{ code = 'E_RUNTIME'; message = 'PowerShell 7 is required.'; where = 'runtime' })
+        warnings = @()
+    } | ConvertTo-Json -Depth 10 -Compress
+    exit 1
+}
+
+$result = [ordered]@{
+    command = 'check'
+    ok = $false
+    bridgeVersion = '0.1.0'
+    blueprintVersion = ''
+    vault = ''
+    startedAt = [DateTime]::UtcNow.ToString('o')
+    items = [System.Collections.Generic.List[object]]::new()
+    errors = [System.Collections.Generic.List[object]]::new()
+    warnings = [System.Collections.Generic.List[object]]::new()
+    auditFolder = ''
+}
+$supportedTypes = @('Text', 'Integer', 'Floating', 'Date', 'Timestamp', 'Boolean', 'MultiLineText', 'Lookup', 'MultiSelectLookup')
+$names = @{}
+$aliases = @{}
+$references = @{}
+foreach ($kind in @('valueLists', 'objectTypes', 'propertyDefs', 'workflows', 'classes', 'values', 'states', 'transitions')) {
+    $names[$kind] = @{}
+    $aliases[$kind] = @{}
+    $references[$kind] = @{}
+}
+
+function Add-Error([string]$Code, [string]$Message, [string]$Where) {
+    $result.errors.Add([ordered]@{ code = $Code; message = $Message; where = $Where })
+}
+
+function Add-Warning([string]$Code, [string]$Message, [string]$Where) {
+    $result.warnings.Add([ordered]@{ code = $Code; message = $Message; where = $Where })
+}
+
+function Add-Item([string]$Kind, $Entry, [string]$Where) {
+    $name = Normalize-BridgeName ([string]$Entry['name'])
+    $nameKey = Get-BridgeNameKey $name
+    if ($names[$Kind].ContainsKey($nameKey)) {
+        Add-Error 'E_DUPLICATE' "Duplicate $Kind name '$name'." $Where
+    } else {
+        $names[$Kind][$nameKey] = $true
+    }
+    if ($Entry.Contains('alias')) {
+        $alias = Normalize-BridgeName ([string]$Entry['alias'])
+        $aliasKey = Get-BridgeNameKey $alias
+        if ($aliases[$Kind].ContainsKey($aliasKey)) {
+            Add-Error 'E_DUPLICATE' "Duplicate $Kind alias '$alias'." $Where
+        } else {
+            $aliases[$Kind][$aliasKey] = $true
+        }
+    }
+    $result.items.Add([ordered]@{ kind = $Kind; key = $name; name = $name; action = 'none'; reason = 'offline check' })
+}
+
+function Finish-Result {
+    $result.ok = $result.errors.Count -eq 0
+    $result | ConvertTo-Json -Depth 30 -Compress
+    if ($result.ok) { exit 0 }
+    exit 1
+}
+
+try {
+    if ([string]::IsNullOrWhiteSpace($BlueprintPath)) { throw 'BlueprintPath is required.' }
+    $raw = Get-Content -LiteralPath $BlueprintPath -Raw -Encoding UTF8
+    $blueprint = ConvertFrom-Json -InputObject $raw -AsHashtable -ErrorAction Stop
+    if ($blueprint -isnot [System.Collections.IDictionary]) { throw 'The blueprint must be a JSON object.' }
+} catch {
+    Add-Error 'E_SCHEMA' "Cannot read blueprint JSON: $($_.Exception.Message)" 'blueprint'
+    Finish-Result
+}
+
+if ($blueprint['version'] -is [string]) { $result.blueprintVersion = $blueprint['version'] }
+if ($blueprint['target'] -is [System.Collections.IDictionary] -and $blueprint['target']['vaultName'] -is [string]) {
+    $result.vault = $blueprint['target']['vaultName']
+}
+if ($result.vault -cne 'testVault') {
+    Add-Error 'E_VAULT_NOT_ALLOWED' 'target.vaultName must be exactly testVault.' 'target.vaultName'
+}
+if ($blueprint['propertyDefs'] -is [array]) {
+    foreach ($property in $blueprint['propertyDefs']) {
+        if ($property -is [System.Collections.IDictionary] -and $property['dataType'] -is [string] -and
+            $supportedTypes -cnotcontains $property['dataType']) {
+            Add-Error 'E_UNSUPPORTED' 'Requires scoping: unsupported property data type.' 'propertyDefs.dataType'
+        }
+    }
+}
+
+try {
+    $schemaPath = Join-Path $PSScriptRoot '..\schema\blueprint-1.0.schema.json'
+    $valid = Test-Json -Json $raw -SchemaFile $schemaPath -ErrorAction Stop
+    if (-not $valid) { throw 'Blueprint does not match the schema.' }
+} catch {
+    Add-Error 'E_SCHEMA' "Schema validation failed: $($_.Exception.Message)" 'blueprint'
+    Finish-Result
+}
+
+$blueprint = Normalize-BridgeBlueprintNames $blueprint
+
+if (-not $blueprint['approval']['design']) {
+    Add-Warning 'W_DESIGN_NOT_APPROVED' 'Design is not approved; do not apply this blueprint.' 'approval.design'
+}
+
+foreach ($kind in @('valueLists', 'objectTypes', 'propertyDefs', 'workflows', 'classes')) {
+    foreach ($entry in $blueprint[$kind]) {
+        Add-Item $kind $entry "$kind.$($entry['name'])"
+        $references[$kind][(Get-BridgeNameKey ([string]$entry['name']))] = $true
+    }
+}
+
+# Decisions F and H: names M-Files generates for a list or type the blueprint may create.
+# Value list: property 'Owner (<list>)'. Object type: properties 'Owner (<type>)' and '<type>', class '<type>'.
+$generatedNames = @{
+    propertyDefs = [System.Collections.Generic.Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+    classes = [System.Collections.Generic.Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+}
+foreach ($group in @(@('valueLists', 'value list'), @('objectTypes', 'object type'))) {
+    foreach ($owner in $blueprint[$group[0]]) {
+        $mode = if ($owner.Contains('mode')) { [string]$owner['mode'] } else { 'reuse-or-create' }
+        if ($mode -notin @('create', 'reuse-or-create')) { continue }
+        $ownerName = Normalize-BridgeName ([string]$owner['name'])
+        $generatedNames.propertyDefs["Owner ($ownerName)"] = "$($group[1]) '$ownerName'"
+        if ($group[0] -ceq 'objectTypes') {
+            $generatedNames.propertyDefs[$ownerName] = "$($group[1]) '$ownerName'"
+            $generatedNames.classes[$ownerName] = "$($group[1]) '$ownerName'"
+        }
+    }
+}
+foreach ($kind in @('propertyDefs', 'classes')) {
+    foreach ($entry in $blueprint[$kind]) {
+        $source = $null
+        if ($generatedNames[$kind].TryGetValue((Normalize-BridgeName ([string]$entry['name'])), [ref]$source)) {
+            Add-Error 'E_IMPLICIT_DUPLICATE' "'$($entry['name'])' is generated by M-Files with the $source; do not declare it." "$kind.$($entry['name'])"
+        }
+    }
+}
+foreach ($list in $blueprint['valueLists']) {
+    foreach ($value in $list['values']) {
+        Add-Item 'values' $value "valueLists.$($list['name']).values.$($value['name'])"
+        if ($value['source'] -ceq 'Designed') {
+            Add-Warning 'W_DESIGNED_VALUE' "Value '$($value['name'])' is Designed and needs review." "valueLists.$($list['name'])"
+        }
+    }
+}
+
+foreach ($property in $blueprint['propertyDefs']) {
+    if ($property['dataType'] -in @('Lookup', 'MultiSelectLookup')) {
+        $target = $property['lookupTarget']
+        $targetKind = if ($target['kind'] -ceq 'valueList') { 'valueLists' } else { 'objectTypes' }
+        if (-not $references[$targetKind].ContainsKey((Get-BridgeNameKey ([string]$target['name'])))) {
+            Add-Error 'E_MISSING_DEPENDENCY' "Lookup $($target['kind']) '$($target['name'])' is not declared." "propertyDefs.$($property['name']).lookupTarget"
+        }
+    }
+}
+
+foreach ($workflow in $blueprint['workflows']) {
+    $stateIds = @{}
+    foreach ($state in $workflow['states']) {
+        Add-Item 'states' $state "workflows.$($workflow['name']).states.$($state['name'])"
+        if ($stateIds.ContainsKey($state['id'])) {
+            Add-Error 'E_DUPLICATE' "Duplicate state ID '$($state['id'])'." "workflows.$($workflow['name']).states"
+        } else {
+            $stateIds[$state['id']] = $true
+        }
+    }
+    foreach ($transition in $workflow['transitions']) {
+        Add-Item 'transitions' $transition "workflows.$($workflow['name']).transitions.$($transition['name'])"
+        foreach ($endpoint in @('from', 'to')) {
+            if ($null -eq $transition[$endpoint] -or -not $stateIds.ContainsKey($transition[$endpoint])) {
+                Add-Error 'E_MISSING_DEPENDENCY' "Unknown transition state '$($transition[$endpoint])'." "workflows.$($workflow['name']).transitions.$($transition['name']).$endpoint"
+            }
+        }
+        $condition = $transition['condition']
+        if ($transition['automatic'] -and -not $condition) {
+            Add-Error 'E_SCHEMA' 'Automatic transition requires a condition.' "workflows.$($workflow['name']).transitions.$($transition['name'])"
+        } elseif ($condition -and -not $transition['automatic']) {
+            Add-Error 'E_SCHEMA' 'A condition requires an automatic transition.' "workflows.$($workflow['name']).transitions.$($transition['name'])"
+        }
+    }
+}
+
+foreach ($class in $blueprint['classes']) {
+    $where = "classes.$($class['name'])"
+    if (-not $references['objectTypes'].ContainsKey((Get-BridgeNameKey ([string]$class['objectType'])))) {
+        Add-Error 'E_MISSING_DEPENDENCY' "Object type '$($class['objectType'])' is not declared." "$where.objectType"
+    }
+    if ($null -ne $class['workflow'] -and -not $references['workflows'].ContainsKey((Get-BridgeNameKey ([string]$class['workflow'])))) {
+        Add-Error 'E_MISSING_DEPENDENCY' "Workflow '$($class['workflow'])' is not declared." "$where.workflow"
+    }
+    $associated = @{}
+    foreach ($property in $class['properties']) {
+        $name = Normalize-BridgeName ([string]$property['name'])
+        $nameKey = Get-BridgeNameKey $name
+        if ($associated.ContainsKey($nameKey)) { Add-Error 'E_DUPLICATE' "Duplicate class property '$name'." "$where.properties" }
+        $associated[$nameKey] = $true
+        if (-not $references['propertyDefs'].ContainsKey($nameKey) -and -not $references['objectTypes'].ContainsKey($nameKey)) {
+            Add-Error 'E_MISSING_DEPENDENCY' "Property '$name' is not declared." "$where.properties"
+        }
+    }
+}
+
+Finish-Result

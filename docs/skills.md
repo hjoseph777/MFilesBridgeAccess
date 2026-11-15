@@ -4,7 +4,7 @@
 |---|---|
 | Project | M-Files Workflow Bridge (`MFilesBridgeAccess`) |
 | Started | 2026-11-10 (extracted from ProvisioningAI) |
-| Last updated | 2026-11-11 |
+| Last updated | 2026-11-13 |
 | Readers | Harry, and the VS Code AI working on the bridge |
 
 This file collects patterns that worked, pitfalls that cost time, and how to check things safely. It complements, and does not repeat:
@@ -92,6 +92,23 @@ $ops = PropType $asm.GetType('MFilesAPI.IVault') 'ClassOperations'    # resolves
 
 ---
 
+### 2.5 Structure layer calls (proven on `testVault`, 2026-11-12)
+All on `testVault` (name `testVault`, case-sensitive, then GUID check). Throwaway items were prefixed `ZZ_SPIKE_` and removed by recorded ID; counts returned to the start values every time.
+
+| Need | Call or member |
+|---|---|
+| Create a value list | `AddValueListAdmin` with an `ObjTypeAdmin` where `RealObjectType = false`; items with `AddValueListItem(listId, item, true)` |
+| Create an object type | `AddObjectTypeAdmin` with `RealObjectType = true`, `CanHaveFiles = false`, `External = false` |
+| Create a property definition | `AddPropertyDefAdmin(admin, $null)`. Data types: Text 1, Integer 2, Floating 3, Date 5, Timestamp 7, Boolean 8, Lookup 9, MultiSelectLookup 10, MultiLineText 13 |
+| Lookup to a value list or an object type | `DataType` 9 or 10, `BasedOnValueList = true`, `ValueList` = the target ID. The same form works for both targets |
+| Aliases | `PropertyDefAdmin.SemanticAliases.Value`; value lists use `ObjTypeAdmin.SemanticAliases.Value`. Read back exactly as set for properties and value lists. Not yet tested for object types and classes |
+| Create a class with its properties | `AddObjectClassAdmin` with `AssociatedPropertyDefs.Add(-1, assoc)`, `assoc.Required` settable. Works on Document (type 0) and on custom object types |
+| Class-to-workflow link | `Workflow` (ID) and `ForceWorkflow` (bool) set on the class in the same create call. The workflow must exist first |
+| Read a class back | `GetObjectClass` (effective associations). Do NOT use `GetObjectClassAdmin` for associations (pitfall 4.15) |
+| Remove, in this order | classes, property definitions, object types, value list items, value lists. `RemoveObjectClassAdmin`, `RemovePropertyDefAdmin(id,$false,0,$false,$false)`, `RemoveObjectTypeAdmin`, `RemoveValueListItem(listId,id)`, `RemoveValueListAdmin` |
+| Built-in value lists | 11 system lists (Class, Class group, Version label, Traditional folder, External source, User, Workflow, State, User group, State transition, Source), some flagged external. Never read their items, never reuse them |
+| Counts on a default vault | 18 value-list entries = 7 real object types + 11 built-in lists |
+
 ## 3. Reusable scripts
 
 ### 3.1 Readback of one workflow (read-only)
@@ -158,6 +175,21 @@ Each of these cost at least one wrong result.
 | 4.10 | Audit `CREATE` lines read as proof | "Contract Review" assignment class logged 4 times, never created | `build-acme-solution.ps1` logs before the write. An audit line is an attempt; confirm by a live read |
 | 4.11 | `find /` for a DLL | Over 5 minutes, then timed out | Search `C:\Program Files\M-Files` and `C:\Windows\assembly` directly |
 | 4.12 | A COM call that throws inside a `try` around many queries | One failing call hid the rest of the section | Put each risky call in its own `try` and print "Unknown: <first line of message>" |
+| 4.13 | Comparing `DataType` with `ToString()` | A lookup filter returned zero rows: the COM value is an `Int32`, not an enum name | Compare integers (9 and 10 for lookups) |
+| 4.14 | Value-list and object-type collections overlap | "Expected one object type named Document; found 2" | De-duplicate by ID before matching by name |
+| 4.15 | `GetObjectClassAdmin` for a class's properties | Returns property 0 only, even for classes created with associations; looked like "associations not saved" | Read with `GetObjectClass` (effective associations; asterisk in the spike output means required) |
+| 4.16 | Effective class associations include system properties | False "extra property" conflicts | Ignore the explicit list: 0, 20 to 25, 30 to 32, 89, 101. A boundary such as "ID below 1000" does not work (25 predefined properties sit at 1001 to 1025; Keywords, ID 26, is not predefined) |
+| 4.17 | A new object type | M-Files adds a class and a MultiSelectLookup property with the same name as the type. The class cannot be deleted alone ("Deleting a built-in class is not allowed", 0x8004004E); both go away with the object type | Treat them as implicit. Never declare a property or class with the object type's name. Rollback removes the object type only |
+| 4.18 | M-Files accepts duplicate names | A second property with the same name is created silently | Look up name and alias (case-insensitive, trimmed) before every create; a name differing only in case is a conflict |
+| 4.19 | Metadata version | Rises with every change, including deletes, and is never restored (60 to 78 to 108) | Prove "back to clean" with counts and content, not the version |
+| 4.20 | Vault name | `GetVaultByName('testvault')` returned "Not found" | The name is `testVault`, case-sensitive; check the GUID after the name |
+| 4.21 | Windows PowerShell 5.1 | "Script execution is disabled" (IT policy) before any code ran, so a script's own pwsh fallback never starts | Run scripts with `pwsh -NoProfile -File`. Do not bypass the policy |
+| 4.22 | A safety helper defined only in a pasted wrapper | `Test-SpikeVault` was missing in the session; its checks were skipped, silently | Put guards inside each command (`scripts/lib/bridge-guard.ps1`), never in a wrapper |
+| 4.23 | A function that returns an empty result | PowerShell unrolls it to `AutomationNull`, bound as `$null`; a later `$_.name.Trim()` threw "null-valued expression" | Return `@()` explicitly, drop null records before filtering |
+| 4.24 | Naming a variable `$matches` | Collides with the automatic variable of `-match` | Use a descriptive name |
+| 4.25 | JSON Schema `additionalProperties: false` inside a shared base used with `allOf` | Every item with its own fields fails validation | Set it on each concrete definition and repeat shared fields |
+| 4.26 | `Test-Json` and `format: date` | An invalid date such as "not-a-date" passed | Use a `pattern`. Note a pattern checks the shape, not calendar validity |
+| 4.27 | Spike readback written by a different method than the proven one | Two spike runs stopped on a false mismatch | When a result contradicts an earlier proof, print both readbacks before concluding |
 
 ---
 
@@ -192,5 +224,70 @@ Each of these cost at least one wrong result.
 | Whether ACL entries on Conformity are real restrictions or defaults | Step 1.2, R3 |
 | A read route for add-in and card configuration (VAF `VaultConfigurationDomainOperations`, NVS rights) | Step 9.2, F51, F52 |
 | Whether `UpdateObjectClassAdmin` drops property-list changes on 26.10 | Step 2.9, R5 |
-| `IObjType.RealObjectType` and `.AccessControlList` by reflection | Step 2.3, R6 |
-| Which Claude client can run the local MCP server for the demo | Q9 |
+| Modifying an existing class (needed to add properties to an automatic class): read the effective list, add, write back; updating replaces the whole list | D54 spike, if the demo needs it |
+| Renaming or retyping the automatic property of an object type (it is MultiSelectLookup) | D54 spike, if needed |
+| An object entering a workflow (AT-2.7); automatic transitions, criteria and other triggers at the office | Step 2.6, 2.7 |
+| Rollback with objects present | Step 6 and 9 |
+| Alias readback on object types and classes; whether a duplicate alias is refused | Step 2.2 |
+| Time, Integer64, FILETIME and ACL data types | Step 2.3 |
+
+---
+
+## 8. Working with the AI team (process lessons, 2026-11-12)
+
+- **Copilot builds and runs, Claude reviews, Harry decides and runs anything that writes.** Copilot is company-provided; Claude is a personal account, so keep Claude's share to review and prompts.
+- **Copilot stops on a PRD order conflict.** It refused the same step three times until the PRD held an explicit decision (D50 to D53). Fix: Harry gives an explicit instruction block for a single PRD row; nothing else in the PRD changes.
+- **Reports live in `docs/PROGRESS.md`**, under "### Report: <step>, <date and time>", with every table. Reviewers read the file, not a paste. Paste only Harry-run output, and only the relevant lines.
+- **Check what a paste is before analysing it.** Old reports were pasted three times in one day; the step name and the file time give it away.
+- **A second opinion is not a source.** Sana's two schema drafts gave good ideas and one real validation defect. Adopt ideas, check every field against what a vault proved, and keep one schema.
+- **Say what is proven.** Name the machine, the vault and the date. "Proven at the API level" is not "built into the bridge".
+- **Typed confirmation caught a typo.** The first D53 run stopped at the prompt and wrote nothing (metadata version unchanged).
+- **Decide small things in the same round trip.** Open decisions stall the pipeline; each prompt should list the decisions it needs.
+
+---
+
+## 9. Session lessons (2026-11-13)
+
+**Vault and bridge**
+- **Scope decision A (Harry, 2026-11-13):** the bridge stays `testVault` only. The name is in the guard (`scripts/lib/bridge-guard.ps1`) and in 10 scripts. Reference vaults such as CONFORMITY_3.05 stay read-only. Read-only on other vaults (option C) or a write allowlist pinned by name and GUID needs a PRD decision first; revisit after the demo, when a re-used vault must be provisioned.
+- **Rule 13 (`CLAUDE.md`):** before any command or MCP tool that connects to a vault, including read-only status, plan and readback, ask Harry to confirm the M-Files Admin tools are online and wait. A separate start of `testVault` is not required. Applies to every AI, not only the VS Code one.
+- **A status call can succeed when Admin looked offline.** The cause of the earlier failure is not proven. No `bridge-*.ps1` script checks that the vault is reachable; a script-level check (plain error with a one-line hint) is proposed, not built.
+- **Baseline check:** `vault_status` or `bridge-apply.ps1 -Status -Json` must show 18 / 7 / 95 / 7 / 0 and metadata version 212 before any live cycle.
+
+**Running things**
+- **Scripts:** run from the repo root with `pwsh -NoProfile -File .\<script>`. The office policy blocks running a `.ps1` directly. Do not bypass it.
+- **`cycle6.ps1`:** use Copilot's fixed version. Run `-DryRunOnly` first, then the full cycle, per cycle (8bH, 8c, 8d). The person types `testVault` at the apply and rollback prompts. Output is in `local\cycle-logs\`.
+- **Server logs:** `%LOCALAPPDATA%\MFilesBridge\logs\server.log` and `fault.log` (server 0.3.0). A "run loop ended" line means the host closed the pipe; a fault entry means a native crash.
+
+**Connection failures**
+- **The linked-computer relay can fail on its own.** A 502 / `CLIENT_HTTP_NOT_IMPLEMENTED` on every connector at once comes from the relay used by cloud chats, not from the bridge server (Copilot confirmed the server answers initialize and lists 7 tools). Fix: open the chat in the desktop app on the office computer and send a message. Idle disconnects are normal.
+- **MCP tools from a chat:** run `bridge_status` first. If the tools are missing, start a new chat. Nothing is lost, because plans and journals are on disk.
+
+**Safety**
+- **The approval file has no secret.** Any process running as Harry with write access to `local\approvals` could forge one. Do not give other AI tools (Claude Code, others) write access to `local\`, and they must never run `bridge-approve.ps1`, `-Apply` or `-Rollback`.
+
+**Who keeps which file**
+- Copilot logs reports in `docs/PROGRESS.md`. Claude keeps `docs/stepsTodemo.md`. This file is shared; add a lesson only when it was observed.
+
+**Report review notes (2026-11-13)**
+- **Check the report is in `docs/PROGRESS.md` before reviewing.** A report that exists only in chat or in Copilot's memory is not saved. The encoding audit and 8e prep had no entry at 10:40; ask the VS Code AI to write it to the file.
+- **MCP connection diagnosis (Copilot):** the 502 / `CLIENT_HTTP_NOT_IMPLEMENTED` error comes from the linked-computer relay, not from `mfiles-bridge`. The server answers initialize and lists 7 tools on every start, and `fault.log` was empty. Start time is about 1.1 s from the OneDrive path and 1.05 s from a local copy, so OneDrive is not the cause of slow starts. Not verified: why initialize took 2.4 to 8.7 s in the desktop log (a delay, not a fault).
+- **`.mcp.json` for Claude Code:** acceptable. `env` is empty, so `BRIDGE_WRITES_ENABLED` stays off, and apply or rollback also need the approval file. Caution: a Claude Code session runs as Harry and has file tools, so keep it away from `local\approvals`. Approve the project server in VS Code only when it will be used, and never use it for anything that writes to a vault.
+- **Rule 13 history:** the first wording called a successful status call "unexpected". Copilot withdrew that after Harry clarified that a separate start of `testVault` is not required. The accepted rule is "M-Files Admin tools online". Whether Admin was online at the 15:21Z call is not verified.
+
+**Reading the Claude desktop host log (2026-11-13)**
+- **Where:** `C:\Users\50594893\AppData\Local\Claude\logs\mcp-server-mfiles-bridge.log`. It holds the host's view (start, initialize, tools/list, close). From server 0.3.0 it also holds the server's own lines (`INFO pid=... tool <name> start/done ok=... in <s>`); the server also writes `%LOCALAPPDATA%\MFilesBridge\logs\server.log`.
+- **Host closes are normal.** "renderer released port" or "intentional shutdown" is the host recycling the connection (seen 2026-11-12 21:50Z, 22:47Z, 2026-11-13 12:22Z, 14:19Z). A new server starts within seconds and answers initialize and tools/list. Not a bridge fault.
+- **Only one abnormal line:** 2026-11-13 14:21:41Z "Server transport closed unexpectedly ... process exiting early", about 2 min after a handshake and with no tool call. It happened before server logging existed, so the cause is unknown. Suggestive, not proven: a second launch started 17 s earlier (14:19:26Z) while the first instance was still running.
+- **Two instances can run.** At 09:46 local, pids 1892 and 24588 both logged "starting" 4 s apart; the tool calls went to 24588. A process killed by the host cannot write an exit line, so a pid with a start line and no end line points to the host ending it, not a crash. Writes are off, so two instances are harmless, but check `python.exe` under `...\MFilesBridge\venv` in Task Manager if duplicates persist.
+- **Tool timings (2026-11-13):** `bridge_status` 1.2 s, `vault_status` 2.0 s. Initialize varies from about 1.4 s to 8.7 s; the delay is the host launching the server, not a tool.
+- **PATH:** the host PATH holds `C:\Windows\System32\OpenSSH\` with a trailing newline. Cosmetic; clean it when convenient.
+- **A call from another client** (for example a desktop chat or Claude Code) also appears in `server.log`; the pid tells the instances apart.
+
+## 10. OneDrive and approval files (2026-11-15)
+- The repo is inside OneDrive. A normal file there can carry the `ReparsePoint` attribute with no link type (Files On-Demand). The old check refused any `ReparsePoint` file, so a valid approval was refused with `E_NOT_APPROVED` "must not be a link". Nothing was written.
+- Diagnose with `Get-Item -LiteralPath <file> -Force | Select-Object Attributes, LinkType, LinkTarget`: `ReparsePoint` with empty `LinkType` and `LinkTarget` is the OneDrive marking, not a link.
+- Fix: `Test-ApprovalFileLink` in `bridge-apply.ps1` (shared by apply and rollback) and `_is_approval_file_link` in `mcp/server.py` refuse only symlinks and junctions. Safety checks must say what they block, not a proxy for it.
+- A code change in `server.py` needs a full quit of Claude desktop and a Task Manager check, or the old server keeps running with the old code and the old setting.
+- Blueprint names must be unique within a kind across the whole blueprint, not per workflow.
+- Value lists in the vault counts include object-type backing lists (1 list plus 3 object types is +4).

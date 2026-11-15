@@ -1,0 +1,17 @@
+{
+  "name": "ZZ_SPIKE_Workflow",
+  "properties": [],
+  "states": [
+    { "id": "draft", "name": "ZZ_SPIKE_Draft", "x": 40, "y": 160 },
+    { "id": "done", "name": "ZZ_SPIKE_Done", "x": 260, "y": 160 }
+  ],
+  "transitions": [
+    {
+      "from": "draft",
+      "to": "done",
+      "name": "ZZ_SPIKE_Complete",
+      "automatic": false,
+      "description": "Choose this transition manually to complete the spike."
+    }
+  ]
+}
