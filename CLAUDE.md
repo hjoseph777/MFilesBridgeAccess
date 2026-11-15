@@ -22,7 +22,7 @@ Source of truth: `docs/PRD.md`. Read section 4 (facts and decisions), section 10
 4. Never run `build-acme-solution.ps1`, `test-acme-solution.ps1` or `push-to-vault.ps1`.
 5. ProvisioningAI is frozen: read it, never change it, never delete it.
 6. Never print, log or store a password, key, token or connection string. Use placeholders such as `{{SQL_CONNECTION}}`. `local/` is git-ignored: never copy its contents into a report, blueprint or audit folder.
-7. Do not create, enable or change server logins. Do not install, remove, enable, disable or reconfigure add-ins before Phase 9 part B.
+7. Do not enable or change server logins, and do not delete one the bridge did not create. Creating a login or vault user is allowed only under PRD D55 (demo track, `testVault` server, by plan and Harry's approval, never unattended). Do not install, remove, enable, disable or reconfigure add-ins before Phase 9 part B.
 8. No commit, push or `git add` unless Harry asks.
 9. Do not edit `docs/PRD.md` or `docs/ARCHITECTURE.md` unless Harry asks.
 10. `.ps1` files stay pure ASCII with no BOM. Run `scripts/check-ascii.ps1` after every edit.

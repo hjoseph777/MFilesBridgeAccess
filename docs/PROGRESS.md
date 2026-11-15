@@ -3163,6 +3163,148 @@ Scope: record the first approved Acme apply evidenced in the 2026-11-15 11:30 st
 - Harry: complete the Admin visual check of the forced workflow links and required flags.
 - Harry: decide whether and how to add `W_VALUELIST_PROPERTY` to the PRD's command-result code list. No PRD change was made.
 
+### Report: Acme requirements-to-implementation gap analysis (docs-only), 2026-11-15 12:53 -05:00
+
+Step: deliver a read-only requirements gap analysis. Full report, tables, evidence distinctions, recommendations, tests, and demo script are reproduced here and in [ACME-GAP-ANALYSIS.md](./ACME-GAP-ANALYSIS.md).
+
+## Changes made
+- Created `docs/ACME-GAP-ANALYSIS.md` and added this complete report entry only.
+- Did not edit the requirements map, blueprint, journal, PRD, scripts, checklist, or any local data.
+- No vault connection or bridge command was run. No commit, push, or `git add` was run.
+
+## Reflection results
+
+Sources reviewed: [ACME-REQUIREMENTS.md](./ACME-REQUIREMENTS.md), [ACME-REQUIREMENTS-MAP.md](./ACME-REQUIREMENTS-MAP.md), [acme-demo-1.0.json](../blueprints/demo-acme/acme-demo-1.0.json), [BLUEPRINT.md](./BLUEPRINT.md), [Master_Prompt_v3.4.md A11](./Master_Prompt_v3.4.md#L203), [stepsTodemo.md](./stepsTodemo.md), and earlier entries in this file. The apply journal was reviewed read-only; its contents are not reproduced. Its evidence is cited through dated status records.
+- `pwsh -NoProfile -File .\scripts\check-ascii.ps1` returned `OK`.
+
+| Evidence stage | Finding |
+|---|---|
+| Planned | The approved blueprint describes a Region value list, three object types, 12 business property definitions, two contract classes, and two workflows with manual transitions. This is design evidence only. |
+| Historically applied and read back | The 2026-11-15 11:30 status record reports plan 46 create, 3 reuse, 6 implicit, 0 conflict; clean dry run; apply counts 18/7/95/7/0 to 22/10/114/12/2, metadata 411 to 457; and two readbacks with 56/56 matches. This verifies historical structural existence, not a complete business process. |
+| Rolled back | The later 2026-11-15 12:35 status record says the rehearsal rollback removed the plan items and implicit items and returned testVault to 18/7/95/7/0, metadata version 487. The earlier 12:21 Progress entry records an earlier refused attempt; it is not the final outcome. |
+| Current live state | Not rechecked in this offline task. The latest dated status record says the Acme structure was rolled back. Harry's supplied facts also say users, logins, groups, permissions, thresholds, automatic transitions, and notifications were not built. |
+
+Statuses below describe requirements against the current solution, not whether a blueprint field exists. `Partly implemented` means only a historical metadata/workflow shell was applied and read back, then rolled back. No Acme requirement is marked implemented in the current vault. A blueprint or journal alone is not functional verification.
+
+## Requirement-by-requirement matrix
+
+| Requirement | Expected behavior | Evidence and stage | Status | Gap or limitation | Next action | Owner | Verification test |
+|---|---|---|---|---|---|---|---|
+| [§1.1](./ACME-REQUIREMENTS.md#L12) | Manage Service Agreements and NDAs as contracts. | Blueprint declares both classes and workflows; historical apply/readback is recorded at [stepsTodemo.md](./stepsTodemo.md#L228); later rollback at [stepsTodemo.md](./stepsTodemo.md#L253). | Partly implemented (historical shells; rolled back) | No current Acme classes or functioning end-to-end process is evidenced. | Decide the implementation tier, then rebuild only after approval. | Harry | Read back both classes/workflows, create one of each, and exercise approved flows. |
+| [§1.2](./ACME-REQUIREMENTS.md#L16) | Eight Acme personnel are users; five are designated Contract Managers. The text marks Bill Ward, Betty Black, Molly Chambers, John Harding, and Neville Holder `Yes`; the other three rows are `No`. | Requirements Table 1; groups/users were not built per supplied facts. Earlier notes about existing logins do not verify current vault users. | Not implemented | No Acme user provisioning, vault membership, or group assignment is evidenced. Do not infer access from role titles. | Confirm identity source, login method, and the authoritative membership list. | Harry | Admin read-only roster check, then sign in as all eight test identities and verify intended membership. |
+| [§1.3.1](./ACME-REQUIREMENTS.md#L55) | Customer, Employee, and Contact Person records support the required identifying and contact information, including Region and Phone. | Blueprint declares the three object types, but no attached business properties for these implicit classes; [BLUEPRINT.md](./BLUEPRINT.md#L127) explains implicit object-type classes. | Partly implemented (types only historically; rolled back) | The bridge did not attach business properties to the implicit object-type classes. Region/Phone on these records are absent; Employee Role and Contract Manager status are also not represented as working Employee fields. | Scope a supported object-record property model; distinguish Employee business attributes from M-Files group membership. | Needs scoping | Create each object type and verify fields, allowed values, requiredness, and lookup behavior in a non-admin session. |
+| [§1.3.2](./ACME-REQUIREMENTS.md#L61) | Service Agreements progress through drafting, review, internal signing, customer signing, expiry, and renewal; signatures remain manual/offline. | Blueprint contains a designed Service Agreement workflow shell with manual transitions; A11 supports only workflow shells/manual transitions. It has no expiry automation. | Partly implemented (historical shell only; rolled back) | No tasks, automatic completion, expiry states/actions, or demonstrated manual signature process. State names are design choices, not specified by the source. | Approve state model and define manual-vs-automatic responsibilities before implementation. | Harry | Create a test agreement and verify each permitted transition and manual document exchange; test expiry separately. |
+| [§1.3.2](./ACME-REQUIREMENTS.md#L68) | NDAs arrive from customers, are reviewed by Acme, signed by the subject employee, and do not expire; signing is manual. | Blueprint contains a designed NDA workflow shell; later status reports rollback. | Partly implemented (historical shell only; rolled back) | Requirement does not define the review/sign sequence or whether review is one or several approvals. | Decide review sequence, reviewers, rejection behavior, and final signing actor. | Harry | Exercise the approved NDA sequence, including rejected review and no-expiration behavior. |
+| [§1.3.3](./ACME-REQUIREMENTS.md#L74) | All Acme solution users can view all contracts at all times. | No access configuration was built per supplied facts; [Master_Prompt_v3.4.md A11](./Master_Prompt_v3.4.md#L203) excludes permissions from bridge scope. | Not implemented | No ACL or non-admin visibility test; version-specific permissions may affect historical visibility. | Define a read-all group and validate object/version permissions. | M-Files Admin by hand | As a non-admin Acme user, search and open each contract at every state and inspect versions; confirm no unauthorized edit. |
+| [§1.3.3](./ACME-REQUIREMENTS.md#L76) | Only Contract Managers may create or edit contracts or move them between phases, subject to explicit exceptions. | No users/groups/permissions were built; bridge A11 excludes users, groups, ACLs, and workflow permissions. | Not implemented | Hiding UI actions alone would not demonstrate server-side enforcement. | Configure object rights and per-transition permissions after authority decisions. | M-Files Admin by hand | Non-Manager attempts create, edit, and every transition and is denied; Manager succeeds only where allowed. |
+| [§1.3.3](./ACME-REQUIREMENTS.md#L78) | Only a Contract Manager may be Contract Owner; any solution user may be a Reviewer. | Blueprint plans Employee lookups for Owner and Reviewers, but no lookup filtering or identity mapping was built. | Not implemented | Employee records are not proven to map to vault users; selecting a name does not prove authorization. | Decide Employee-to-user mapping and enforce Owner eligibility; allow reviewer selection only from solution users. | Needs scoping | Attempt invalid Owner selection; verify all eight eligible Reviewer identities and test actual task ownership. |
+| [§1.3.3](./ACME-REQUIREMENTS.md#L80) | Only Contract Managers may designate another employee as a Contract Manager. | No role field, group-management flow, or permission was built. | Not implemented | A business flag and security-group membership may diverge without a source of truth. | Decide which role record controls access and who may maintain it. | Harry | Non-Manager cannot change designation; authorized Manager can, and group membership/access updates consistently. |
+| [§1.3.3](./ACME-REQUIREMENTS.md#L82) | Use predefined ACLs that make adding/removing users easy. | No named ACLs were built; A11 explicitly lists named ACLs as requiring scoping. | Not implemented | No reusable ACL design or membership lifecycle. | Define ACLs around approved groups and least privilege. | Needs scoping | Add/remove a test member and confirm effective read/write/transition permissions update as intended. |
+| [§1.3.4](./ACME-REQUIREMENTS.md#L83) Table 2 | Service Agreement has the specified title, number, Customer, Region, Subject, Owner, Reviewers, Signer, External Signer, value, description, dates, and conditional requiredness. | Blueprint declares the class associations and 12 property definitions (the title uses the system name/title field); historical apply/readback is recorded, then rollback. | Partly implemented (historical schema only; rolled back) | Required-on-signing dates and title/number rules are not enforced by the schema alone; live Admin visual verification is not evidence of business validation. | Resolve the date trigger and number/title generation rules, then validate each field. | Copilot | Read back associations and flags; create valid/invalid drafts; verify conditional requirements at each signing transition. |
+| [§1.3.4](./ACME-REQUIREMENTS.md#L131) Table 3 | NDA has title, number, Customer, subject Employee, Reviewers, description, Document Date, and Effective Date. | Blueprint declares the class associations and shared properties; historical apply/readback followed by rollback. | Partly implemented (historical schema only; rolled back) | Effective Date is conditional on signing; no sequence or validation behavior is implemented. | Decide sequence and date-entry point; implement and test conditional requiredness. | Copilot | Create an unsigned draft without Effective Date; signing must require it; verify title/number and lookup targets. |
+| [§1.3.4](./ACME-REQUIREMENTS.md#L160) | Contract Number is unique and starts at 1; it may be shared across contract types. Titles follow fixed formats; current user/today defaults are proposed; Employee Roles use a predefined list. | These are absent or only represented as blueprint metadata; A11 excludes automatic values/defaults and lookup filters. Role list/Employee fields are not declared in the demo blueprint. | Not implemented | Numbering scope, concurrency, title updates, default semantics, and Role ownership are undecided. | Decide numbering scope and default rules; model Role and Employee attributes within supported structure. | Needs scoping | Concurrently create both contract types; verify uniqueness, sequence, defaults, title format, and allowed Role values. |
+| [§1.3.5](./ACME-REQUIREMENTS.md#L164) | Service Agreement reviewers receive tasks in parallel; all complete advances to internal signing; any rejection returns to Draft. | No assignments or automatic transitions were built; A11 excludes assignments and automatic transitions. | Not implemented | Assignment completion, rejection race handling, and repeat/reassignment behavior are undefined. | Specify parallel task semantics and rejection handling; scope supported workflow implementation. | Needs scoping | Two reviewers act concurrently: all approve advances once; one reject returns to Draft and prevents premature signing. |
+| [§1.3.6](./ACME-REQUIREMENTS.md#L167) | For value > EUR 50,000, only CEO/CFO may perform internal-sign transition; at or below EUR 50,000, any Contract Manager may. The selected Signer and the authorized actor are distinct concepts. | No thresholds, transition criteria, groups, or permissions were built; A11 excludes these features. | Not implemented | No enforcement at the boundary, and `Signer` selection alone is not authorization. | Decide executive membership and implement value criteria plus actor permissions. | Needs scoping | Test EUR 50,000 and EUR 50,000.01 as Manager and Executive; reject all disallowed attempts, regardless of selected Signer. |
+| [§1.3.6](./ACME-REQUIREMENTS.md#L171) | NDA signing requires Effective Date, converts to PDF, and prevents editing. | No PDF conversion or locking/state action was built; A11 excludes PDF and state actions. | Not implemented | No conversion, lock, or document integrity test. | Scope conversion/locking mechanism and authorized exceptions. | Needs scoping | Sign an NDA; verify PDF output, metadata date, denied edits, and retained read access. |
+| [§1.3.6](./ACME-REQUIREMENTS.md#L175) | Notify internal signer(s) when a contract is ready to sign. | No notifications were built; A11 excludes them. | Not implemented | Recipient selection, delivery channel, and duplicate notification behavior are unspecified. | Decide notification channel and recipients. | Harry | Verify exactly the intended signer receives a timely notification and no unrelated user does. |
+| [§1.3.7](./ACME-REQUIREMENTS.md#L176) | Owner marks customer-signed Service Agreement; require Effective/Expiration Dates, convert to PDF, lock edits. | Workflow shell only historically; date gates, PDF, and locking are absent. | Not implemented | No customer-signing validation or document control. | Align date-entry rule and implement state actions. | Needs scoping | Try transition with missing dates (must fail), then valid dates; confirm PDF and denied edits. |
+| [§1.3.8](./ACME-REQUIREMENTS.md#L181) | At 30 days before expiry mark about-to-expire, assign renewal task and grant Owner editing; after expiry mark expired, notify Owner and grant editing. | Blueprint has no time trigger/actions; A11 excludes time triggers, assignments, notifications, and permissions. | Not implemented | No time-zone/boundary, task, notification, state, or permission behavior. | Define date/time and renewal rules; scope supported automation. | Needs scoping | Test 31/30/29 days before and at/after expiry, task/notification delivery, Owner edit rights, and duplicate suppression. |
+| [§1.3.9](./ACME-REQUIREMENTS.md#L190) | Before signing, mark obsolete contracts Discarded rather than delete; permit return to Draft. | Manual discard/return transitions were in the historical blueprint and shell; later rolled back. | Partly implemented (historical transitions only; rolled back) | No tested restrictions on which states may discard or who may restore; “before it is signed” needs precise state boundary. | Decide allowed states and actors. | Harry | Verify discard from each permitted pre-sign state, no deletion, and return-to-Draft behavior; reject post-sign discard if intended. |
+| [§1.3.10](./ACME-REQUIREMENTS.md#L192) | Provide three Service Agreement views with specified owner/customer grouping and sorting. | No views were built; A11 excludes views. | Not implemented | View filters, grouping, and sort behavior are absent. | Define view predicates, especially “active” and “about to expire.” | Copilot | As non-admin, verify each view membership, grouping, sort controls, and exclusion of discarded/expired contracts. |
+| [§1.4.1](./ACME-REQUIREMENTS.md#L200) | Word template for Service Agreements; only CEO/CFO edit; notify Contract Managers on update; insert Customer, Subject, Contract Number. | No template or template permissions/notifications were built; A11 excludes Word templates. | Not implemented | Template ownership, versioning, merge-field behavior, and notification are unspecified. | Approve template and governance; scope document-generation support. | Needs scoping | Executive edit succeeds; other users cannot edit; generated document contains correct values; update notifies all Managers. |
+| [§1.4.2](./ACME-REQUIREMENTS.md#L207) | Organize fields in the specified Service Agreement and NDA metadata-card sections. | No card sections were built; A11 excludes metadata card sections. | Not implemented | No UI organization exists in the current Acme build. | Design cards after field model stabilizes; defer to Phase 9 Part B. | Copilot | Compare each card and field placement to the approved section list for both classes. |
+| [§1.4.3](./ACME-REQUIREMENTS.md#L239) | Show tooltips that explain fields without examples. | No tooltips were built; A11 excludes tooltips. | Not implemented | No field guidance or accuracy test. | Draft concise approved descriptions after definitions settle. | Copilot | Inspect every field tooltip; verify meaning and no example values or credentials. |
+| Task constraint | Never include example passwords; use unique credentials and choose an authentication method. | The requirements file records that a login paragraph was removed; no credentials are included here. Authentication choice and account provisioning were not verified. | Unverified | No approved identity-provider or account-provisioning decision. | Recommend organization-managed Windows/domain SSO if available; otherwise individually provisioned unique M-Files credentials under IT policy. Never store passwords in the repo or demo materials. | Harry | Verify each identity authenticates individually by the approved method; confirm no shared/default credentials and no secrets in artifacts/logs. |
+
+## Decisions required (recommendations only)
+
+| Decision | Options and dependencies | Recommendation (not a decision) |
+|---|---|---|
+| Meaning of “user” | Vault user only; server/login account only; or both. Depends on authentication source, licenses, and existing account state. | Treat login identity and vault user as separate layers that must both be verified. Prefer the organization's managed Windows/domain SSO if available and approved; otherwise use individually provisioned M-Files authentication. |
+| Employee-to-user mapping | Employee record stores a native user reference; explicit mapping maintained by an administrator; or a stable login identifier. Depends on supported metadata types and identity lifecycle. | Prefer a verified native user reference; otherwise maintain an explicit controlled mapping. Do not rely on display name or email text alone for authorization. |
+| Contract Manager / Executive membership | Manually maintained M-Files groups; directory-managed membership; or a business Employee flag plus synchronized access groups. Depends on IT ownership and group synchronization. | Establish one authoritative membership source and an audit owner. Keep business Role/Contract Manager data distinct from access-control membership until synchronization is proven. |
+| EUR 50,000 threshold and eligible actor | Separate conditional transitions with different groups; one transition with criteria and permissions; or custom logic. Depends on supported criteria, transition permissions, and exact threshold semantics. | Prototype separate value-band paths with explicit transition permissions, then prove the boundary and actor enforcement in M-Files. Do not treat the selected Signer field as proof of authority. |
+| Parallel review and rejection | One task per reviewer with all-complete condition; sequential review; or another approval mechanism. Rejection could cancel remaining tasks immediately or after they resolve. | Recommend parallel tasks, advance only after all approve, and return to Draft on any rejection; decide cancellation/reassignment details before build. |
+| “Only Contract Managers create, edit and move” | Object-level ACLs; state-specific permissions; transition permissions; or a combination. Depends on read-all requirement and any signing exceptions. | Use read access for all Acme users, write rights for the Manager group, and explicit per-transition permissions for exceptions. Validate version history and every route with a non-admin user. |
+| Draft entry state | Automatically create new contracts in Draft; create then transition to Draft; or select Draft during creation. Depends on M-Files initial-state behavior and forced workflow behavior. | Define Draft as the initial state at object creation if supported, then prove it with a non-admin-created document. The current blueprint does not establish this behavior. |
+
+## Inconsistencies and ambiguities
+
+| Issue | Evidence / impact | Resolution needed |
+|---|---|---|
+| Object-record properties | Requirements ask for Region/Phone on Customer, Employee, and Contact Person; Employee Role and Contract Manager data are also needed. The bridge did not attach properties to the object types' implicit classes; `BLUEPRINT.md` describes those implicit classes and A11 limits supported operations. Contract-level Region on Service Agreement is distinct from Region on an Employee/Customer record. | Scope a supported way to attach/maintain these fields; do not treat an automatic Owner property as the business Region. |
+| Effective Date timing | Table 2/3 says “required when signed”; Service Agreement internal signing is in §1.3.6, while §1.3.7 explicitly requires Effective and Expiration Date when marked customer-signed. NDA §1.3.6 explicitly requires Effective Date at internal signing. | Decide whether a Service Agreement Effective Date is entered at internal signing, customer signing, or both, and define the transition validation. |
+| NDA review/sign sequence | §1.3.2 says review then subject employee signs, but §1.3.5 gives no task sequence or approval/rejection behavior for NDA review. | Harry to choose reviewer count, order, rejection path, and when the subject may sign. |
+| Contract Manager roster | Table 1 has exactly five `Yes` rows: Bill Ward, Betty Black, Molly Chambers, John Harding, and Neville Holder. It has three `No` rows. This is a statement from the text, not evidence of current logins or group membership. | Confirm the roster with the business owner before provisioning; do not infer further members from titles. |
+| Designed workflow states | Requirements describe process behavior but do not prescribe exact state names. The blueprint's states/transitions are designed choices; no `About to expire` or `Expired` automation is in that shell. | Approve names, entry/exit semantics, expiry states, and discarded boundaries. |
+| Signer vs. authorizer | §1.3.4 has a selected Signer; §1.3.6 limits who may perform the internal-sign transition by contract value. | Define separately the person named to sign and the user authorized to complete the transition. |
+| Apply warning | The first-apply report says property 1170 was automatically created as `Owner (Region)` and records `W_VALUELIST_PROPERTY`; this is not the Region business lookup. | Keep the distinction in future readbacks; Harry to reconcile the warning-code list separately. |
+
+## M-Files documentation checked
+
+- [User groups](https://userguide.m-files.com/user-guide/latest/eng/User_groups.html) says groups combine users with a shared feature to simplify access-right management.
+- [User group permissions](https://userguide.m-files.com/user-guide/latest/eng/Permissions_4.html) describes granting or denying permissions to users or groups on vault items, including workflows and named ACLs.
+- [Workflow state transition permissions](https://userguide.m-files.com/user-guide/latest/eng/State_transition_permissions.html) confirms that a transition can specify allowed users/groups, including metadata-derived and prior-transition users.
+- [Set permissions, delete, and mark for archiving](https://userguide.m-files.com/user-guide/latest/eng/set_permissions_delete_and_mark_for_archiving.html) confirms state actions can set permissions; permissions are version-specific and state-entry behavior matters.
+
+These pages confirm available M-Files Admin concepts, not that the Acme configuration exists or that the bridge supports writing it. Actual group sync, exact criteria/permission interaction, and testVault behavior remain unverified.
+
+## Prioritized backlog
+
+| Priority | Work | Owner | Exit evidence |
+|---|---|---|---|
+| P0 | Decide user/login meaning, authentication, Employee mapping, group source of truth, exact five Manager memberships, threshold actor, NDA review sequence, Effective Date timing, and Draft entry. | Harry | Approved decisions; no implementation implied. |
+| P1 | Scope object-record attributes and business lookups; define contract fields, numbering/title/default rules, and the clean-vault implementation tier. | Needs scoping | Approved data model and supported bridge/Admin division. |
+| P2 | Configure identity groups, read-all/write-restricted ACLs, state/transition permissions, and verify all eight identities. | M-Files Admin by hand | Negative and positive non-admin/Manager/Executive permission tests pass. |
+| P3 | Implement and test parallel assignments, threshold path, signing requirements, discard/reopen, notifications, PDF/locking, and expiry tasks/actions. | Needs scoping | End-to-end workflow tests pass on approved test data. |
+| P4 | Implement views, Word template governance/merge fields, card sections, and tooltips. | Copilot | UI acceptance tests pass for both classes. |
+| P5 | Repeat apply/readback/Admin visual review, non-admin functional demo, and approved rollback rehearsal; update reports only after evidence. | Harry | Current live evidence, rollback evidence, and truthful demo status recorded. |
+
+No phase/checklist item is marked complete by this analysis. No scope or implementation decision is made here; Harry must approve any scope change and any future write.
+
+## Acceptance tests (planned, not run)
+
+| Test | Actor / setup | Expected result |
+|---|---|---|
+| T1 Identity and membership | Each of the eight individually authenticated users; include one non-Manager. | Correct vault identity; exactly the approved five Manager memberships and the approved Executive subset; no shared identity. |
+| T2 Read-all access | Non-admin Acme user opens contracts in every state and checks history. | All current contracts remain visible as required; no unintended write rights or historical-version leak. |
+| T3 Create/edit/move controls | Non-Manager and Manager try create, edit, and every transition. | Non-Manager denied restricted actions; Manager allowed only approved actions. No UI-only restriction. |
+| T4 Owner and Reviewer | Try non-Manager as Owner; select all eligible users as Reviewers; complete assignments. | Owner eligibility enforced; each eligible user can be reviewer; task reaches the selected reviewer. |
+| T5 Role administration | Non-Manager and Manager attempt to designate another Manager. | Non-Manager denied; authorized action updates the agreed business field and access group consistently. |
+| T6 Parallel review | Two reviewers act in parallel; test all-approve, one-reject, and simultaneous completion. | Advance once only after all approve; any reject returns to Draft and does not permit signing. |
+| T7 Threshold boundary | Contract values EUR 50,000 and EUR 50,000.01; Manager and CEO/CFO actors; vary selected Signer. | At/below threshold only Manager authority; above threshold only Executive authority; selected Signer does not bypass the actor rule. |
+| T8 Date/PDF/lock | NDA internal sign and Service Agreement customer sign with missing/present dates. | Missing required dates block transition; success creates required PDF and prevents unauthorized edits while preserving read access. |
+| T9 Expiration | Agreements at 31, 30, and 29 days before expiry and at/after expiry. | Correct state, one task/notification, Owner rights at the specified time; no premature/duplicate actions. |
+| T10 Discard | Try discard from pre-sign and signed states; restore a discarded contract. | Pre-sign obsolete contract is retained as Discarded and can return to Draft; signed-state behavior matches approved rule. |
+| T11 Views/template/cards | Non-admin and Executive roles inspect views, create template documents, edit template, and open cards. | Correct filters/sorts/merge fields/permissions/sections/tooltips; only CEO/CFO edit template; Managers notified. |
+| T12 Secret hygiene | Review blueprint, reports, logs, and demo artifacts. | No example or real passwords, tokens, or credentials present; unique accounts and approved authentication are used. |
+
+## Honest demo script
+
+| Order | Label | Presenter action and truthful claim |
+|---|---|---|
+| 1 | BUILT (historical; rolled back) | Show the dated rehearsal record: the metadata/workflow shell was applied and read back, then rolled back. State the 12:35 record reports baseline 18/7/95/7/0 and metadata version 487. Do not claim the current vault contains Acme items; this task did not recheck live state. |
+| 2 | UNVERIFIED | Show the approved blueprint as a design artifact only. Explain that its classes, properties, and manual workflow shells are not proof of current live implementation or completed requirements. |
+| 3 | MANUALLY CONFIGURED: none evidenced | State that no Acme users, groups, ACLs, permissions, template, or other manual configuration is evidenced as completed. Do not imply setup occurred in M-Files Admin. |
+| 4 | OUT OF SCOPE (current bridge) | Explain that assignments, notifications, conditional/time transitions, state permissions/actions, PDF conversion, views, Word templates, metadata-card sections, tooltips, users, logins, and groups require scoping or manual configuration; see A11. |
+| 5 | UNVERIFIED | Present the planned acceptance tests and decisions needed. Do not demonstrate a business workflow as working until it has been built and functionally tested with a non-admin user. |
+
+## Commands and work not done
+
+No command is required from Harry for this documentation-only deliverable. This task ran no vault connection, bridge check/plan/apply/readback/rollback, Admin change, or script. The exact local validation command run after editing is `pwsh -NoProfile -File .\scripts\check-ascii.ps1`; its result is recorded below. No live status or functional acceptance test was run.
+
+## Blockers
+- Scope and business decisions listed above remain open; no implementation was attempted.
+- Current live vault state was not rechecked, by request.
+
+## Not verified
+- Any current testVault objects, users, groups, permissions, or business behavior.
+- Authentication source, Employee-to-user mapping, group synchronization, threshold/transition interaction, and all planned acceptance tests.
+
+## Needs approval
+- Harry: approve decisions and any scope change before implementation or any future vault write.
+- Harry/M-Files Admin: confirm identity, group membership, and manual permission design before configuring accounts or ACLs.
+
 ### Report: D.1 approval-file link validation, 2026-11-15 11:56 -05:00
 
 Step D.1: Correcting approval-file link validation. This offline bugfix does not claim the full D.1 step or Phase D exit gate complete.
@@ -3243,3 +3385,514 @@ Step D.1: Acme rollback attempt (refused; no rollback occurred).
 
 #### Needs approval
 - Do not retry. Await Harry's instruction before any further rollback attempt or writes-configuration change.
+
+### Report: State icon design proposal (docs-only; Phase 2.11 gated), 2026-11-15 13:04 -05:00
+
+Step: design-only note for state-icon handling in the demo runbook. No bridge capability was implemented or tested.
+
+#### Changes made
+- Added the state-icon proposal to `docs/DEMO-RUNBOOK.md`.
+- Added this report. No PRD, checklist, blueprint, schema, script, or local file was changed.
+- No vault connection, bridge command, API reflection, commit, push, or `git add` was performed.
+
+#### Reflection results
+
+| Design area | Recommendation | Status / verification |
+|---|---|---|
+| Blueprint contract | Carry only a semantic icon name from a fixed list. The AI must not provide or receive an identifier, GUID, image path, or image bytes. Adding a new name is a bridge change. | Proposed only; schema and blueprint were not changed. |
+| Plan and journal | Resolve the name inside the bridge. Store the identifier, or image source name plus SHA-256, in bridge-private plan/journal data. Redact the raw reference from MCP results; return semantic name, status, and affected state names. | User confirmed this visibility rule. No bridge output was changed or tested. |
+| Source | Use a bridge name-to-identifier table or a repo-shipped image according to the answer to API question (c). | Unverified; source choice is intentionally deferred. |
+| Check and plan | Unknown/ambiguous names are check errors. A valid name that cannot be assigned on the target version, or lacks an approved source, produces a warning such as `W_ICON_UNSUPPORTED`; identify affected states and allow state creation without the icon. | Proposed; no error/warning contract was changed or tested. |
+| Apply and readback | Assign only after the state exists, resolving by workflow/state name; use the verified API representation (identifier or image data) and preserve the state name/id. Compare identifier or verified image hash when readable; otherwise report `not readable`. | Unverified; no setter or readback member was used. |
+| Rollback | Confirm whether state removal removes the icon. If a separate image or value-list-item icon remains, report it and define cleanup. Remove only bridge-created, proven non-shared data. | Unverified; no rollback behavior was assumed or tested. |
+
+Repository finding reviewed: [docs/reference/discovering.md](./reference/discovering.md) records that no icon member was found on `IState`/`IStateTransition`, while readable image data was found on built-in States value-list items (`IValueListItem`) in a reference vault. This is recorded evidence, not revalidated in this task, and does not prove a setter, target-version support, testVault behavior, or cleanup. PRD step 1.5 and Phase 2.11 remain unchecked; Phase 2.11 depends on step 1.5 and earlier Phase 2 gates.
+
+No commands are required from Harry for this documentation-only change. No API reflection, vault status, plan, apply, readback, or rollback was run. No COM API member was used. The exact future verification command is not specified here because the setter and supported source are not yet confirmed.
+
+#### Blockers
+- API question (c), the icon assignment route, target-version support, readback, and cleanup behavior remain unverified.
+- Phase 2.11 cannot be treated as complete while its step 1.5 dependency and preceding phase gates remain open.
+
+#### Not verified
+- Whether a state/value-list item can be assigned an icon through the installed API.
+- Whether a stable identifier or image bytes are the setter input.
+- Whether `bridge_plan` can preserve private resolution data while redacting it from the MCP result.
+- Whether readback exposes a comparable identifier or image hash.
+- Whether deleting a state removes its icon or leaves separate data behind.
+- Any behavior in `testVault`; no vault connection or write was made.
+
+#### Needs approval
+- Harry: approve the API verification scope and any subsequent implementation before any bridge or vault write.
+- Before any vault-connected verification, obtain the required confirmation that M-Files Admin tools are online.
+
+### Report: Acme bridge feature design (documentation only), 2026-11-15 13:46 -05:00
+
+Step: documentation-only design of the requested Acme bridge extensions. No phase checklist status changed.
+
+#### Changes made
+- Created `docs/ACME-FEATURES-DESIGN.md` with the five capability designs, reflection evidence, optional blueprint proposals, proposed error/warning codes, plan/apply/journal/readback/rollback behavior, graceful unsupported behavior, tests, spike plans, coverage table, decisions, and implementation order.
+- Moved the icon proposal out of `docs/DEMO-RUNBOOK.md` and replaced it with a one-line pointer to the new design file.
+- Recorded that the AI authors blueprint sections only; guarded bridge apply remains the human-approved write path. Group and permission changes require separate higher-risk approval wording.
+- No bridge code, schema, blueprint, PRD, checklist, test, spike script, or vault data was changed. No vault connection, bridge command, apply, rollback, commit, push, or `git add` was performed.
+
+#### Reflection results
+
+Offline reflection against `IngestionPropertiesMfiles\Interop.MFilesAPI.dll` returned `Interop.MFilesAPI, Version=7.0.0.0`. M-Files 26.10.16562.7 is recorded in PRD fact F22; no live server version was checked in this task.
+
+| Area | Confirmed from the loaded interop | Not verified |
+|---|---|---|
+| Object-class associations | `IObjectClassAdmin.AssociatedPropertyDefs` get/set; `IVaultClassOperations.GetObjectClassesAdmin(Int32)`, `UpdateObjectClassAdmin(ObjectClassAdmin)`, `GetObjectClassIDByAlias(String)` | Whether the target permits updating the generated implicit class and whether rollback is safe |
+| Workflow transitions | `IStateTransition.FromState`/`ToState` are `Int32`; `IStateTransitions.Add`/`Remove`, `IWorkflowAdmin.StateTransitions`, `IVaultWorkflowOperations.UpdateWorkflowAdmin` exist; no `IStateTransitionAdmin` interface | Live entry-transition write; discovery records state ID 0 as an entry marker, but target setter behavior was not tested |
+| User groups | `IUserGroup.Name`/`Members`; `IUserGroupAdmin.UserGroup`; `IVaultUserGroupOperations.AddUserGroupAdmin`, `UpdateUserGroupAdmin`, `RemoveUserGroupAdmin` | Target create/readback/delete and referenced-group behavior |
+| Conditions and permissions | `IStateAdmin.Preconditions.PropertyConditionsDefinition`, `IStateTransition.TriggerCriteria`, `IStateTransition.AccessControlList`, `IAccessControlEntry.IsGroup`/`UserOrGroupID`/permission properties | Conditional manual transition enforcement; automatic transition triggers ignore user permissions per M-Files documentation |
+| Icons | `IValueListItem.Icon` get/set `Byte[]`; `GetIconAsPNG(Int32,Int32)` returns `Byte[]`; no icon/image/picture member found on state/workflow/value-list collection interfaces; `IValueListAdmin` and `IStateTransitionAdmin` absent | Target item resolution, accepted image format, hash stability, and state-removal cleanup |
+
+M-Files documentation checked: User groups, state transition permissions, workflow transition overview, transition triggers, state conditions, and user-group permissions. The citations and distinctions between platform documentation, interop reflection, bridge support, and live-vault verification are recorded in the new design file.
+
+#### Coverage table
+
+In this table, `Yes` means a product capability is documented in the cited source; `Unverified` means a source or target-version behavior was not confirmed. API reflection does not mean bridge support. `26.10 DLL reflection only` is not a live test. No row is marked bridge-supported.
+
+| Capability | Platform capability (source) | API exposure (member name, or unverified) | Blueprint field | Plan | Journal kind | Apply | Readback | Rollback | Tested version | Risk class | Track |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Properties on implicit object-type class | Unverified for generated class; BLUEPRINT.md records implicit class creation | `IObjectClassAdmin.AssociatedPropertyDefs`; `IVaultClassOperations.UpdateObjectClassAdmin` | Optional `objectTypes[].implicitClassProperties[]` | Association item by names | Proposed `implicitClassAssociation` | After type and property creation | Compare names and required flags | Restore prior association snapshot; approval if pre-existing | 26.10 DLL reflection only | medium | 1 |
+| Entry transition | Yes, observed entry marker in discovering.md; API write unverified | `IStateTransition.FromState:Int32`; `IStateTransitions.Add` | Existing `from` accepts semantic `null` for entry | Entry-transition item | Existing `transition` extended | After workflow states; sentinel must be verified | Compare entry marker and target state | Remove created transition/workflow and verify | 26.10 DLL reflection only | medium | 1 |
+| Empty user groups | Yes, M-Files User groups documentation | `IUserGroup.Name`; `IVaultUserGroupOperations.AddUserGroupAdmin` | Optional `userGroups[]` names only | Empty group item | Proposed `userGroup` | Before permission references | Name and zero members | Remove only if empty and unreferenced | 26.10 DLL reflection only | high | 1 |
+| Numeric conditions and transition permissions | Yes for state preconditions and automatic triggers; manual per-transition condition unverified | `IStateAdmin.Preconditions.PropertyConditionsDefinition`; `IStateTransition.TriggerCriteria`; `.AccessControlList`; `IAccessControlEntry.IsGroup` | Optional transition `condition` and `permissions.groups` | Predicate and group by name | Existing `transition` extended; group `userGroup` | Group first; manual enforcement must be proven | Predicate, manual mode, and group ACL | Remove created workflow/transition; group only after refs removed | 26.10 DLL reflection only | critical | 1 |
+| State icons | Yes in historical Admin/reference-vault evidence, discovering.md section 39; target unverified | `IValueListItem.Icon:Byte[]`; `GetIconAsPNG(Int32,Int32)` | Optional semantic `state.icon` | State-specific name/status; raw ref private | Existing `state` extended | After state exists | Hash only after byte round-trip proven | Verify state-item/image cleanup; do not assume | 26.10 DLL reflection only | medium | 1 |
+| Assignments and parallel review | Yes for assignment-trigger transitions, M-Files transition trigger documentation | `IStateAdmin.ActionAssignToUser`; `ActionCreateSeparateAssignment`; `IStateTransition.TriggerMode` | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | 26.10 DLL reflection only | high | 1 |
+| Notifications | Unverified; official source not checked for Acme behavior | `IStateAdmin.ActionSendNotification`; `ActionSendNotificationDefinition` | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | 26.10 DLL reflection only | medium | 1 |
+| PDF conversion and locking | Unverified; exact client/server behavior not checked | `IStateAdmin.ActionConvertToPDF`; `CheckInOutPermissions` | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | 26.10 DLL reflection only | high | 1 |
+| Expiry actions | Yes for relative-time transition triggers; exact Acme behavior unverified | `IStateTransition.TriggerMode`; `TriggerInDays` | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | 26.10 DLL reflection only | high | 1 |
+| Automatic state actions | Unverified as an end-to-end capability; API fields alone are insufficient | `IStateAdmin.ActionDefinitions`; `ActionSetPropertiesDefinition`; `ActionDelete` | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | 26.10 DLL reflection only | high | 1 |
+| Named ACL use | Yes, M-Files User group permissions documentation | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | high | 1 |
+| Views | Unverified; no product/API source checked | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | low | 1 |
+| Metadata card sections | Unverified; no product/API source checked | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | medium | 1 |
+| Tooltips | Unverified; no product/API source checked | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | low | 1 |
+| Word templates | Unverified; no product/API source checked | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | high | 1 |
+| User-group membership | Yes, M-Files User groups documentation | `IUserGroup.Members`; `AddMember(Int32)` | Not in empty-group capability; membership manual by recommendation | Manual Admin action only | Unverified | Manual only if separately approved | Admin membership check | Manual restoration; no automated delete | 26.10 DLL reflection only | critical | 2 |
+| Users and login accounts | Unverified; not checked and not in scope | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | critical | 2 |
+| Authentication | Unverified; organization method not decided | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | critical | 2 |
+| Password policy | Unverified; not checked | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | critical | 2 |
+| Server-level configuration | Unverified; not checked | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | critical | 2 |
+| Vault creation | Unverified; not checked and outside this design | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | critical | 2 |
+
+Track 1 is bridge exposure of existing M-Files capabilities. Track 2 is security and administration and requires its own authorization and rollback model. Group membership, users and login accounts, authentication, password policy, server-level configuration, and vault creation are not implicitly authorized by designing empty groups.
+
+For coverage rows beyond the first five sections, no new stable error/warning code is proposed; unsupported behavior remains fail-closed under the current `E_UNSUPPORTED` contract until each capability has an approved check/plan contract.
+
+#### Blockers
+- The manual EUR 50,000 condition plus actor-permission path is not proven. Automatic triggers cannot be represented as a manual authorization gate.
+- Implicit-class update behavior, entry-transition write behavior, user-group removal safeguards, and state-icon item resolution/hash/cleanup remain unverified.
+- D50/D51/D53 do not automatically authorize these new live spikes. No spike was run or prepared as a separate script/blueprint.
+
+#### Not verified
+- No new capability was implemented, applied, or verified in `testVault`.
+- The existing approved blueprint was not checked or planned in this task; compatibility remains a required future regression test, not a result.
+- Existing offline tests were not run. The proposed tests in the design file are not yet added.
+- No live spike, non-admin authorization test, state-icon write/readback, or rollback-cleanup test was performed.
+- No PRD or checklist item was changed or marked complete.
+
+#### Needs approval
+- Harry: approve or change the implementation order and each capability's scope before implementation.
+- Harry: decide whether the proposed `from: null` entry marker is acceptable after an approved API spike.
+- Harry: confirm empty groups and manual membership ownership; decide the manual threshold-enforcement design after non-admin testing.
+- Harry: confirm the semantic icon-name list and image-asset source; approve the per-capability spike before any vault connection or write.
+- Before any vault-connected status, plan, readback, apply, or rollback, obtain confirmation that M-Files Admin is online.
+
+#### Commands for Harry
+- No command is required from Harry for this documentation-only step.
+- The only command run for this report was `pwsh -NoProfile -File .\scripts\check-ascii.ps1`; result: `OK`.
+- No future bridge command is provided because the design is unimplemented and bridge planning connects to `testVault`. Any future vault-connected check requires the prescribed Admin-online confirmation and separate approval.
+
+### Report: Acme bridge feature design revision (docs only), 2026-11-15 14:26 -05:00
+
+Step: documentation-only revision of the Acme feature design. No phase checklist status changed.
+
+#### Changes made
+- Revised [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md) to replace empty/manual group membership with blueprint-driven group membership for existing vault users; added exact API reflection results, name-resolution limitations, critical-risk approval wording, all-or-nothing planning, member journal/readback/rollback rules, maturity levels, end-state/current-state language, Area and Track columns, priorities, and a separate later drift-reconciliation capability.
+- Updated the five ordered capability sections, offline tests, proposed D50-constrained disposable spike plans, decision list, and one approval boundary per capability. The design ends with the proposed implementation order.
+- Retained the earlier 2026-11-15 13:46 design report as history; its empty-group/manual-membership recommendation is superseded by this revision.
+- Preserved the one-line icon design pointer in [DEMO-RUNBOOK.md](./DEMO-RUNBOOK.md); that file was not changed in this revision. No source blueprint, schema, script, MCP server, PRD, or checklist was changed.
+- No vault connection, bridge command, apply, rollback, user lookup, commit, push, or `git add` was performed.
+
+#### Reflection results
+
+Maturity legend used in the design:
+
+| Level | Evidence required |
+|---|---|
+| 0 | Discovered only |
+| 1 | Blueprint can express it and `bridge_check` validates it |
+| 2 | `bridge_plan` validates and reports it |
+| 3 | Applied once in a disposable `testVault` spike |
+| 4 | Readback and rollback proven |
+
+Historical evidence supplied for plan `9578a9da-e934-4575-b2eb-4ce40dbe1122`:
+
+| Stage | Reported evidence |
+|---|---|
+| Before apply | Counts 18/7/95/7/0; metadata version 411 |
+| During apply | Counts 22/10/114/12/2; metadata version 457 |
+| Readback | 56 of 56 items matched before rollback |
+| Rollback | Harry reports a later separately approved rollback completed and counts returned to 18/7/95/7/0; metadata version 487 |
+| Maturity | Level 4 recorded for object types, properties, classes, workflow shells, states, and transitions on M-Files 26.10 / `testVault`; the current vault state was not checked in this task |
+
+Counts are preserved as supplied without assigning labels because the supplied tuple order conflicts with labels in the earlier report. The earlier rollback-attempt report was not edited: it records a first refusal before writes, with a reason different from Harry's current description that the approval had expired. Harry says a second approval was created and rollback then completed. No vault command was run to resolve that historical discrepancy.
+
+Offline reflection against `IngestionPropertiesMfiles\\Interop.MFilesAPI.dll` returned `Interop.MFilesAPI, Version=7.0.0.0`. It was performed locally with PowerShell reflection only; no COM operation that connects to a vault was called.
+
+| Area | Confirmed by offline reflection | Not verified |
+|---|---|---|
+| Implicit-class association | `IObjectClassAdmin.AssociatedPropertyDefs`; `IVaultClassOperations.GetObjectClassesAdmin(Int32)`, `UpdateObjectClassAdmin(ObjectClassAdmin)`, and `GetObjectClassIDByAlias(String)` | Whether the target permits updating a generated implicit class and whether rollback is safe |
+| Entry transition | `IStateTransition.FromState:Int32` and `ToState:Int32`; `IStateTransitions.Add(Int32, StateTransition)` and `Remove(Int32)`; `IVaultWorkflowOperations.UpdateWorkflowAdmin(WorkflowAdmin)` | Whether the observed state ID 0 entry marker can be written and rolled back on the target |
+| Group membership | `IUserGroup.AddMember(Int32)` and `RemoveMember(Int32)`; `IVaultUserGroupOperations.AddUserGroupAdmin`, `UpdateUserGroupAdmin`, and `RemoveUserGroupAdmin`; `IVaultUserOperationsEx.AddMemberToUserGroup(Int32, Int32)` and `RemoveMemberFromUserGroup(Int32, Int32)` | Whether membership persists through either API route and whether group deletion is safely refused when referenced |
+| Member-name enumeration | `IVaultUserOperations.GetUserList():KeyNamePairs`; `IKeyNamePairs.Count` and `Item(Int32)`; `IKeyNamePair.Key:Int32` and `Name:String` | Whether `Name` is the canonical vault-user display name, exact-match/ambiguity behavior, and treatment of disabled or deleted users; no direct `GetUserIDByName` member was found |
+| Transition conditions and permissions | `IStateAdmin.Preconditions.PropertyConditionsDefinition`; `IStateTransition.TriggerCriteria` and `AccessControlList`; `IAccessControlEntry.IsGroup` and `UserOrGroupID` | Whether a manual transition can enforce both a numeric condition and group permission |
+| Icon/image members | `IValueListItem.get_Icon`, `set_Icon(Byte[])`, `GetIconAsPNG(Int32, Int32)`, and `Icon:Byte[]`; no matching member on `IValueListItems`, `IVaultValueListItemOperations`, `IStateAdmin`, or `IWorkflowAdmin`; no exported `IValueListAdmin` or `IStateTransitionAdmin` type | Accepted image format, state-to-value-list-item lookup, target write support, stable hash readback, and cleanup when a state is removed |
+
+The reflected icon is image data, not an identifier. `discovering.md` sections 9.2 and 10 report no icon member on state/transition interfaces and a naming-convention hypothesis; section 39 reports readable icon bytes on built-in States items. Target assignment and rollback remain unverified. M-Files references cited in the design cover user groups, transition permissions, transition triggers, state conditions, and user-group permissions; those documents do not prove bridge support.
+
+Coverage table (every extension row is Level 0; none is marked bridge-supported):
+
+| Capability | Area | Track | Platform capability (documented yes/no/unverified, with source) | API exposure (member name, or unverified) | Blueprint field | Plan | Journal kind | Apply | Readback | Rollback | Tested version | Risk class | Level (0-4) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Properties on implicit object-type class | Metadata | 1 | Unverified for generated implicit classes; [BLUEPRINT.md](./BLUEPRINT.md#L127) documents their creation | `IObjectClassAdmin.AssociatedPropertyDefs`; `IVaultClassOperations.UpdateObjectClassAdmin` | Optional `objectTypes[].implicitClassProperties[]` | Association by names; fail closed if target class unresolved | Proposed `implicitClassAssociation` | After type/property creation | Compare property names and required flags | Remove only bridge-added association; preserve snapshot and pre-existing associations | No live test; M-Files 26.10 DLL reflection only | medium | 0 |
+| Entry transition | Workflow | 1 | Yes, entry marker recorded in [discovering.md section 9.1](./reference/discovering.md#L551); write semantics unverified | `IStateTransition.FromState:Int32`; `IStateTransitions.Add(Int32, StateTransition)` | Optional semantic `from: null` for entry | Entry item with target state by name | Existing `transition` extended | After states; use only a proven API marker | Compare entry marker and target name | Remove only bridge-created transition/workflow and verify | No live test; M-Files 26.10 DLL reflection only | medium | 0 |
+| User groups with members | Organization | 1 | Yes, group membership is documented in [M-Files User groups](https://userguide.m-files.com/user-guide/latest/eng/User_groups.html); target behavior unverified | `IUserGroup.AddMember(Int32)`; `RemoveMember(Int32)`; `IVaultUserOperations.GetUserList():KeyNamePairs`; display-name semantics unverified | Optional `userGroups[].name` and `members[]` display names | Resolve every name; fail all-or-nothing on missing/ambiguous names | Proposed `userGroup`, `userGroupMember` | Create/reuse groups, add only missing members, before permission rules | Compare every planned group/member by verified name | Remove only bridge-added members; delete only bridge-created empty/unreferenced group | No live test; M-Files 26.10 DLL reflection only | critical | 0 |
+| Numeric conditions and transition permissions | Workflow | 1 | Yes, state preconditions, transition permissions, and automatic triggers are documented; their combination on a manual transition is unverified ([State conditions](https://userguide.m-files.com/user-guide/latest/eng/State_conditions.html), [transition permissions](https://userguide.m-files.com/user-guide/latest/eng/State_transition_permissions.html), [trigger](https://userguide.m-files.com/user-guide/latest/eng/workflow_state_transition_trigger.html)) | `IStateAdmin.Preconditions.PropertyConditionsDefinition`; `IStateTransition.TriggerCriteria`; `IStateTransition.AccessControlList`; `IAccessControlEntry.IsGroup`, `UserOrGroupID` | Optional transition `condition`, `permissions.groups` | Exact predicate and groups by name; refuse unproven manual enforcement | Existing `transition` extended; group entries above | Only after a spike proves manual condition plus group permission | Compare predicate, ACL group names, and manual mode | Reverse only bridge-created rules; remove refs before bridge-added membership | No live test; M-Files 26.10 DLL reflection only | critical | 0 |
+| State icons | User experience | 1 | Yes, historical readback reports icons on built-in States items ([discovering.md section 39](./reference/discovering.md#L3473)); target write behavior unverified | `IValueListItem.Icon:Byte[]`; `GetIconAsPNG(Int32, Int32)`; no matching member on the other reflected surfaces | Optional semantic `state.icon` | Resolve privately; warn with affected states if unsupported | Existing `state` extended | After state exists; no name/id changes | Compare image hash if readable; otherwise `not readable` | Inspect item/icon residue; do not assume state deletion removes it | No live test; M-Files 26.10 DLL reflection only | medium | 0 |
+| Assignments and parallel review | Workflow | 1 | Yes for assignment-trigger transitions; parallel completion semantics unverified ([transition trigger](https://userguide.m-files.com/user-guide/latest/eng/workflow_state_transition_trigger.html)) | `IStateAdmin.ActionAssignToUser`; `ActionCreateSeparateAssignment`; `IStateTransition.TriggerMode` | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | No live test; M-Files 26.10 reflection only | high | 0 |
+| Notifications | Workflow | 1 | Unverified; no source for the Acme notification behavior was verified | `IStateAdmin.ActionSendNotification`; `ActionSendNotificationDefinition` | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | No live test; M-Files 26.10 reflection only | medium | 0 |
+| PDF conversion and locking | Workflow | 1 | Unverified; PDF conversion and locking behavior for this use was not verified | `IStateAdmin.ActionConvertToPDF`; `CheckInOutPermissions` | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | No live test; M-Files 26.10 reflection only | high | 0 |
+| Expiry actions | Workflow | 1 | Yes for relative-time transition triggers; exact Acme 30-day and expiry behavior unverified ([transition trigger](https://userguide.m-files.com/user-guide/latest/eng/workflow_state_transition_trigger.html)) | `IStateTransition.TriggerMode`; `TriggerInDays` | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | No live test; M-Files 26.10 reflection only | high | 0 |
+| Automatic state actions | Workflow | 1 | Unverified as an end-to-end capability; API fields alone do not prove behavior | `IStateAdmin.ActionDefinitions`; `ActionSetPropertiesDefinition`; `ActionDelete` | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | No live test; M-Files 26.10 reflection only | high | 0 |
+| Named ACL use | Security and administration | 1 | Yes, M-Files permissions documentation includes named ACLs ([Permissions](https://userguide.m-files.com/user-guide/latest/eng/Permissions_4.html)); target use unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | high | 0 |
+| Views | User experience | 1 | Unverified; no platform or API source checked | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | low | 0 |
+| Metadata card sections | User experience | 1 | Unverified; no platform or API source checked | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | medium | 0 |
+| Tooltips | User experience | 1 | Unverified; no platform or API source checked | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | low | 0 |
+| Word templates | User experience | 1 | Unverified; no platform or API source checked | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | high | 0 |
+| Users and login accounts | Security and administration | 2 | Unverified; user/login creation is outside the current bridge scope in [Master Prompt A11](./Master_Prompt_v3.4.md#L203) | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | critical | 0 |
+| Authentication | Security and administration | 2 | Unverified; authentication method and target behavior not confirmed | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | critical | 0 |
+| Password policy | Security and administration | 2 | Unverified; no policy source or API exposure checked | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | critical | 0 |
+| Server-level configuration | Security and administration | 2 | Unverified; no server-level capability or API exposure checked | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | critical | 0 |
+| Vault creation | Security and administration | 2 | Unverified; outside this feature design and no API exposure checked | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | critical | 0 |
+| Drift reconciliation (later, separate) | Security and administration | 1 | Unverified; later bridge lifecycle capability, not an M-Files platform capability and not an Acme requirement | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | Unverified | high | 0 |
+
+Priority table:
+
+| Priority | Capabilities |
+|---|---|
+| High | Implicit-class properties; entry transition; user groups with members; threshold rule; state icons |
+| Medium | Assignments and parallel review; notifications; PDF conversion and locking; expiry actions; automatic state actions; named ACL use |
+| Lower | Views; metadata card sections; tooltips; Word templates |
+| Separate Track 2 authorization | Users and login accounts; authentication; password policy; server-level configuration; vault creation |
+| Later, separate bridge capability | Drift reconciliation; it is not part of group membership or an Acme requirement |
+
+#### Blockers
+- The historical first-attempt refusal reason is inconsistent: the existing 2026-11-15 Progress entry says writes were disabled; Harry's latest clarification says the first approval expired. The earlier report was retained and not rewritten. Harry reports a subsequent approval and successful rollback; no vault operation was run to independently resolve the history.
+- The exact `KeyNamePair.Name` semantics for display-name resolution and the persistence/rollback behavior of group membership remain unverified.
+- The manual threshold-condition plus group-permission enforcement remains unverified. Without a successful non-admin spike, the rule must be reported as not enforced.
+- State-to-value-list-item lookup, icon assignment, stable readback, and cleanup remain unverified.
+
+#### Not verified
+- No current `testVault` status was checked. The rollback completion, post-rollback counts, metadata version, and historical Level 4 assignment are reported by Harry, not independently verified in this documentation-only step.
+- The approved Acme blueprint was not checked or planned; no existing offline tests were run. Compatibility and unchanged plan fingerprint are future regression requirements, not test results.
+- All five extension capabilities and all later coverage rows remain Level 0; none was applied or verified by this design revision.
+- The proposed live spikes were written as plans only and were not run. D50 limits do not grant authorization for those future spikes.
+- No PRD or checklist item was changed. No code or schema was changed.
+
+#### Needs approval
+- Harry: confirm or change the capability build order and the scope/approval wording for each capability.
+- Harry: decide whether the Acme users already exist in `testVault`. Any future read-only check requires a separate approval and confirmation that M-Files Admin tools are online.
+- Harry: identify who owns creation of non-admin test identities if suitable existing users are absent. Any such creation is Track 2 and separately authorized.
+- Harry: confirm the group names and membership proposal, the two distinct threshold transition names, the icon-name/source policy, and whether the implicit-class association can update a reused type.
+
+#### Commands for Harry
+- No command is required from Harry for this documentation-only step.
+- Validation run: `pwsh -NoProfile -File .\scripts\check-ascii.ps1`; result: `OK`. The offline reflection used PowerShell 7 and loaded the local interop assembly only.
+- No vault or bridge command was run. No future vault-connected check, plan, apply, readback, or rollback is authorized by this report.
+
+### Report: Acme approval-driven end state and security phases, 2026-11-15 14:43 -05:00
+
+Step: documentation-only revision of the Acme feature design. No phase checklist status changed.
+
+#### Changes made
+- Updated [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md) with the requested position statement, qualified to Level 4 capabilities tested on the stated M-Files version.
+- Added the proposed two-phase security model and approval boundaries:
+
+| Phase | Scope | Status and guard |
+|---|---|---|
+| Phase 1 / Track 1 | Create or reuse groups and add existing vault users | Validate every member before writes; if any user is missing or ambiguous, fail the whole plan with no partial group or membership apply. No user or login-account creation. |
+| Phase 2 / Track 2 | Create vault users and server login accounts | Blocked for bridge creation under PRD section 10, "Safety and operating rules", item 8, "Logins". The PRD was not edited. |
+
+- Specified standalone security plans, a `SECURITY CHANGES` header with counts, separate approval wording, and console approval through `bridge-approve.ps1` with the vault name typed there. Plan display and chat are explicitly not approval.
+- Recorded authentication methods as candidates only:
+
+| Candidate | Evidence recorded | Status |
+|---|---|---|
+| Windows/domain authentication | Earlier Progress reports record Windows authentication configured for an existing Admin account; this does not prove a bridge/API route. | Not verified for Phase 2. Creating the underlying Windows or directory account remains outside M-Files and the bridge. |
+| M-Files-managed login authentication | No Phase 2 API, target behavior, credential setup, or secure handoff was verified in this step. | Not verified. |
+| External identity provider or SSO | No provider, API route, or target configuration was checked in this step. | Not verified; none selected or promised. |
+
+- Added the conflict with PRD section 10, "Safety and operating rules", item 8, "Logins" to Harry's decision list; updated coverage, tests, spike prerequisites, and proposed implementation order to keep Phase 2 blocked.
+- No PRD, schema, code, blueprint, checklist, or runbook was changed. No vault or bridge command, API reflection, commit, push, or `git add` was performed.
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| PRD rule citation | Confirmed by reading [PRD.md section 10, "Safety and operating rules", item 8, "Logins"](./PRD.md#L648): reuse existing server logins; never create, enable, or change them. Phase 2 bridge login creation is documented as blocked. |
+| Position statement | Added verbatim and qualified: applies only to Level 4 capabilities tested on the stated M-Files version. |
+| Coverage table | 23 rows have 14 columns each; no inconsistent rows. |
+| Whitespace check | No trailing whitespace found in `ACME-FEATURES-DESIGN.md`. |
+| ASCII check | `pwsh -NoProfile -File .\scripts\check-ascii.ps1` returned `OK`. |
+| `git diff --check` | Exit code 0; Git printed existing LF-to-CRLF working-copy warnings for `docs/PROGRESS.md`, `docs/skills.md`, and `docs/stepsTodemo.md`. No whitespace error was reported. |
+
+An initial local coverage-table helper used a non-matching end marker and stopped before inspecting rows. The corrected helper verified the 23-row, 14-column table above.
+
+#### Blockers
+- Phase 2 creation of vault users and server login accounts remains blocked for the bridge under PRD section 10, "Safety and operating rules", item 8, "Logins", pending Harry's separate scope decision. No Phase 2 command or approval is authorized by this report.
+- Authentication support, API exposure, target-version behavior, and safe rollback for Phase 2 remain unverified.
+
+#### Not verified
+- No bridge check or plan was run against the existing Acme blueprint; unchanged check/plan output and saved-plan fingerprint remain future regression tests.
+- No authentication method, user creation, login-account creation, membership update, or new approval flow was tested.
+- Group member name resolution, persistence, readback, rollback, and non-admin behavior remain unverified.
+- No vault status was checked. No live apply, readback, or rollback was performed.
+- The authentication evidence cited above is from earlier Progress reports and was not independently rechecked in this documentation-only step.
+
+#### Needs approval
+- Harry: resolve the requested Phase 2 scope against PRD section 10, "Safety and operating rules", item 8, "Logins", before any bridge-created identity capability is treated as approved for implementation. This report does not edit the PRD.
+- Harry: if Phase 2 is later authorized, select authentication methods for verification and approve its independent security-plan wording and boundary.
+- Harry: continue to approve Phase 1 group names and memberships separately from workflow changes. Any future vault-connected command requires the prescribed M-Files Admin-online confirmation.
+
+#### Commands for Harry
+- No command is required from Harry for this documentation-only step.
+- Validation command run: `pwsh -NoProfile -File .\scripts\check-ascii.ps1`; result: `OK`.
+- No vault or bridge command is authorized by this report.
+
+### Report: Acme demo identity preparation decision, 2026-11-15 15:03 -05:00
+
+Step: documentation-only update recording Harry's demo identity scope decision. No phase checklist status changed.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Acme solution users | PASS | [ACME-REQUIREMENTS.md section 1.2, Table 1](./ACME-REQUIREMENTS.md#L17) lists eight named people with roles and Contract Manager flags. |
+| 2 | Login-account requirement in Acme requirements | PASS | A case-insensitive search for login, log in, server account, and authentication returned no matches in `ACME-REQUIREMENTS.md`; Table 1 states solution users, roles, email addresses, and Contract Manager flags. |
+| 3 | Governing PRD login rule | PASS | Confirmed at [PRD.md section 10, "Safety and operating rules", item 8, "Logins"](./PRD.md#L648): reuse existing server logins; never create, enable, or change them. |
+| 4 | Harry's decision | PASS | Harry's 2026-11-15 14:59 decision sets manual Admin preparation of the eight people and their logins as a demo prerequisite. This is outside the bridge and does not change the bridge rule. |
+| 5 | ASCII check | PASS | `pwsh -NoProfile -File .\scripts\check-ascii.ps1` returned `OK`. |
+
+#### Changes made
+- Updated [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md): for the demo, the eight Table 1 people, their vault-user records, and server logins are prepared by hand in Admin before the bridge runs and are treated as pre-existing inputs, like users already present in a customer vault.
+- Recorded that the Acme requirements specify the people and roles but do not require bridge-created login accounts.
+- Updated the decision list: manual demo preparation is resolved by Harry; revisit later whether the bridge should support vault reuse and AI-assisted provisioning.
+- Kept bridge-created users and logins in Phase 2 / server-level scope, blocked until Harry explicitly changes that scope. The current PRD login rule still governs bridge behavior.
+- Corrected the earlier Progress report's inaccurate PRD numbering to the confirmed exact reference: section 10, "Safety and operating rules", item 8, "Logins". The earlier report's status is retained as historical; the citation correction does not change the PRD.
+- No PRD, schema, code, blueprint, checklist, or runbook was changed. No vault connection, Admin operation, bridge command, or login/user provisioning was performed.
+
+#### Reflection results
+- The current design now distinguishes manually prepared demo identities from identities created by the bridge. The former are inputs; the latter remain blocked by the current PRD rule.
+- No COM API member was added or used; reflection was not applicable.
+- The new report uses the exact PRD heading and item.
+
+#### Blockers
+- Bridge-created vault users and server logins remain blocked until Harry explicitly changes that scope. No such change was made in this step.
+
+#### Not verified
+- The eight people, vault-user records, and logins were not inspected in M-Files Admin or a vault; their manual setup is a recorded future demo prerequisite, not a confirmed completed setup.
+- No authentication behavior, bridge identity support, or non-admin test was run.
+- No bridge check or plan was run against the Acme blueprint. No vault status was checked.
+
+#### Needs approval
+- No additional decision is needed for the recorded demo prerequisite.
+- Harry must explicitly change the bridge scope before any bridge-created user or login capability is designed as approved or implemented. Future vault-connected work still requires the prescribed Admin-online confirmation.
+
+#### Commands for Harry
+- No command is required from Harry for this documentation-only step.
+- Validation command run: `pwsh -NoProfile -File .\scripts\check-ascii.ps1`; result: `OK`.
+- No vault or bridge command was run or is authorized by this report.
+
+### Report: Acme feature design addendum - user provisioning and security model, 2026-11-15 15:27 -05:00
+
+#### Changes made
+- Updated [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md) with the user-provisioning and security addendum. Preserved the five earlier capability designs, coverage matrix, maturity levels, Area column, icon proposal, test plans, and proposed implementation order.
+- Made the 2026-11-15 15:12 Harry decision the current scope record. It supersedes the earlier 15:03 report of the 14:59 manual-preparation decision. The earlier Progress report remains as historical evidence; it is not the current decision.
+- Kept target architecture distinct from current implementation status. User/login provisioning is Target architecture; Level 0; Design only; Not implemented; Blocked by the current PRD. No PRD change was made.
+- Recorded Harry's stated fallback: if provisioning is not proven to at least Level 3 by the Wednesday 2026-11-18 freeze, Harry creates missing users by hand. This is not a prerequisite or silent fallback, and any fallback used must be stated in the plan and final report. It does not change the PRD rule for the bridge to reuse, but not create, enable, or change, server logins.
+- Added the final guiding principle and updated decision list, including "Pending PRD scope decision: user and login provisioning" and the three unanswered pre-spike questions.
+- No code, schema, PRD, blueprint, checklist, or runbook was changed. No vault connection, bridge command, live spike, apply, rollback, commit, push, or `git add` was performed.
+
+#### Reflection results
+
+**Scope and status**
+
+| Topic | Target architecture | Current implementation status |
+|---|---|---|
+| Eight Acme people | Resolve existing login and vault-user records; disclose each reuse or proposed creation in a separate `SECURITY CHANGES` plan. | No identity lookup or provisioning path is implemented. |
+| Missing or ambiguous identities while blocked | Fail the whole plan and report every affected person and identity type in one `E_MEMBER_NOT_FOUND`; never skip or partly apply. | Design only; no implementation or test. |
+| Missing identity after a future approved PRD change | Plan as `CREATE` in the same security plan, with separate approval before apply. | Conditional design only; blocked now. |
+| Credentials | Keep out of blueprint, plan, journal, log, audit file, prompt, and repository. | All credential methods unverified; none implemented or approved. |
+| Security plan | Disclosure-only `SECURITY CHANGES` counts for logins, vault users, groups, memberships; per-item `REUSE` or `CREATE`; approval through `bridge-approve.ps1`, not chat or a plan screen. | Security-specific planning and wording are not implemented. Existing generic approval code was inspected only. |
+| Readback and rollback | Verify logins, users, groups, memberships, and permissions; report `Reused`, `Created`, `Failed`; rollback only journal-proven creations. | Not implemented. Safe deletion of a bridge-created login after use remains unverified. |
+| M-Files Admin fallback | No post-approval manual Admin configuration in target architecture. The stated manual user-creation fallback is conditional and disclosed. | User/login provisioning remains Level 0, not implemented, and PRD-blocked. |
+
+**PRD rule and identity API reflection**
+
+| Area | Confirmed evidence | Not verified |
+|---|---|---|
+| PRD rule | [PRD.md section 10, "Safety and operating rules", item 8, "Logins"](./PRD.md#L648): reuse existing server logins; never create, enable, or change one. | Whether Harry will instruct a PRD change; none was made. |
+| Server login create/find/remove | Offline reflection found `IServerLoginAccountOperations.AddLoginAccount(LoginAccount, String)`, `GetLoginAccount(String)`, `GetLoginAccounts()`, `RemoveLoginAccount(String)`, `ModifyLoginAccount(LoginAccount)`; corresponding add/get/list/remove/modify members exist on `IVaultLoginAccountOperations`. | Correct server-level route, lookup key semantics, `String` parameter meaning, target behavior, ownership, and safe removal. Use prohibited by current PRD. |
+| Vault user create/find/remove | Offline reflection found `IVaultUserOperations.AddUserAccount(UserAccount)`, `AddOrUndeleteUserAccount(UserAccount)`, `GetUserAccount(Int32)`, `GetUserAccounts()`, `GetUserList()`, `RemoveUserAccount(Int32)`, `GetLoginAccountOfUser(Int32)`, and `IVaultUserOperationsEx.SearchForUserAccount(String)`. | Name matching, canonical display-name mapping, ambiguity behavior, user/login mapping semantics, target behavior, and safe removal. |
+| Authentication | Offline reflection found `MFAuthType` values for logged-on Windows, specific Windows, and specific M-Files users; `MFLoginAccountType` values for M-Files and Windows; and `IVaultExtensionAuthenticationOperations` methods. | Provider availability, target support, authentication behavior, passwordless provisioning, and any directory/Windows integration. The bridge cannot create the underlying directory or Windows account. |
+| Password-related members | `UpdateLoginPassword`, `GetPasswordHash`, and `SetPasswordHash` were present in reflected API surface; none was called. | A safe credential workflow. Their existence is not approval to use them. |
+
+Reflection loaded `IngestionPropertiesMfiles\Interop.MFilesAPI.dll` offline (assembly identity `Interop.MFilesAPI, Version=7.0.0.0`); no COM object was instantiated and no vault/server connection was made.
+
+**Credential options**
+
+| Option considered | Status | Result |
+|---|---|---|
+| Human enters credential at console during apply | Unverified | Existing prompt inspected is for the typed vault name; secure non-echoing credential handling and log/process protection are not established. |
+| External secret source | Unverified | No source or integration was verified. |
+| Authentication requiring no stored password | Unverified | Reflected enum/API members do not prove passwordless provisioning or target support. |
+
+**Maturity scale**
+
+| Level | Evidence required |
+|---|---|
+| 0 | Discovered only |
+| 1 | Blueprint can express it and `bridge_check` validates it |
+| 2 | `bridge_plan` validates and reports it |
+| 3 | Applied once in a disposable `testVault` spike |
+| 4 | Readback and rollback proven |
+
+The existing object types, property definitions, classes, workflow shells, states, and transitions are recorded as historical Level 4 on M-Files 26.10 based on supplied readback and rollback evidence; they were not rechecked in this task. All extension rows below are Level 0 and are not bridge-supported.
+
+**Coverage summary**
+
+| Capability | Area | Track | Level/status |
+|---|---|---:|---|
+| Properties on implicit object-type class | Metadata | 1 | 0; planned, API setter reflected, target update/readback/rollback unverified |
+| Entry transition | Workflow | 1 | 0; planned, schema currently rejects null `from`, target write unverified |
+| User groups and memberships | Organization | 1 | 0; planned, membership API reflected, identity resolution and rollback unverified |
+| Numeric conditions and transition permissions | Workflow | 1 | 0; planned, reflected fields do not prove manual enforcement |
+| State icons | User experience | 1 | 0; planned, value-list item image bytes reflected, target state-item mapping and cleanup unverified |
+| Assignments and parallel review | Workflow | 1 | 0; platform completion semantics unverified |
+| Notifications | Workflow | 1 | 0; unverified |
+| PDF conversion and locking | Workflow | 1 | 0; unverified |
+| Expiry actions | Workflow | 1 | 0; exact Acme behavior unverified |
+| Automatic state actions | Workflow | 1 | 0; end-to-end behavior unverified |
+| Named ACL use | Security and administration | 1 | 0; platform documentation exists, API exposure unverified |
+| Views | User experience | 1 | 0; unverified |
+| Metadata card sections | User experience | 1 | 0; unverified |
+| Tooltips | User experience | 1 | 0; unverified |
+| Word templates | User experience | 1 | 0; unverified |
+| Users and login accounts | Security and administration | 2 | 0; target only, design-only, not implemented, blocked by current PRD |
+| Authentication | Security and administration | 2 | 0; reflected enums/operations only, target behavior unverified |
+| Password policy | Security and administration | 2 | 0; unverified |
+| Server-level configuration | Security and administration | 2 | 0; unverified |
+| Vault creation | Security and administration | 2 | 0; unverified |
+| Drift reconciliation (later, separate) | Security and administration | 1 | 0; unverified; not an Acme requirement |
+
+The full design file retains the detailed coverage columns for platform source, API exposure, blueprint field, plan, journal kind, apply, readback, rollback, tested version, risk class, and track. No capability is marked bridge-supported.
+
+**Threshold and transition rules**
+
+| Rule | Design status |
+|---|---|
+| Over EUR 50,000 | CEO or CFO only for internal signature |
+| EUR 50,000 or less | Any Contract Manager may sign internally |
+| Enforcement | Not verified; keep the exact rule in the blueprint, fail closed, and do not create an unguarded path |
+| Line style | Solid means manual; dashed means automatic. Style follows trigger mode; bridge does not set it separately. Automatic triggers ignore user permissions and are not an authorization control. |
+| Transition names | Recommended distinct names: `Sign internally - Executive Management` and `Sign internally - Contract Managers`; check against all blueprint transitions and replace the unguarded route. |
+
+**Priority order retained in the design**
+
+| Priority | Capabilities |
+|---|---|
+| High | Implicit-class properties; entry transition; user groups with members; threshold rule; state icons |
+| Medium | Assignments and parallel review; notifications; PDF conversion and locking; expiry actions; automatic state actions; named ACL use |
+| Lower | Views; metadata card sections; tooltips; Word templates |
+| Server-level security track | User/login provisioning; authentication; password policy; identity-provider settings; vault creation |
+| Vault-level security track | Groups; memberships; workflow and transition permissions; assignments |
+| Later, separate bridge capability | Drift reconciliation; not part of group membership or an Acme requirement |
+
+#### Blockers
+- The current PRD login rule conflicts with the target demo architecture. Provisioning stays blocked until Harry explicitly instructs a PRD change and approves the resulting design.
+- No vault-connected check, spike, apply, rollback, or non-admin test was authorized or run.
+- No user/login creation or manual fallback was performed.
+
+#### Not verified
+- Target M-Files 26.10 behavior for any newly designed capability, including identity lookup/mapping, authentication, permissions, readback, rollback, icon assignment, and removal safety.
+- Whether the eight people, logins, or vault users exist in `testVault`; the server is Harry's own or shared; and availability of eight additional license seats. These remain questions, not findings.
+- Credential entry, external secret storage, and a passwordless authentication method.
+- Whether a bridge-created login can safely be removed after use.
+- Historical Level 4 vault status was not rechecked.
+
+#### Needs approval
+- Harry: resolve "Pending PRD scope decision: user and login provisioning" by explicitly instructing any PRD scope change and approving the resulting design. No PRD edit is made by this report.
+- Harry: before any future vault-connected read-only check, confirm M-Files Admin tools are online and provide the separate approval required for that check. Before any write/spike, approve its exact plan and record the `testVault` GUID in Progress.
+- Harry: resolve the open questions and confirm or change the recommended capability order and approval boundaries before any implementation.
+
+#### Commands for Harry
+- No command is required for this documentation-only step.
+- To repeat the requested check: `pwsh -NoProfile -File .\scripts\check-ascii.ps1`.
+- The check returned `OK`. `git diff --check` returned exit code 0; Git emitted only LF-to-CRLF working-copy warnings for `docs/PRD.md`, `docs/PROGRESS.md`, `docs/skills.md`, and `docs/stepsTodemo.md`.
+- Do not run any vault or bridge command for this design-only step.
+
+### Report: Acme D55 provisioning status correction, 2026-11-15 17:46 -05:00
+
+#### Changes made
+- Updated [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md) to align its user/login provisioning status with Harry's D55 decision in the repository [PRD.md](./PRD.md).
+- Replaced the prior "blocked by the current PRD" language. The current status is **Level 0; Design only; Not implemented; Design approval pending (Harry)**. D55 permits the demo scope under its conditions; it is no longer a PRD conflict and is not bridge-supported.
+- Added the eight D55 conditions, scope limits, server-sharing and license-seat checks, fallback wording, and separate approval boundary. Updated affected coverage rows, tests, spike prerequisites, implementation order, and decision list.
+- The prior 15:27 Progress report is retained as historical; this entry supersedes its PRD-blocked status.
+- No PRD edit was made by this step. No CLAUDE.md, code, schema, blueprint, checklist, or vault was changed by us. No bridge command, live check, spike, apply, rollback, commit, push, or `git add` was run.
+
+#### Reflection results
+
+| Source or rule | Result |
+|---|---|
+| Repository PRD D55 | Confirmed in [PRD.md, D55](./PRD.md#L324): demo-only account provisioning, server hosting `testVault`, under conditions (a)-(h). |
+| Repository PRD section 10 rule 8 | Confirmed at [PRD.md, item 8](./PRD.md#L649): create a login account or vault user only under D55; reuse existing logins; never enable, change, or delete an existing login. |
+| User/login status | Confirmed from Harry's instruction: Level 0; design only; not implemented; design approval pending Harry. |
+| Supplied Downloads PRD copy | It does not contain D55 and still has the old unconditional rule 8. It is stale relative to repository `docs/PRD.md`; the repository file remains the source of truth. |
+| Root CLAUDE.md rule 7 | It still says not to create server logins and conflicts with PRD D55. It was not edited. No login or vault-user operation was attempted. |
+
+**D55 conditions recorded in the design**
+
+| Condition | Required behavior | Current status |
+|---|---|---|
+| (a) | Check whether each login and vault user exists; reuse existing records; mark each `REUSE` or `CREATE`. | Not implemented; lookup semantics unverified. |
+| (b) | Create nothing without Harry's console approval using `bridge-approve.ps1` and the typed vault name; plan display/chat is not approval. | Security-specific apply is not implemented; approval flow was not run. |
+| (c) | Separate security plan from metadata/workflow plan; include security counts in approval wording. | Not implemented. |
+| (d) | No password, key, or token in blueprint, plan, journal, log, report, or repository; design and approve credential method before a spike. | Credential method unverified. |
+| (e) | Reflect every API member against `Interop.MFilesAPI.dll` before use. | Prior offline reflection findings are documented; no API call was made in this step. |
+| (f) | Roll back only bridge-created logins, users, and memberships from journal evidence; never enable, change, or delete an existing login. | Rollback not implemented or live-tested. |
+| (g) | Before the first live spike, Harry confirms the server is not shared and license seats are available. | Both checks remain unanswered; no spike was run. |
+| (h) | Keep design-only until Harry approves; claim bridge support only after apply, readback, and rollback are proven on the tested version. | Design approval pending; Level 0; not implemented. |
+
+#### Blockers
+- Harry's design approval is pending. No provisioning spike or implementation is authorized by this report.
+- `CLAUDE.md` rule 7 remains inconsistent with D55. Before any operational account provisioning, Harry must decide whether to update the shared instructions. This documentation update did not perform a prohibited account operation.
+- The supplied Downloads PRD copy is stale; repository `docs/PRD.md` was used as the source of truth.
+
+#### Not verified
+- Any login/user lookup, creation, membership change, API write, readback, or rollback under D55.
+- Whether the `testVault` server is shared, whether license seats are available, or which required identities already exist.
+- Credential method and ambiguous-identity behavior.
+- No live vault status or M-Files Admin availability was checked.
+
+#### Needs approval
+- Harry: approve or revise the user/login provisioning design before any spike or implementation.
+- Harry: reconcile the stale `CLAUDE.md` rule 7 before operational work.
+- Before a live spike, Harry must confirm the server-sharing and license-seat conditions, confirm M-Files Admin tools are online before any vault-connected command, and provide separate approval for the exact plan.
+
+#### Commands for Harry
+- No command is required for this documentation-only correction.
+- No vault or bridge command is authorized by this report.
+- Validation run: `pwsh -NoProfile -File .\scripts\check-ascii.ps1` returned `OK`; `git diff --check` returned exit code 0.
+- Git emitted only LF-to-CRLF working-copy warnings for `docs/PRD.md`, `docs/PROGRESS.md`, `docs/skills.md`, and `docs/stepsTodemo.md`.

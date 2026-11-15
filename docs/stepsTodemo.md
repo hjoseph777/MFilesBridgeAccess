@@ -260,3 +260,38 @@ Estimate: about 9.5 of 10. What remains is rollback proof of the Claude path, th
 | Remaining | Rehearsals 2 and 3 (test Master Prompt v3.5 A0 in rehearsal 2), fallback video, demo. Turn writes off when the day's runs end. |
 
 Estimate: about 9.5 of 10. Log the rehearsal in `docs/REHEARSAL-LOG.md` (date, plan ID, time taken, anything unexpected, counts after rollback).
+
+Local commit `054f859` (2026-11-15 12:37, not pushed): 67 files, the bridge scripts, MCP server, schema, Acme blueprints and fixtures, runbook, prompts, Master Prompt v3.3 to v3.5, PRD Section 3 update. Left untracked on purpose: `IngestionPropertiesMfiles\`, `IngestionPropertyDeploy\`, the stale v2.1 PRD copy, the root `acme-demo-1.0.json`, `cycle6.txt`, `docs\d53-run2.txt`, `mcp\__pycache__\`.
+
+## Status update (Claude, 2026-11-15 14:45)
+
+| Item | Result |
+|---|---|
+| Copilot design pass (13:57) | `docs/ACME-FEATURES-DESIGN.md` written (203 lines) with a coverage table of 22 capabilities; no row marked bridge-supported; no vault touched; ASCII check OK. |
+| Open blocker | The EUR 50,000 rule: automatic triggers ignore user permissions, so it needs manual transitions with a group permission each; condition plus permission on one manual transition is unverified. Fails closed until a spike proves it. |
+| Direction (Harry, with Sana) | No manual Admin step after approval. Groups carry members by name; a missing user fails the whole plan. Users and logins stay in the security track. Maturity levels 0 to 4 and an Area column are being added to the design. |
+| Prompt to Copilot | Consolidated addendum (items 1 to 10) prepared; item 11 optional (line style note). Not yet confirmed sent. |
+| Level 4 evidence | Copilot asked for rollback proof; Harry to answer that rollback completed (plan 9578a9da, counts back to 18/7/95/7/0). The stale refusal line in PROGRESS.md needs a superseding entry. |
+| Target dates | Demo Thursday 2026-11-19 (Friday as buffer), subject to Michel's return. Freeze Wednesday. |
+| Plan | Mon: implicit-class properties and entry transition offline, rehearsal 2 (v3.5 A0). Tue: spikes on ZZ_ names, groups if users exist. Wed: freeze, rehearsal 3, fallback video. Likely by Wednesday: implicit-class properties, entry transition. Possible: groups with members. Unlikely: threshold. Uncertain: icons. |
+| Open questions | Do the Acme users exist in testVault (read-only check, Admin online first)? Build order confirmation. Who creates non-admin test identities. |
+
+### Decision (Harry, 2026-11-15 14:59): users for the demo
+- For the demo, the eight Acme people (Table 1, section 1.2 of the requirements) and their logins are created first, by hand, in Admin. They are a prerequisite, like users that already exist in a customer vault.
+- The bridge (Phase 1) then creates the groups and adds those existing users to them, resolving every name at plan time and failing the whole plan if any is missing.
+- Bridge-created logins and users (Phase 2, server level) stay blocked by the PRD rule "Logins. Reuse existing server logins. Never create, enable, or change one." The PRD is not changed. Later focus: vault re-use and AI-assisted provisioning, where this will be revisited.
+- Users created by hand are not in the bridge journal; bridge rollback removes only the memberships and groups it created, not the users.
+- Open: license count and server ownership check before creating eight logins; credentials unique and never written in chat, prompts, logs or the repo.
+
+### Decision (Harry, 2026-11-15 15:12): supersedes the 14:59 entry above
+- Demo target is option B: the bridge provisions the required Acme users after approval. The plan first checks whether each user and login exists. Existing ones are reused. Missing ones are listed in a SECURITY CHANGES section, and nothing is created without approval.
+- This conflicts with the PRD rule "Logins. Reuse existing server logins. Never create, enable, or change one." (docs/PRD.md, item 8 near line 648). The PRD is NOT changed. Harry has not yet instructed a PRD edit. Until he does, user and login creation stays at design level (level 0) and is not implemented.
+- Server level: logins affect every vault on the server. Open before any spike: server ownership, license seats, API members for creating logins and vault users (unverified), rollback that removes only what the bridge created, credential handling (no secrets in blueprint, plan, journal, logs or repo).
+- Fallback for Thursday if option B is not proven at level 3 by the Wednesday freeze: Harry creates the eight users by hand, stated openly as not yet automated. Not a silent fallback.
+
+### PRD and rule update (Claude, at Harry's instruction, 2026-11-15 18:20)
+- `docs/PRD.md` and the v2.1 copy: section 10 rule 8 (Logins) and new decision D55 allow bridge-created logins and vault users for the demo track on the `testVault` server only, under eight conditions; changelog block added. Not committed.
+- `CLAUDE.md` rule 7 aligned to D55.
+- Status of user and login provisioning: level 0, design only, not implemented, design approval pending (Harry). Demo deck colours: green = level 4 shown live; yellow = designed; red = security track, decision pending.
+- Master Prompt v3.5 not changed: A3.10 and A11 still describe what the bridge does today. Revise (v3.6) when groups and memberships pass their spike.
+- Open: credential method for created logins (D55 condition d), server ownership and license seats (condition g), design approval, a stale PRD copy in Downloads.

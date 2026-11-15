@@ -42,6 +42,9 @@ Cycle-log CLI totals (pauses and dry runs included): 8bH **127 s**, 8c **86 s**,
 | Apply fails partway | Never rerun. Inspect `local\applied\<planId>.json`, read back, preview rollback, get fresh rollback approval, then call `bridge_rollback`. Stop on unexpected preview. |
 | Restore baseline | Roll back journal items; verify `vault_status` **18 / 7 / 95 / 7 / 0**. |
 
+## State icon design
+
+See [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md) for the proposal, reflection findings, and unverified apply/readback/rollback behavior.
 ## Demo limits
 
 Manual transitions only. Automatic transitions, criteria/triggers, notifications, assignments, state actions, PDF, permissions, views, Word templates, metadata-card sections/tooltips, named ACLs, users/logins/groups, and other vaults require scoping. Do not claim them built. `W_OBJECTS_NOT_CHECKED`: the bridge cannot query objects by class; the server may refuse removal if a class is in use.
