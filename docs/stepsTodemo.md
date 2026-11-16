@@ -295,3 +295,69 @@ Local commit `054f859` (2026-11-15 12:37, not pushed): 67 files, the bridge scri
 - Status of user and login provisioning: level 0, design only, not implemented, design approval pending (Harry). Demo deck colours: green = level 4 shown live; yellow = designed; red = security track, decision pending.
 - Master Prompt v3.5 not changed: A3.10 and A11 still describe what the bridge does today. Revise (v3.6) when groups and memberships pass their spike.
 - Open: credential method for created logins (D55 condition d), server ownership and license seats (condition g), design approval, a stale PRD copy in Downloads.
+
+## Bridge coverage tracker (single place to see where we are)
+
+Started 2026-11-15 18:35. This table supersedes the status column of the older "Capability tracker" above, which is kept as history. Update a row only when its evidence exists. Detail and API members are in `docs/ACME-FEATURES-DESIGN.md`; reports are in `docs/PROGRESS.md`.
+
+Levels: 0 discovered only; 1 blueprint and bridge_check; 2 plan builder (offline fixtures); 3 applied once on testVault in a ZZ_SPIKE_ run; 4 readback and rollback proven, version recorded. Colour: green = show live; yellow = show design; red = security track.
+
+| Colour | Area | Capability | Level | Evidence or status | Next step | Who |
+|---|---|---|---|---|---|---|
+| Green | Pipeline | Check, plan, dry run, console approval, apply, readback, rollback through Claude desktop | 4 | Rehearsal 1, plan 9578a9da, 2026-11-15, M-Files 26.10 | Rehearsals 2 and 3 | Harry |
+| Green | Metadata | Value lists | 4 | Same run (Region list) | None | |
+| Green | Metadata | Object types | 4 | Same run (Customer, Employee, Contact Person) | None | |
+| Green | Metadata | Property definitions, incl. lookups | 4 | Same run (12 properties) | None | |
+| Green | Metadata | Classes: associations, required flags, forced workflow | 4 | Same run; readback 56 of 56 | Admin visual check of class pages | Harry |
+| Green | Workflow | Workflow shells, states, manual transitions | 4 | Same run (2 workflows) | None | |
+| Yellow | Metadata | Properties on an object type's implicit class | 2 (offline fixtures only; live plan unverified) | WP2 done 2026-11-15 20:26: schema field `objectTypes[].implicitClassProperties[]`, check, plan, apply, journal, readback, rollback in code; offline tests pass; baseline 22 of 22 and 20 of 20 identical | Regression plan on the Acme blueprint, then approved ZZ_SPIKE_ run (`blueprints\spikes\implicit-class-properties.json`) | Harry |
+| Yellow | Workflow | Entry transition from (no state) | 0 | Design; "no state" value unproven | Offline build (WP3), guard closed until spike | Copilot, then Harry |
+| Yellow | Organization | User groups with members that already exist | 0 | Design; fail whole plan on a missing user | Offline build (WP4), then spike | Copilot, then Harry |
+| Yellow | Workflow | EUR 50,000 rule: condition plus group permission on manual transitions | 0 | Platform question open; fails closed | Not in the current build block; spike design | Later |
+| Yellow | Workflow | State icons | 0 | Icon is byte data on the value-list item; cleanup unverified | Not in the current build block | Later |
+| Red | Security | Login and vault user creation (PRD D55, demo track only) | 0 | Design only; design approval pending | Credential method (WP5); server and license check | Copilot design; Harry decides |
+| Yellow | Organization | Assignments, parallel review, notifications | 0 | Not scheduled (medium priority) | After the demo | |
+| Yellow | Workflow | Automatic transitions, expiry, state actions, PDF and locking, named ACL use | 0 | Not scheduled | After the demo | |
+| Yellow | User experience | Views, metadata card sections, tooltips, Word templates | 0 | Not scheduled (lower priority) | After the demo | |
+| Red | Security | Authentication, password policy, identity providers, vault creation | Out of scope | PRD D55 excludes them | None | |
+| Note | Data | Employee, Customer and Contact Person records (content, not structure) | Not a bridge capability | The bridge creates the types, not the records | Decide if demo data is needed | Harry |
+
+### Requirement and scope changes (log)
+
+| Date | Change | Recorded in |
+|---|---|---|
+| 2026-11-12 | Demo scope: structure layer first (object types, properties, classes, workflows) | PRD D45 to D53 |
+| 2026-11-15 13:00 | Gap analysis against the Acme requirements | `docs/ACME-GAP-ANALYSIS.md` |
+| 2026-11-15 13:57 | Five new capabilities designed; coverage table; Track 1 and Track 2 | `docs/ACME-FEATURES-DESIGN.md` |
+| 2026-11-15 14:07 | Principle: no manual Admin step after approval; groups carry members | Design file; `docs/skills.md` section 11 |
+| 2026-11-15 14:11 | Maturity levels 0 to 4 and Area column | Design file |
+| 2026-11-15 15:12 | Demo target: bridge provisions missing users after approval | PRD D55, rule 8; `CLAUDE.md` rule 7 |
+| 2026-11-15 18:21 | Build block approved: implicit-class properties, entry transition, groups with existing members, offline only | Prompt to Copilot (WP0 to WP5) |
+
+Commit `09d30c0` (2026-11-15) holds the PRD D55 change and the design documents.
+
+Long-term vision (full coverage of a vault, by layer, with the PRD position of each domain): `docs/VISION-FULL-COVERAGE.md` (added 2026-11-15 18:50; vision only, not approved scope).
+
+## Status update (Claude, 2026-11-15 19:15)
+
+| Item | Result |
+|---|---|
+| Core demo (green) | Unchanged and still level 4. Rehearsal 1 done; 56 of 56 read back; rollback to baseline. |
+| Regression protection (new) | Copilot WP0: checker baseline captured for the Acme blueprint and 21 fixtures (22 files), two runs byte-identical with only `startedAt` excluded (`scripts\spikes\baselines\wp0-run-2` and `wp0-run-3`). All 7 PowerShell suites pass. MCP suite: 21 tests, OK, 1 skipped (venv interpreter). |
+| WP0 stops | Four, all in Copilot's own test-support scripts (variable followed by a colon; cache file in the precondition; ISO date converted by ConvertFrom-Json; line counter). None in bridge code. WP0 not yet reported complete. |
+| New capabilities | None built yet. WP1 (reflection) and WP2 to WP4 (implicit-class properties, entry transition, groups with existing members) not started. This block can reach level 2 at most; levels 3 and 4 need Harry's live spikes. |
+| Expected by the Wednesday freeze | Likely: implicit-class properties, entry transition. Possible: groups. Unlikely: EUR 50,000 rule, user and login creation (D55). Uncertain: icons. |
+| Thursday plan | Live: green path. Live if proven: the yellow items that reach level 4. Slide: coverage tracker, `docs/VISION-FULL-COVERAGE.md`, D55 as designed and not built. |
+| Open for Harry | Do the eight Acme users exist in `testVault`; rehearsal 2 with Master Prompt v3.5; turn writes off at end of day; OneDrive sync paused until about 02:20. |
+
+## Status update (Claude, 2026-11-15 20:35)
+
+| Item | Result |
+|---|---|
+| WP0 (baseline) | Complete 19:09. 22 checker and 20 offline planner outputs, deterministic; 7 PowerShell suites pass; MCP suite 21 tests, OK, 1 skipped. Limit: a full plan of a valid blueprint cannot be produced offline, so the live plan and fingerprint are not covered. |
+| WP1 (reflection) | Complete 19:25, extended in WP2. Signatures recorded for implicit-class association, icon read and icon set (`IValueListItem.Icon`), server-level and vault-level login operations, vault user operations. No member relating a workflow state to a value-list item was found. All marked "signature confirmed; runtime behaviour not verified". |
+| WP2 (implicit-class properties) | Offline complete 20:26. Real change: about 500 lines added across 7 files (231 in `bridge-apply.ps1`). One real defect found and fixed during the build: a loop over the absent optional field (`@($null)`) that would have failed `bridge_check` on the Acme blueprint. Regression test added. |
+| Independent check (Claude) | Byte comparison of `wp2-final-docs` and `wp2-final-reflection` against `wp0-run-2`: 22 of 22 and 20 of 20 identical. |
+| Stop at 20:26 | `git diff --check` reported "trailing whitespace" in `test-apply.ps1`. False positive: the files use Windows line endings (CRLF on every line) and contain no trailing spaces or tabs. |
+| Not verified | Anything live. Level 2 is the ceiling for this build block. |
+| Next | WP3 (entry transition), WP4 (groups with existing members), then tomorrow: WP5, Harry's regression plan on the Acme blueprint, approved spikes, rehearsal 2. |

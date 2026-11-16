@@ -224,7 +224,12 @@ function Get-ComparisonReason($Vault, $Record, $Entry, $Resolved) {
             foreach ($transition in $Entry.transitions) {
                 $found = @($definition.transitions | Where-Object { Test-BridgeNameEqual ([string]$_.name) ([string]$transition.name) })
                 if ($found.Count -ne 1) { return "Workflow transition '$($transition.name)' differs." }
-                if (-not (Test-BridgeNameEqual $vaultStates[[int]$found[0].from] $blueprintStates[[string]$transition.from]) -or
+                $fromMatches = if ($null -eq $transition.from) {
+                    [int]$found[0].from -eq [int]$EntryTransitionNoStateIdUnverified
+                } else {
+                    Test-BridgeNameEqual $vaultStates[[int]$found[0].from] $blueprintStates[[string]$transition.from]
+                }
+                if (-not $fromMatches -or
                     -not (Test-BridgeNameEqual $vaultStates[[int]$found[0].to] $blueprintStates[[string]$transition.to])) {
                     return "Workflow transition '$($transition.name)' differs (from or to state)."
                 }
@@ -328,6 +333,15 @@ function Add-Decision([string]$Kind, $Entry, $Records, $Vault, $Resolved, [strin
     return [pscustomobject]@{ item = $item; record = $record; candidates = $candidateRecords }
 }
 
+function Add-WorkflowTransitionDecision($Transition, $Candidates, $Vault, $Resolved, [string]$WorkflowName, [string]$WorkflowAction) {
+    $decision = Add-Decision 'transition' $Transition $Candidates $Vault $Resolved $WorkflowName $WorkflowAction
+    if ($null -eq $Transition.from) {
+        $decision.item.fromRef = $null
+        $decision.item.entryTransition = $true
+    }
+    return $decision
+}
+
 # Decision F: a new object type implicitly gets a class and a MultiSelectLookup property with its name.
 function Add-ImplicitItems($TypeEntry, $TypeDecision, $Inventory, $Resolved, $Declared = @{}) {
     $typeName = $TypeEntry.name.Trim()
@@ -363,6 +377,49 @@ function Add-ImplicitItems($TypeEntry, $TypeDecision, $Inventory, $Resolved, $De
         $decisions += [pscustomobject]@{ item = $item; record = $record; candidates = $candidates }
     }
     return $decisions
+}
+
+function Add-ImplicitClassAssociationDecisions($TypeEntry, $TypeDecision, $Resolved) {
+    if ($TypeEntry -isnot [System.Collections.IDictionary] -or -not $TypeEntry.Contains('implicitClassProperties')) { return }
+    $associations = $TypeEntry['implicitClassProperties']
+    if ($associations -isnot [array]) {
+        throw (New-BridgeError 'E_SCHEMA' 'implicitClassProperties must be an array.')
+    }
+    $typeName = Normalize-BridgeName ([string]$TypeEntry.name)
+    foreach ($association in $associations) {
+        if ($association -isnot [System.Collections.IDictionary]) {
+            throw (New-BridgeError 'E_SCHEMA' 'Each implicitClassProperties entry must be an object.')
+        }
+        $propertyName = Normalize-BridgeName ([string]$association.name)
+        $key = "$typeName/$propertyName"
+        $required = $association.Contains('required') -and [bool]$association.required
+        $action = 'create'
+        $reason = 'Add the declared property to the new object type implicit class.'
+        $code = ''
+
+        if ($TypeDecision.item.action -ceq 'reuse') {
+            $action = 'refuse'
+            $reason = 'Changing an implicit class on a reused object type is outside the approved scope.'
+            $code = 'E_UNSUPPORTED'
+        } elseif ($TypeDecision.item.action -cne 'create') {
+            $action = 'refuse'
+            $reason = 'The object type is not being created by this plan.'
+            $code = 'E_MISSING_DEPENDENCY'
+        } elseif (-not $Resolved.ContainsKey("propertyDef:$propertyName") -or
+            $Resolved["propertyDef:$propertyName"].action -cnotin @('create', 'reuse')) {
+            $action = 'refuse'
+            $reason = "Declared property '$propertyName' was not resolved."
+            $code = 'E_MISSING_DEPENDENCY'
+        }
+
+        $item = [ordered]@{
+            kind = 'implicitClassAssociation'; key = $key; name = $propertyName; alias = ''
+            action = $action; reason = $reason; parent = $typeName; required = $required
+        }
+        $result.items.Add($item)
+        if ($code) { Add-Error $code $reason "implicitClassAssociation.$key" }
+        [pscustomobject]@{ item = $item; record = $null; candidates = @() }
+    }
 }
 
 # Decision H: names M-Files generates for a list or type of the blueprint, keyed '<kind>:<lowercase name>'.
@@ -538,8 +595,18 @@ try {
                     $transitions = @($detail.StateTransitions | ForEach-Object { New-Record 'transition' $_.ID $_.Name (Get-Aliases $_) $_ })
                 }
                 foreach ($state in $entry.states) { $decisions.Add((Add-Decision 'state' $state $states $vault $resolved $entry.name $decision.item.action)) }
-                foreach ($transition in $entry.transitions) { $decisions.Add((Add-Decision 'transition' $transition $transitions $vault $resolved $entry.name $decision.item.action)) }
+                foreach ($transition in $entry.transitions) {
+                    $decisions.Add((Add-WorkflowTransitionDecision $transition $transitions $vault $resolved $entry.name $decision.item.action))
+                }
             }
+        }
+    }
+    foreach ($entry in $blueprint.objectTypes) {
+        $typeName = Normalize-BridgeName ([string]$entry.name)
+        $typeDecision = @($decisions | Where-Object { $_.item.kind -ceq 'objectType' -and $_.item.key -ceq $typeName })
+        if ($typeDecision.Count -ne 1) { continue }
+        foreach ($association in (Add-ImplicitClassAssociationDecisions $entry $typeDecision[0] $resolved)) {
+            $decisions.Add($association)
         }
     }
     $fingerprint = Get-Fingerprint $vault $inventory $decisions

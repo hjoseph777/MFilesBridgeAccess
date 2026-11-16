@@ -97,6 +97,23 @@ if ($blueprint['propertyDefs'] -is [array]) {
     }
 }
 
+if ($blueprint['objectTypes'] -is [array]) {
+    foreach ($type in $blueprint['objectTypes']) {
+        if ($type -isnot [System.Collections.IDictionary] -or -not $type.Contains('implicitClassProperties')) { continue }
+        $implicitProperties = $type['implicitClassProperties']
+        if ($implicitProperties -isnot [array]) {
+            Add-Error 'E_SCHEMA' 'implicitClassProperties must be an array.' "objectTypes.$($type['name']).implicitClassProperties"
+            Finish-Result
+        }
+        for ($index = 0; $index -lt $implicitProperties.Count; $index++) {
+            if ($implicitProperties[$index] -isnot [System.Collections.IDictionary]) {
+                Add-Error 'E_SCHEMA' "implicitClassProperties entry $index must be an object." "objectTypes.$($type['name']).implicitClassProperties"
+                Finish-Result
+            }
+        }
+    }
+}
+
 try {
     $schemaPath = Join-Path $PSScriptRoot '..\schema\blueprint-1.0.schema.json'
     $valid = Test-Json -Json $raw -SchemaFile $schemaPath -ErrorAction Stop
@@ -164,6 +181,29 @@ foreach ($property in $blueprint['propertyDefs']) {
     }
 }
 
+foreach ($type in $blueprint['objectTypes']) {
+    if (-not $type.Contains('implicitClassProperties')) { continue }
+    $seen = @{}
+    foreach ($association in $type['implicitClassProperties']) {
+        $name = Normalize-BridgeName ([string]$association['name'])
+        $nameKey = Get-BridgeNameKey $name
+        $where = "objectTypes.$($type['name']).implicitClassProperties.$name"
+        if ($seen.ContainsKey($nameKey)) {
+            Add-Error 'E_DUPLICATE' "Duplicate implicit-class property '$name'." "objectTypes.$($type['name']).implicitClassProperties"
+        } else {
+            $seen[$nameKey] = $true
+        }
+        if (-not $references['propertyDefs'].ContainsKey($nameKey)) {
+            Add-Error 'E_MISSING_DEPENDENCY' "Property '$name' is not declared." $where
+        }
+        $required = $association.Contains('required') -and [bool]$association['required']
+        $result.items.Add([ordered]@{
+            kind = 'implicitClassAssociation'; key = "$($type['name'])/$name"; name = $name
+            action = 'none'; reason = "offline check; required=$($required.ToString().ToLowerInvariant())"
+        })
+    }
+}
+
 foreach ($workflow in $blueprint['workflows']) {
     $stateIds = @{}
     foreach ($state in $workflow['states']) {
@@ -174,11 +214,20 @@ foreach ($workflow in $blueprint['workflows']) {
             $stateIds[$state['id']] = $true
         }
     }
+    $entryTransitionCount = 0
     foreach ($transition in $workflow['transitions']) {
         Add-Item 'transitions' $transition "workflows.$($workflow['name']).transitions.$($transition['name'])"
         foreach ($endpoint in @('from', 'to')) {
+            if ($endpoint -ceq 'from' -and $null -eq $transition[$endpoint]) { continue }
             if ($null -eq $transition[$endpoint] -or -not $stateIds.ContainsKey($transition[$endpoint])) {
                 Add-Error 'E_MISSING_DEPENDENCY' "Unknown transition state '$($transition[$endpoint])'." "workflows.$($workflow['name']).transitions.$($transition['name']).$endpoint"
+            }
+        }
+        if ($null -eq $transition['from']) {
+            $entryTransitionCount++
+            if ($entryTransitionCount -gt 1 -or $workflow['states'].Count -eq 0 -or
+                $transition['to'] -cne $workflow['states'][0]['id'] -or $transition['automatic']) {
+                Add-Error 'E_ENTRY_TRANSITION_INVALID' 'An entry transition must be the only entry transition, target the first declared state, and be manual.' "workflows.$($workflow['name']).transitions.$($transition['name'])"
             }
         }
         $condition = $transition['condition']

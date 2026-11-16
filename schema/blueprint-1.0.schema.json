@@ -80,10 +80,19 @@
         "plural": { "$ref": "#/definitions/nonempty" },
         "alias": { "$ref": "#/definitions/nonempty" },
         "mode": { "$ref": "#/definitions/mode" },
+        "implicitClassProperties": { "type": "array", "items": { "$ref": "#/definitions/implicitClassProperty" } },
         "source": { "$ref": "#/definitions/source" },
         "evidence": { "$ref": "#/definitions/evidence" }
       },
       "allOf": [{ "$ref": "#/definitions/evidenceWhenExtracted" }, { "$ref": "#/definitions/aliasUnlessReuse" }]
+    },
+    "implicitClassProperty": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/definitions/nonempty" },
+        "required": { "type": "boolean", "default": false }
+      }
     },
     "propertyDef": {
       "type": "object", "additionalProperties": false,
@@ -133,7 +142,12 @@
       "type": "object", "additionalProperties": false,
       "required": ["from", "to", "name", "source"],
       "properties": {
-        "from": { "$ref": "#/definitions/nonempty" },
+        "from": {
+          "oneOf": [
+            { "$ref": "#/definitions/nonempty" },
+            { "type": "null" }
+          ]
+        },
         "to": { "$ref": "#/definitions/nonempty" },
         "name": { "$ref": "#/definitions/nonempty" },
         "mode": { "$ref": "#/definitions/mode" },

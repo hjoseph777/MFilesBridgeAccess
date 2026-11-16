@@ -12,7 +12,7 @@ foreach ($function in @($ast.EndBlock.Statements | Where-Object { $_ -is [System
 
 $ExpectedVaultName = 'testVault'
 $ExpectedVaultGuid = [guid]'{A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2}'
-$SupportedKinds = @('valueList', 'value', 'objectType', 'propertyDef', 'workflow', 'state', 'transition', 'class')
+$SupportedKinds = @('valueList', 'value', 'objectType', 'propertyDef', 'implicitClassAssociation', 'workflow', 'state', 'transition', 'class')
 $SystemPropertyIds = @(0, 20, 21, 22, 23, 24, 25, 30, 31, 32, 89, 101)
 $NamePropertyName = 'Name or title'
 $ChildKinds = @('value', 'state', 'transition')
@@ -57,6 +57,7 @@ function Reset-Store {
     $script:readCount = 0
     $script:ApprovalFile = ''
     $script:consumedApproval = $null
+    $script:rollbackJournal = $null
 }
 # Every property is kind 'propertyDef' with a role: declared, owner (OwnerPropertyDef), default (DefaultPropertyDef) or foreign.
 # Workflow children (state, transition) carry parentId = workflow ID; a transition carries from and to state IDs.
@@ -118,7 +119,11 @@ function Invoke-Create($Vault, $Work, [int]$ParentId, [int]$TargetId, [int]$Seco
         [void](Add-StoreRecord 'propertyDef' "Owner ($($Work.name))" '' 0 $record.id $record.id 'owner')
     }
     if ($Work.kind -ceq 'objectType') {
-        [void](Add-StoreRecord 'class' $Work.name '' 0 $record.id)
+        $implicitClass = Add-StoreRecord 'class' $Work.name '' 0 $record.id
+        $implicitClass.assocs = @(
+            [pscustomobject]@{ propertyId = 20; required = $false },
+            [pscustomobject]@{ propertyId = 101; required = $true }
+        )
         [void](Add-StoreRecord 'propertyDef' $Work.name '' 0 $record.id $record.id 'default')
     }
     return $record.id
@@ -168,12 +173,40 @@ function Get-ClassSnapshot($Vault, [int]$Id) {
     return [pscustomobject]@{ id = $Id; name = $class.name; objectType = $class.parentId; workflow = $class.lookupTo; forceWorkflow = [bool]$class.force
         namePropertyDef = $class.nameProp; aliases = @($class.alias | Where-Object { $_ }); associations = @($class.assocs) }
 }
+function Set-ImplicitClassAssociations($Vault, [int]$ObjectTypeId, [int]$ClassId, $Associations) {
+    $class = @($script:store | Where-Object { $_.kind -ceq 'class' -and $_.id -eq $ClassId -and $_.parentId -eq $ObjectTypeId })
+    if ($class.Count -ne 1) { throw 'mock: implicit class not found on object type' }
+    $class[0].assocs = @($Associations | ForEach-Object {
+        [pscustomobject]@{ propertyId = [int]$_.propertyId; required = [bool]$_.required }
+    })
+}
 function Get-StateReferences($Vault, [int]$StateId) { return @($script:store | Where-Object { $_.kind -ceq 'transition' -and ($_.from -eq $StateId -or $_.to -eq $StateId) } | ForEach-Object { [pscustomobject]@{ id = $_.id; name = $_.name } }) }
 function Test-Readback($Vault, $Entry, $Work, $Ids) {
+    if ($Entry.kind -ceq 'implicitClassAssociation') {
+        $snapshot = Get-ClassSnapshot $Vault ([int]$Entry.vaultId)
+        if ($null -eq $snapshot -or $snapshot.objectType -ne [int]$Entry.parentId) { return 'implicit class not found on expected object type' }
+        $before = Get-JournalAssociationList $Entry 'associationsBefore'
+        $added = Get-JournalAssociationList $Entry 'associationsAdded'
+        if ($added.Count -ne 1) { return 'journal does not contain exactly one added association' }
+        $expected = @($before) + @($added)
+        if (-not (Test-ClassAssociationListsEqual $snapshot.associations $expected)) { return 'association snapshot differs' }
+        return ''
+    }
     if (@($script:store | Where-Object { $_.id -eq [int]$Entry.vaultId }).Count -ne 1) { return 'not found' }
     return ''
 }
 function Get-CurrentRecord($Vault, $Entry) {
+    if ($Entry.kind -ceq 'implicitClassAssociation') {
+        $added = Get-JournalAssociationList $Entry 'associationsAdded'
+        if ($added.Count -ne 1) { throw 'mock: journal does not contain exactly one added association' }
+        $snapshot = Get-ClassSnapshot $Vault ([int]$Entry.vaultId)
+        if ($null -eq $snapshot -or $snapshot.objectType -ne [int]$Entry.parentId) { return $null }
+        $propertyId = [int]$added[0].propertyId
+        if (@($snapshot.associations | Where-Object { [int]$_.propertyId -eq $propertyId }).Count -gt 0) {
+            return [pscustomobject]@{ id = [int]$Entry.vaultId; name = [string]$Entry.name }
+        }
+        return $null
+    }
     $kind = Get-StoreKind $Entry.kind
     $found = @($script:store | Where-Object { $_.id -eq [int]$Entry.vaultId -and $_.kind -ceq $kind })
     if ($found.Count -eq 0) { return $null }
@@ -185,6 +218,11 @@ function Get-TypeClasses($Vault, [int]$TypeId) { return @($script:store | Where-
 function Get-LookupProperties($Vault, [int]$ListId) { return @($script:store | Where-Object { $_.kind -ceq 'propertyDef' -and $_.lookupTo -eq $ListId } | ForEach-Object { [pscustomobject]@{ id = $_.id; name = $_.name } }) }
 function Get-AutomaticPropertyIds($Vault, [string]$Kind, [int]$Id) { return @($script:store | Where-Object { $_.parentId -eq $Id -and $_.role -in @('owner', 'default') } | ForEach-Object { $_.id }) }
 function Invoke-Remove($Vault, $Entry) {
+    if ($Entry.kind -ceq 'implicitClassAssociation') {
+        Restore-ImplicitClassAssociation $Vault $script:rollbackJournal $Entry
+        $script:removes.Add([pscustomobject]@{ kind = $Entry.kind; id = [int]$Entry.vaultId })
+        return
+    }
     if ($Entry.kind -notin @('propertyDef', 'objectType', 'value', 'valueList', 'workflow', 'state', 'transition', 'class')) { throw 'mock: tried to remove a non-removable kind' }
     $id = [int]$Entry.vaultId
     $script:removes.Add([pscustomobject]@{ kind = $Entry.kind; id = $id })
@@ -194,12 +232,16 @@ function Invoke-Remove($Vault, $Entry) {
 }
 
 # Test blueprint and plan.
-function New-TestPlan([bool]$Design = $true, [string]$VaultName = 'testVault', [hashtable]$Actions = @{}, [switch]$WithClass) {
+function New-TestPlan([bool]$Design = $true, [string]$VaultName = 'testVault', [hashtable]$Actions = @{}, [switch]$WithClass, [switch]$WithImplicitClassProperties) {
+    $objectType = [ordered]@{ name = 'Vendor'; plural = 'Vendors'; alias = 'T.Vendor' }
+    if ($WithImplicitClassProperties) {
+        $objectType.implicitClassProperties = @([ordered]@{ name = 'Invoice Number'; required = $true })
+    }
     $blueprint = [ordered]@{
         version = '1.0'
         approval = if ($Design) { [ordered]@{ design = $true; approvedBy = 'test'; date = '2026-11-12' } } else { [ordered]@{ design = $false } }
         valueLists = @([ordered]@{ name = 'Region'; alias = 'T.Region'; values = @([ordered]@{ name = 'APAC' }, [ordered]@{ name = 'EMEA' }) })
-        objectTypes = @([ordered]@{ name = 'Vendor'; plural = 'Vendors'; alias = 'T.Vendor' })
+        objectTypes = @($objectType)
         propertyDefs = @(
             [ordered]@{ name = 'Region'; alias = 'T.PropRegion'; dataType = 'Lookup'; lookupTarget = [ordered]@{ kind = 'valueList'; name = 'Region' } },
             [ordered]@{ name = 'Vendor Ref'; alias = 'T.VendorRef'; dataType = 'Lookup'; lookupTarget = [ordered]@{ kind = 'objectType'; name = 'Vendor' } },
@@ -225,6 +267,9 @@ function New-TestPlan([bool]$Design = $true, [string]$VaultName = 'testVault', [
     }
     $items.Add([ordered]@{ kind = 'class'; key = 'Vendor'; name = 'Vendor'; alias = ''; action = 'implicit'; reason = 'Created with the object type.' })
     $items.Add([ordered]@{ kind = 'propertyDef'; key = 'Vendor'; name = 'Vendor'; alias = ''; action = 'implicit'; reason = 'Created with the object type.' })
+    if ($WithImplicitClassProperties) {
+        $items.Add([ordered]@{ kind = 'implicitClassAssociation'; key = 'Vendor/Invoice Number'; name = 'Invoice Number'; alias = ''; action = 'create'; reason = 'Add to created implicit class.' })
+    }
     if ($WithClass) { $items.Add([ordered]@{ kind = 'class'; key = 'Invoice'; name = 'Invoice'; alias = ''; action = 'create'; reason = '' }) }
     $plan = [ordered]@{
         planId = $id; blueprintPath = $blueprintPath
@@ -930,6 +975,46 @@ foreach ($combo in @(
     $parsed = ($out -join "`n") | ConvertFrom-Json -AsHashtable
     Assert-True "refused combination: $($combo.label)" ($LASTEXITCODE -eq 1 -and @($parsed.errors | ForEach-Object { $_.code }) -ccontains 'E_SCHEMA') "exit=$LASTEXITCODE"
 }
+
+# WP2: apply journals the added association separately from its full prior snapshot.
+Reset-Store
+$id = New-TestPlan -WithImplicitClassProperties
+$script:ApprovalFile = New-Approval $id -Override @{ planFingerprint = [string](Get-StoredPlan $id).fingerprint }
+Invoke-Apply $id $true
+Complete-Approval ($result.errors.Count -eq 0)
+$journal = Get-Journal $id
+$associationEntry = @($journal.entries | Where-Object { $_.kind -ceq 'implicitClassAssociation' })
+$classSnapshot = if ($associationEntry.Count -eq 1) { Get-ClassSnapshot $null ([int]$associationEntry[0].vaultId) } else { $null }
+Assert-True 'implicit-class association apply and readback' ($result.errors.Count -eq 0 -and $associationEntry.Count -eq 1 -and
+    @($result.readback | Where-Object { $_.kind -ceq 'implicitClassAssociation' -and $_.status -ceq 'match' }).Count -eq 1) "errors=$((Get-ErrorCodes) -join ',')"
+Assert-True 'journal separates the added association from the complete prior snapshot' ($associationEntry.Count -eq 1 -and
+    $associationEntry[0].associationsAdded.Count -eq 1 -and $associationEntry[0].associationsBefore.Count -eq 2 -and
+    -not $associationEntry[0].Contains('associations') -and (Test-ClassAssociationListsEqual $classSnapshot.associations (@($associationEntry[0].associationsBefore) + @($associationEntry[0].associationsAdded))))
+$script:rollbackJournal = $journal
+Invoke-Remove $null $associationEntry[0]
+$restoredClass = Get-ClassSnapshot $null ([int]$associationEntry[0].vaultId)
+Assert-True 'association-only rollback restores the full prior list and leaves its parent type' (
+    (Test-ClassAssociationListsEqual $restoredClass.associations $associationEntry[0].associationsBefore) -and
+    @($store | Where-Object { $_.kind -ceq 'objectType' -and $_.id -eq [int]$associationEntry[0].parentId }).Count -eq 1
+)
+
+# WP2 cascade model: if parent removal already removed the implicit class, rollback reports the association absent.
+Reset-Store
+$id = New-TestPlan -WithImplicitClassProperties
+$script:ApprovalFile = New-Approval $id -Override @{ planFingerprint = [string](Get-StoredPlan $id).fingerprint }
+Invoke-Apply $id $true
+Complete-Approval ($result.errors.Count -eq 0)
+$journal = Get-Journal $id
+$associationEntry = @($journal.entries | Where-Object { $_.kind -ceq 'implicitClassAssociation' })
+$typeEntry = @($journal.entries | Where-Object { $_.kind -ceq 'objectType' -and $_.rollback })
+Invoke-Remove $null $typeEntry[0]
+$script:ApprovalFile = New-Approval $id 'rollback'
+Invoke-Rollback $id $true
+Complete-Approval ($result.errors.Count -eq 0)
+Assert-True 'object-type cascade leaves association already absent without a separate class write' (
+    $result.errors.Count -eq 0 -and @($result.warnings | Where-Object { $_.code -ceq 'W_ALREADY_ABSENT' -and $_.where -ceq 'implicitClassAssociation.Vendor/Invoice Number' }).Count -eq 1 -and
+    @($store | Where-Object { $_.kind -ceq 'class' -and $_.parentId -eq [int]$associationEntry[0].parentId }).Count -eq 0
+) "errors=$((Get-ErrorCodes) -join ',') warnings=$(($result.warnings | ForEach-Object { $_.code }) -join ',')"
 
 Remove-Item -LiteralPath $tempRoot -Recurse -Force
 if ($failures.Count -gt 0) {

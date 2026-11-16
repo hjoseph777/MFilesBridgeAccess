@@ -5,7 +5,7 @@ $tokens = $null
 $parseErrors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($planner, [ref]$tokens, [ref]$parseErrors)
 if ($parseErrors.Count -gt 0) { throw 'Planner has syntax errors.' }
-foreach ($name in @('Add-Error', 'Add-Warning', 'Add-ImplicitItems', 'Find-Records', 'Get-Mode', 'Get-ValueRecords', 'Get-ValueCandidates', 'Add-Decision', 'Get-RecordDefinition', 'Get-ComparisonReason', 'Test-NameSet', 'Get-GeneratedNames', 'Get-GeneratedId', 'Test-GeneratedName')) {
+foreach ($name in @('Add-Error', 'Add-Warning', 'Add-ImplicitItems', 'Add-ImplicitClassAssociationDecisions', 'Find-Records', 'Get-Mode', 'Get-ValueRecords', 'Get-ValueCandidates', 'Add-Decision', 'Get-RecordDefinition', 'Get-ComparisonReason', 'Test-NameSet', 'Get-GeneratedNames', 'Get-GeneratedId', 'Test-GeneratedName')) {
     $functions = @($ast.FindAll({
         param($node)
         $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
@@ -119,6 +119,35 @@ Test-Implicit 'no implicit items for a refused type' 'Vendor' 'refuse' $null ''
 $declaredItems = @(Add-ImplicitItems @{ name = 'Partner' } ([pscustomobject]@{ item = [ordered]@{ action = 'reuse' }; record = (New-TypeRecord 107 1100) }) $implicitInventory @{} @{ 'class:Partner' = $true })
 if (($declaredItems | ForEach-Object { $_.item.kind }) -join ',' -cne 'propertyDef') { $failures.Add('explicit class declaration did not take precedence over the implicit class') }
 else { Write-Output 'PASS: explicit declaration takes precedence -> propertyDef only' }
+$omittedAssociations = @(Add-ImplicitClassAssociationDecisions @{ name = 'Vendor' } ([pscustomobject]@{ item = [ordered]@{ action = 'create' } }) @{})
+if ($omittedAssociations.Count -ne 0) { $failures.Add('omitted implicitClassProperties field produced plan decisions') }
+else { Write-Output 'PASS: omitted implicitClassProperties field produces no plan decisions' }
+
+# Implicit-class properties can be planned only for a newly created type and a resolved declared property.
+$associationResults = @(Add-ImplicitClassAssociationDecisions @{ name = 'Vendor'; implicitClassProperties = @(
+    @{ name = 'Invoice Number'; required = $true }, @{ name = 'Region' }
+) } ([pscustomobject]@{ item = [ordered]@{ action = 'create' } }) @{
+    'propertyDef:Invoice Number' = [ordered]@{ action = 'create' }
+    'propertyDef:Region' = [ordered]@{ action = 'reuse' }
+})
+if ($associationResults.Count -ne 2 -or @($associationResults | Where-Object { $_.item.action -cne 'create' }).Count -ne 0 -or
+    -not $associationResults[0].item.required -or $associationResults[1].item.required) {
+    $failures.Add('created type associations were not planned with required defaults')
+} else { Write-Output 'PASS: created type associations use resolved properties and default required=false' }
+$result.errors.Clear()
+$reusedAssociation = @(Add-ImplicitClassAssociationDecisions @{ name = 'Vendor'; implicitClassProperties = @(@{ name = 'Invoice Number' }) } `
+    ([pscustomobject]@{ item = [ordered]@{ action = 'reuse' } }) @{ 'propertyDef:Invoice Number' = [ordered]@{ action = 'reuse' } })
+if ($reusedAssociation.Count -ne 1 -or $reusedAssociation[0].item.action -cne 'refuse' -or
+    @($result.errors | Where-Object { $_.code -ceq 'E_UNSUPPORTED' }).Count -ne 1) {
+    $failures.Add('reused object type association was not refused')
+} else { Write-Output 'PASS: reused type association is refused' }
+$result.errors.Clear()
+$missingAssociation = @(Add-ImplicitClassAssociationDecisions @{ name = 'Vendor'; implicitClassProperties = @(@{ name = 'Missing Property' }) } `
+    ([pscustomobject]@{ item = [ordered]@{ action = 'create' } }) @{})
+if ($missingAssociation.Count -ne 1 -or $missingAssociation[0].item.action -cne 'refuse' -or
+    @($result.errors | Where-Object { $_.code -ceq 'E_MISSING_DEPENDENCY' }).Count -ne 1) {
+    $failures.Add('unresolved implicit-class property was not refused')
+} else { Write-Output 'PASS: unresolved implicit-class property is refused' }
 
 # Decision H: generated names. Created parent -> E_IMPLICIT_DUPLICATE; reused parent -> only the verified generated item.
 $generatedBlueprint = @{ valueLists = @(@{ name = 'Region' }); objectTypes = @(@{ name = 'Vendor' }, @{ name = 'Customer' }) }
@@ -174,6 +203,59 @@ New-MockWorkflow -From1 11 -To1 13
 Assert-Decision 'workflow transition to a different state' (Add-Decision 'workflow' $workflowEntry @($workflowRecord) $null @{}) 'refuse' "Workflow transition 'Submit' differs (from or to state)."
 New-MockWorkflow -Trigger1 4
 Assert-Decision 'workflow transition automatic in the vault' (Add-Decision 'workflow' $workflowEntry @($workflowRecord) $null @{}) 'refuse' "Workflow transition 'Submit' differs (manual or automatic)."
+
+function Test-BridgeCheckCase([string]$Label, $Blueprint, [int]$ExpectedExit, [string]$ExpectedCode = '') {
+    $path = Join-Path $script:checkTempRoot "$([guid]::NewGuid().ToString('N')).json"
+    $Blueprint | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $path -Encoding utf8NoBOM
+    try {
+        $output = & $script:pwshPath -NoProfile -File $script:checkerPath -BlueprintPath $path
+        $exitCode = $LASTEXITCODE
+        $parsed = ($output -join "`n") | ConvertFrom-Json -AsHashtable
+        $codes = @($parsed.errors | ForEach-Object { $_.code })
+        if ($exitCode -ne $ExpectedExit -or ($ExpectedCode -and $codes -cnotcontains $ExpectedCode)) {
+            $failures.Add("$Label expected exit=$ExpectedExit code=$ExpectedCode, got exit=$exitCode codes=$($codes -join ',')")
+        } else { Write-Output "PASS: $Label -> exit=$exitCode codes=$($codes -join ',')" }
+    } finally {
+        Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+    }
+}
+
+$checkTempRoot = Join-Path ([IO.Path]::GetTempPath()) ("bridge-implicit-class-check-" + [guid]::NewGuid().ToString('N'))
+[void](New-Item -ItemType Directory -Path $checkTempRoot)
+$pwshPath = (Get-Command pwsh -ErrorAction Stop).Source
+$checkerPath = Join-Path $PSScriptRoot '..\bridge-check.ps1'
+$sampleText = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\..\blueprints\demo-acme\acme-demo-1.0.json') -Raw -Encoding utf8
+$sampleBlueprint = ConvertFrom-Json -InputObject $sampleText -AsHashtable
+$samplePropertyName = [string]$sampleBlueprint.propertyDefs[0].name
+try {
+    $plain = ConvertFrom-Json -InputObject $sampleText -AsHashtable
+    Test-BridgeCheckCase 'object type without implicitClassProperties remains valid' $plain 0
+
+    $valid = ConvertFrom-Json -InputObject $sampleText -AsHashtable
+    $valid.objectTypes[0].implicitClassProperties = @([ordered]@{ name = $samplePropertyName; required = $true })
+    Test-BridgeCheckCase 'valid declared implicit-class property' $valid 0
+
+    $duplicate = ConvertFrom-Json -InputObject $sampleText -AsHashtable
+    $duplicate.objectTypes[0].implicitClassProperties = @(
+        [ordered]@{ name = $samplePropertyName }, [ordered]@{ name = $samplePropertyName }
+    )
+    Test-BridgeCheckCase 'duplicate implicit-class property' $duplicate 1 'E_DUPLICATE'
+
+    $missing = ConvertFrom-Json -InputObject $sampleText -AsHashtable
+    $missing.objectTypes[0].implicitClassProperties = @([ordered]@{ name = 'Missing Property' })
+    Test-BridgeCheckCase 'undeclared implicit-class property' $missing 1 'E_MISSING_DEPENDENCY'
+
+    $nullList = ConvertFrom-Json -InputObject $sampleText -AsHashtable
+    $nullList.objectTypes[0].implicitClassProperties = $null
+    Test-BridgeCheckCase 'null implicit-class property list is E_SCHEMA' $nullList 1 'E_SCHEMA'
+
+    $nullEntry = ConvertFrom-Json -InputObject $sampleText -AsHashtable
+    $nullEntry.objectTypes[0].implicitClassProperties = @($null)
+    Test-BridgeCheckCase 'null implicit-class property entry is E_SCHEMA' $nullEntry 1 'E_SCHEMA'
+} finally {
+    Remove-Item -LiteralPath $checkTempRoot -Recurse -Force
+}
+
 if ($failures.Count -gt 0) {
     $failures | ForEach-Object { Write-Output "FAIL: $_" }
     exit 1

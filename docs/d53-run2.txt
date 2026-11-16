@@ -1,0 +1,314 @@
+START: value lists=18, object types=7, properties=95, classes=7, workflows=0, metadata version=108
+PLAN: object types ZZ_SPIKE_Vendor and ZZ_SPIKE_Company (RealObjectType true)
+PLAN: read the classes of each new object type before creating any class; record any found for cleanup
+PLAN: Text properties ZZ_SPIKE_PropVendorNo and ZZ_SPIKE_PropCompanyCode
+PLAN: class ZZ_SPIKE_VendorClass on ZZ_SPIKE_Vendor with ZZ_SPIKE_PropVendorNo required
+PLAN: class readback uses GetObjectClass (effective associations); only the associations sent (name property included) are compared with their required flags; a mismatch is recorded, the remaining steps finish, then the run fails into cleanup
+PLAN: class ZZ_SPIKE_CompanyClass on ZZ_SPIKE_Company with ZZ_SPIKE_PropCompanyCode optional
+PLAN: Lookup properties ZZ_SPIKE_PropVendor -> ZZ_SPIKE_Vendor and ZZ_SPIKE_PropCompany -> ZZ_SPIKE_Company; Floating property ZZ_SPIKE_PropAmount
+PLAN: class ZZ_SPIKE_InvoiceClass on Document (id 0) with ZZ_SPIKE_PropVendor required, ZZ_SPIKE_PropCompany optional, ZZ_SPIKE_PropAmount optional
+PLAN: every class also gets 'Name or title' (id 0) required as name property; no workflow link
+PLAN: readback lists every association and marks the system properties 0, 20, 21, 22, 23, 24, 25, 30, 31, 32, 89, 101
+PLAN: clean up everything recorded, in reverse order by ID; assert END counts equal START counts
+READ object type name=ZZ_SPIKE_Vendor id=110 real=True defaultPropertyDef=1062
+AUTO property for object type ZZ_SPIKE_Vendor: id=1062 name=ZZ_SPIKE_Vendor dataType=10 valueList=110 basedOnValueList=True propertyObjectType=0 allObjectTypes=True (removed with its object type; END count check covers it)
+READ object type name=ZZ_SPIKE_Company id=111 real=True defaultPropertyDef=1064
+AUTO property for object type ZZ_SPIKE_Company: id=1064 name=ZZ_SPIKE_Company dataType=10 valueList=111 basedOnValueList=True propertyObjectType=0 allObjectTypes=True (removed with its object type; END count check covers it)
+PRE-CLASS object type=ZZ_SPIKE_Vendor id=110 count=1 classes=['ZZ_SPIKE_Vendor' (id=16)]
+AUTO class not created by this script: id=16 name=ZZ_SPIKE_Vendor objectType=110 namePropertyDef=0 (recorded for cleanup)
+  AUTO GetObjectClass      id=16 name=ZZ_SPIKE_Vendor objectType=110 namePropertyDef=0 default=True associations=[0*,20*,25*,21*,23*,24*,89*,22*,101,30*,31*,32*]
+PRE-CLASS object type=ZZ_SPIKE_Company id=111 count=1 classes=['ZZ_SPIKE_Company' (id=17)]
+AUTO class not created by this script: id=17 name=ZZ_SPIKE_Company objectType=111 namePropertyDef=0 (recorded for cleanup)
+  AUTO GetObjectClass      id=17 name=ZZ_SPIKE_Company objectType=111 namePropertyDef=0 default=True associations=[0*,20*,25*,21*,23*,24*,89*,22*,101,30*,31*,32*]
+READ property name=ZZ_SPIKE_PropVendorNo id=1065 type=1 valueList=0 basedOnValueList=False
+READ property name=ZZ_SPIKE_PropCompanyCode id=1066 type=1 valueList=0 basedOnValueList=False
+READ class name=ZZ_SPIKE_VendorClass id=18 objectType=110 namePropertyDef=0 workflow=0 force=False
+  property=0 required=True (system)
+  property=1065 required=True
+  property=20 required=True (system)
+  property=25 required=True (system)
+  property=21 required=True (system)
+  property=23 required=True (system)
+  property=24 required=True (system)
+  property=89 required=True (system)
+  property=22 required=True (system)
+  property=101 required=False (system)
+  property=30 required=True (system)
+  property=31 required=True (system)
+  property=32 required=True (system)
+OK class 'ZZ_SPIKE_VendorClass': all 2 sent associations present with the sent required flags
+READ class name=ZZ_SPIKE_CompanyClass id=19 objectType=111 namePropertyDef=0 workflow=0 force=False
+  property=0 required=True (system)
+  property=1066 required=False
+  property=20 required=True (system)
+  property=25 required=True (system)
+  property=21 required=True (system)
+  property=23 required=True (system)
+  property=24 required=True (system)
+  property=89 required=True (system)
+  property=22 required=True (system)
+  property=101 required=False (system)
+  property=30 required=True (system)
+  property=31 required=True (system)
+  property=32 required=True (system)
+OK class 'ZZ_SPIKE_CompanyClass': all 2 sent associations present with the sent required flags
+READ property name=ZZ_SPIKE_PropVendor id=1067 type=9 valueList=110 basedOnValueList=True
+READ property name=ZZ_SPIKE_PropCompany id=1068 type=9 valueList=111 basedOnValueList=True
+READ property name=ZZ_SPIKE_PropAmount id=1069 type=3 valueList=0 basedOnValueList=False
+READ class name=ZZ_SPIKE_InvoiceClass id=20 objectType=0 namePropertyDef=0 workflow=0 force=False
+  property=0 required=True (system)
+  property=1067 required=True
+  property=1068 required=False
+  property=1069 required=False
+  property=20 required=True (system)
+  property=25 required=True (system)
+  property=21 required=True (system)
+  property=23 required=True (system)
+  property=24 required=True (system)
+  property=89 required=True (system)
+  property=22 required=True (system)
+  property=101 required=False (system)
+  property=30 required=True (system)
+  property=31 required=True (system)
+  property=32 required=True (system)
+OK class 'ZZ_SPIKE_InvoiceClass': all 4 sent associations present with the sent required flags
+CLEANUP Class name=ZZ_SPIKE_InvoiceClass id=20
+CLEANUP Property name=ZZ_SPIKE_PropAmount id=1069
+CLEANUP Property name=ZZ_SPIKE_PropCompany id=1068
+CLEANUP Property name=ZZ_SPIKE_PropVendor id=1067
+CLEANUP Class name=ZZ_SPIKE_CompanyClass id=19
+CLEANUP Class name=ZZ_SPIKE_VendorClass id=18
+CLEANUP Property name=ZZ_SPIKE_PropCompanyCode id=1066
+CLEANUP Property name=ZZ_SPIKE_PropVendorNo id=1065
+CLEANUP DEFERRED AutoClass name=ZZ_SPIKE_Company id=17: Deleting a built-in class is not allowed.
+
+CoVaultClassOperations.cpp, 333, Deleting a built-in class is not allowed. (0x8004004E)
+ServerVaultClassOperationsHelper.cpp, 166, Deleting a built-in class is not allowed. (0x8004004E)
+IRPCPropertyDefsAdminInterface.generated.cpp, 321, Deleting a built-in class is not allowed. (0x8004004E)
+RPCPropertyDefsAdmin.cpp, 1755, Deleting a built-in class is not allowed. (0x8004004E)
+RPCPropertyDefsAdmin.cpp, 760, Deleting a built-in class is not allowed. (0x8004004E)
+(M-Files 26.10.16562.7 2026-11-13T01:19:44.664Z)
+
+(0041)
+
+MNullPropagatingDispatchImpl.h, 127, Deleting a built-in class is not allowed.
+
+CoVaultClassOperations.cpp, 333, Deleting a built-in class is not allowed. (0x8004004E)
+ServerVaultClassOperationsHelper.cpp, 166, Deleting a built-in class is not allowed. (0x8004004E)
+IRPCPropertyDefsAdminInterface.generated.cpp, 321, Deleting a built-in class is not allowed. (0x8004004E)
+RPCPropertyDefsAdmin.cpp, 1755, Deleting a built-in class is not allowed. (0x8004004E)
+RPCPropertyDefsAdmin.cpp, 760, Deleting a built-in class is not allowed. (0x8004004E)
+(M-Files 26.10.16562.7 2026-11-13T01:19:44.664Z)
+
+(0041) (0x80040001)
+MNullPropagatingDispatchImpl.h, 174, Deleting a built-in class is not allowed.
+
+CoVaultClassOperations.cpp, 333, Deleting a built-in class is not allowed. (0x8004004E)
+ServerVaultClassOperationsHelper.cpp, 166, Deleting a built-in class is not allowed. (0x8004004E)
+IRPCPropertyDefsAdminInterface.generated.cpp, 321, Deleting a built-in class is not allowed. (0x8004004E)
+RPCPropertyDefsAdmin.cpp, 1755, Deleting a built-in class is not allowed. (0x8004004E)
+RPCPropertyDefsAdmin.cpp, 760, Deleting a built-in class is not allowed. (0x8004004E)
+(M-Files 26.10.16562.7 2026-11-13T01:19:44.664Z)
+
+(0041) (0x80040001)
+MErrorHelper.cpp, 2470, Deleting a built-in class is not allowed.
+
+CoVaultClassOperations.cpp, 333, Deleting a built-in class is not allowed. (0x8004004E)
+ServerVaultClassOperationsHelper.cpp, 166, Deleting a built-in class is not allowed. (0x8004004E)
+IRPCPropertyDefsAdminInterface.generated.cpp, 321, Deleting a built-in class is not allowed. (0x8004004E)
+RPCPropertyDefsAdmin.cpp, 1755, Deleting a built-in class is not allowed. (0x8004004E)
+RPCPropertyDefsAdmin.cpp, 760, Deleting a built-in class is not allowed. (0x8004004E)
+(M-Files 26.10.16562.7 2026-11-13T01:19:44.664Z)
+
+(0041) (0x80040001)
+(M-Files 26.10.16562.7 2026-11-13T01:19:44.664Z)
+
+<bin>
+AgAAAAMAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAKAAAAMgA0ADcAMAAAACIAAABNAEUAcgByAG8A
+cgBIAGUAbABwAGUAcgAuAGMAcABwAAAAAQAEgAB8BAAARABlAGwAZQB0AGkAbgBnACAAYQAgAGIA
+dQBpAGwAdAAtAGkAbgAgAGMAbABhAHMAcwAgAGkAcwAgAG4AbwB0ACAAYQBsAGwAbwB3AGUAZAAu
+AA0ACgANAAoAQwBvAFYAYQB1AGwAdABDAGwAYQBzAHMATwBwAGUAcgBhAHQAaQBvAG4AcwAuAGMA
+cABwACwAIAAzADMAMwAsACAARABlAGwAZQB0AGkAbgBnACAAYQAgAGIAdQBpAGwAdAAtAGkAbgAg
+AGMAbABhAHMAcwAgAGkAcwAgAG4AbwB0ACAAYQBsAGwAbwB3AGUAZAAuACAAKAAwAHgAOAAwADAA
+NAAwADAANABFACkADQAKAFMAZQByAHYAZQByAFYAYQB1AGwAdABDAGwAYQBzAHMATwBwAGUAcgBh
+AHQAaQBvAG4AcwBIAGUAbABwAGUAcgAuAGMAcABwACwAIAAxADYANgAsACAARABlAGwAZQB0AGkA
+bgBnACAAYQAgAGIAdQBpAGwAdAAtAGkAbgAgAGMAbABhAHMAcwAgAGkAcwAgAG4AbwB0ACAAYQBs
+AGwAbwB3AGUAZAAuACAAKAAwAHgAOAAwADAANAAwADAANABFACkADQAKAEkAUgBQAEMAUAByAG8A
+cABlAHIAdAB5AEQAZQBmAHMAQQBkAG0AaQBuAEkAbgB0AGUAcgBmAGEAYwBlAC4AZwBlAG4AZQBy
+AGEAdABlAGQALgBjAHAAcAAsACAAMwAyADEALAAgAEQAZQBsAGUAdABpAG4AZwAgAGEAIABiAHUA
+aQBsAHQALQBpAG4AIABjAGwAYQBzAHMAIABpAHMAIABuAG8AdAAgAGEAbABsAG8AdwBlAGQALgAg
+ACgAMAB4ADgAMAAwADQAMAAwADQARQApAA0ACgBSAFAAQwBQAHIAbwBwAGUAcgB0AHkARABlAGYA
+cwBBAGQAbQBpAG4ALgBjAHAAcAAsACAAMQA3ADUANQAsACAARABlAGwAZQB0AGkAbgBnACAAYQAg
+AGIAdQBpAGwAdAAtAGkAbgAgAGMAbABhAHMAcwAgAGkAcwAgAG4AbwB0ACAAYQBsAGwAbwB3AGUA
+ZAAuACAAKAAwAHgAOAAwADAANAAwADAANABFACkADQAKAFIAUABDAFAAcgBvAHAAZQByAHQAeQBE
+AGUAZgBzAEEAZABtAGkAbgAuAGMAcABwACwAIAA3ADYAMAAsACAARABlAGwAZQB0AGkAbgBnACAA
+YQAgAGIAdQBpAGwAdAAtAGkAbgAgAGMAbABhAHMAcwAgAGkAcwAgAG4AbwB0ACAAYQBsAGwAbwB3
+AGUAZAAuACAAKAAwAHgAOAAwADAANAAwADAANABFACkADQAKACgATQAtAEYAaQBsAGUAcwAgADIA
+NgAuADEAMAAuADEANgA1ADYAMgAuADcAIAAyADAAMgA2AC0AMQAxAC0AMQAzAFQAMAAxADoAMQA5
+ADoANAA0AC4ANgA2ADQAWgApAA0ACgANAAoAKAAwADAANAAxACkAAAABAAAAAAAAAAAAAAAAAAAA
+AAAAAAAIAAAAMQA3ADQAAAA+AAAATQBOAHUAbABsAFAAcgBvAHAAYQBnAGEAdABpAG4AZwBEAGkA
+cwBwAGEAdABjAGgASQBtAHAAbAAuAGgAAAABAASAAXwEAABEAGUAbABlAHQAaQBuAGcAIABhACAA
+YgB1AGkAbAB0AC0AaQBuACAAYwBsAGEAcwBzACAAaQBzACAAbgBvAHQAIABhAGwAbABvAHcAZQBk
+AC4ADQAKAA0ACgBDAG8AVgBhAHUAbAB0AEMAbABhAHMAcwBPAHAAZQByAGEAdABpAG8AbgBzAC4A
+YwBwAHAALAAgADMAMwAzACwAIABEAGUAbABlAHQAaQBuAGcAIABhACAAYgB1AGkAbAB0AC0AaQBu
+ACAAYwBsAGEAcwBzACAAaQBzACAAbgBvAHQAIABhAGwAbABvAHcAZQBkAC4AIAAoADAAeAA4ADAA
+MAA0ADAAMAA0AEUAKQANAAoAUwBlAHIAdgBlAHIAVgBhAHUAbAB0AEMAbABhAHMAcwBPAHAAZQBy
+AGEAdABpAG8AbgBzAEgAZQBsAHAAZQByAC4AYwBwAHAALAAgADEANgA2ACwAIABEAGUAbABlAHQA
+aQBuAGcAIABhACAAYgB1AGkAbAB0AC0AaQBuACAAYwBsAGEAcwBzACAAaQBzACAAbgBvAHQAIABh
+AGwAbABvAHcAZQBkAC4AIAAoADAAeAA4ADAAMAA0ADAAMAA0AEUAKQANAAoASQBSAFAAQwBQAHIA
+bwBwAGUAcgB0AHkARABlAGYAcwBBAGQAbQBpAG4ASQBuAHQAZQByAGYAYQBjAGUALgBnAGUAbgBl
+AHIAYQB0AGUAZAAuAGMAcABwACwAIAAzADIAMQAsACAARABlAGwAZQB0AGkAbgBnACAAYQAgAGIA
+dQBpAGwAdAAtAGkAbgAgAGMAbABhAHMAcwAgAGkAcwAgAG4AbwB0ACAAYQBsAGwAbwB3AGUAZAAu
+ACAAKAAwAHgAOAAwADAANAAwADAANABFACkADQAKAFIAUABDAFAAcgBvAHAAZQByAHQAeQBEAGUA
+ZgBzAEEAZABtAGkAbgAuAGMAcABwACwAIAAxADcANQA1ACwAIABEAGUAbABlAHQAaQBuAGcAIABh
+ACAAYgB1AGkAbAB0AC0AaQBuACAAYwBsAGEAcwBzACAAaQBzACAAbgBvAHQAIABhAGwAbABvAHcA
+ZQBkAC4AIAAoADAAeAA4ADAAMAA0ADAAMAA0AEUAKQANAAoAUgBQAEMAUAByAG8AcABlAHIAdAB5
+AEQAZQBmAHMAQQBkAG0AaQBuAC4AYwBwAHAALAAgADcANgAwACwAIABEAGUAbABlAHQAaQBuAGcA
+IABhACAAYgB1AGkAbAB0AC0AaQBuACAAYwBsAGEAcwBzACAAaQBzACAAbgBvAHQAIABhAGwAbABv
+AHcAZQBkAC4AIAAoADAAeAA4ADAAMAA0ADAAMAA0AEUAKQANAAoAKABNAC0ARgBpAGwAZQBzACAA
+MgA2AC4AMQAwAC4AMQA2ADUANgAyAC4ANwAgADIAMAAyADYALQAxADEALQAxADMAVAAwADEAOgAx
+ADkAOgA0ADQALgA2ADYANABaACkADQAKAA0ACgAoADAAMAA0ADEAKQAAAAEAAAAAAAAAAAAAAAAA
+AAAAAAAAAAgAAAAxADIANwAAAD4AAABNAE4AdQBsAGwAUAByAG8AcABhAGcAYQB0AGkAbgBnAEQA
+aQBzAHAAYQB0AGMAaABJAG0AcABsAC4AaAAAAAEABIABfAQAAEQAZQBsAGUAdABpAG4AZwAgAGEA
+IABiAHUAaQBsAHQALQBpAG4AIABjAGwAYQBzAHMAIABpAHMAIABuAG8AdAAgAGEAbABsAG8AdwBl
+AGQALgANAAoADQAKAEMAbwBWAGEAdQBsAHQAQwBsAGEAcwBzAE8AcABlAHIAYQB0AGkAbwBuAHMA
+LgBjAHAAcAAsACAAMwAzADMALAAgAEQAZQBsAGUAdABpAG4AZwAgAGEAIABiAHUAaQBsAHQALQBp
+AG4AIABjAGwAYQBzAHMAIABpAHMAIABuAG8AdAAgAGEAbABsAG8AdwBlAGQALgAgACgAMAB4ADgA
+MAAwADQAMAAwADQARQApAA0ACgBTAGUAcgB2AGUAcgBWAGEAdQBsAHQAQwBsAGEAcwBzAE8AcABl
+AHIAYQB0AGkAbwBuAHMASABlAGwAcABlAHIALgBjAHAAcAAsACAAMQA2ADYALAAgAEQAZQBsAGUA
+dABpAG4AZwAgAGEAIABiAHUAaQBsAHQALQBpAG4AIABjAGwAYQBzAHMAIABpAHMAIABuAG8AdAAg
+AGEAbABsAG8AdwBlAGQALgAgACgAMAB4ADgAMAAwADQAMAAwADQARQApAA0ACgBJAFIAUABDAFAA
+cgBvAHAAZQByAHQAeQBEAGUAZgBzAEEAZABtAGkAbgBJAG4AdABlAHIAZgBhAGMAZQAuAGcAZQBu
+AGUAcgBhAHQAZQBkAC4AYwBwAHAALAAgADMAMgAxACwAIABEAGUAbABlAHQAaQBuAGcAIABhACAA
+YgB1AGkAbAB0AC0AaQBuACAAYwBsAGEAcwBzACAAaQBzACAAbgBvAHQAIABhAGwAbABvAHcAZQBk
+AC4AIAAoADAAeAA4ADAAMAA0ADAAMAA0AEUAKQANAAoAUgBQAEMAUAByAG8AcABlAHIAdAB5AEQA
+ZQBmAHMAQQBkAG0AaQBuAC4AYwBwAHAALAAgADEANwA1ADUALAAgAEQAZQBsAGUAdABpAG4AZwAg
+AGEAIABiAHUAaQBsAHQALQBpAG4AIABjAGwAYQBzAHMAIABpAHMAIABuAG8AdAAgAGEAbABsAG8A
+dwBlAGQALgAgACgAMAB4ADgAMAAwADQAMAAwADQARQApAA0ACgBSAFAAQwBQAHIAbwBwAGUAcgB0
+AHkARABlAGYAcwBBAGQAbQBpAG4ALgBjAHAAcAAsACAANwA2ADAALAAgAEQAZQBsAGUAdABpAG4A
+ZwAgAGEAIABiAHUAaQBsAHQALQBpAG4AIABjAGwAYQBzAHMAIABpAHMAIABuAG8AdAAgAGEAbABs
+AG8AdwBlAGQALgAgACgAMAB4ADgAMAAwADQAMAAwADQARQApAA0ACgAoAE0ALQBGAGkAbABlAHMA
+IAAyADYALgAxADAALgAxADYANQA2ADIALgA3ACAAMgAwADIANgAtADEAMQAtADEAMwBUADAAMQA6
+ADEAOQA6ADQANAAuADYANgA0AFoAKQANAAoADQAKACgAMAAwADQAMQApAAAAAAAAAAE=
+</bin>
+
+(0573)
+CLEANUP DEFERRED AutoClass name=ZZ_SPIKE_Vendor id=16: Deleting a built-in class is not allowed.
+
+CoVaultClassOperations.cpp, 333, Deleting a built-in class is not allowed. (0x8004004E)
+ServerVaultClassOperationsHelper.cpp, 166, Deleting a built-in class is not allowed. (0x8004004E)
+IRPCPropertyDefsAdminInterface.generated.cpp, 321, Deleting a built-in class is not allowed. (0x8004004E)
+RPCPropertyDefsAdmin.cpp, 1755, Deleting a built-in class is not allowed. (0x8004004E)
+RPCPropertyDefsAdmin.cpp, 760, Deleting a built-in class is not allowed. (0x8004004E)
+(M-Files 26.10.16562.7 2026-11-13T01:19:44.698Z)
+
+(0041)
+
+MNullPropagatingDispatchImpl.h, 127, Deleting a built-in class is not allowed.
+
+CoVaultClassOperations.cpp, 333, Deleting a built-in class is not allowed. (0x8004004E)
+ServerVaultClassOperationsHelper.cpp, 166, Deleting a built-in class is not allowed. (0x8004004E)
+IRPCPropertyDefsAdminInterface.generated.cpp, 321, Deleting a built-in class is not allowed. (0x8004004E)
+RPCPropertyDefsAdmin.cpp, 1755, Deleting a built-in class is not allowed. (0x8004004E)
+RPCPropertyDefsAdmin.cpp, 760, Deleting a built-in class is not allowed. (0x8004004E)
+(M-Files 26.10.16562.7 2026-11-13T01:19:44.698Z)
+
+(0041) (0x80040001)
+MNullPropagatingDispatchImpl.h, 174, Deleting a built-in class is not allowed.
+
+CoVaultClassOperations.cpp, 333, Deleting a built-in class is not allowed. (0x8004004E)
+ServerVaultClassOperationsHelper.cpp, 166, Deleting a built-in class is not allowed. (0x8004004E)
+IRPCPropertyDefsAdminInterface.generated.cpp, 321, Deleting a built-in class is not allowed. (0x8004004E)
+RPCPropertyDefsAdmin.cpp, 1755, Deleting a built-in class is not allowed. (0x8004004E)
+RPCPropertyDefsAdmin.cpp, 760, Deleting a built-in class is not allowed. (0x8004004E)
+(M-Files 26.10.16562.7 2026-11-13T01:19:44.698Z)
+
+(0041) (0x80040001)
+MErrorHelper.cpp, 2470, Deleting a built-in class is not allowed.
+
+CoVaultClassOperations.cpp, 333, Deleting a built-in class is not allowed. (0x8004004E)
+ServerVaultClassOperationsHelper.cpp, 166, Deleting a built-in class is not allowed. (0x8004004E)
+IRPCPropertyDefsAdminInterface.generated.cpp, 321, Deleting a built-in class is not allowed. (0x8004004E)
+RPCPropertyDefsAdmin.cpp, 1755, Deleting a built-in class is not allowed. (0x8004004E)
+RPCPropertyDefsAdmin.cpp, 760, Deleting a built-in class is not allowed. (0x8004004E)
+(M-Files 26.10.16562.7 2026-11-13T01:19:44.698Z)
+
+(0041) (0x80040001)
+(M-Files 26.10.16562.7 2026-11-13T01:19:44.698Z)
+
+<bin>
+AgAAAAMAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAKAAAAMgA0ADcAMAAAACIAAABNAEUAcgByAG8A
+cgBIAGUAbABwAGUAcgAuAGMAcABwAAAAAQAEgAB8BAAARABlAGwAZQB0AGkAbgBnACAAYQAgAGIA
+dQBpAGwAdAAtAGkAbgAgAGMAbABhAHMAcwAgAGkAcwAgAG4AbwB0ACAAYQBsAGwAbwB3AGUAZAAu
+AA0ACgANAAoAQwBvAFYAYQB1AGwAdABDAGwAYQBzAHMATwBwAGUAcgBhAHQAaQBvAG4AcwAuAGMA
+cABwACwAIAAzADMAMwAsACAARABlAGwAZQB0AGkAbgBnACAAYQAgAGIAdQBpAGwAdAAtAGkAbgAg
+AGMAbABhAHMAcwAgAGkAcwAgAG4AbwB0ACAAYQBsAGwAbwB3AGUAZAAuACAAKAAwAHgAOAAwADAA
+NAAwADAANABFACkADQAKAFMAZQByAHYAZQByAFYAYQB1AGwAdABDAGwAYQBzAHMATwBwAGUAcgBh
+AHQAaQBvAG4AcwBIAGUAbABwAGUAcgAuAGMAcABwACwAIAAxADYANgAsACAARABlAGwAZQB0AGkA
+bgBnACAAYQAgAGIAdQBpAGwAdAAtAGkAbgAgAGMAbABhAHMAcwAgAGkAcwAgAG4AbwB0ACAAYQBs
+AGwAbwB3AGUAZAAuACAAKAAwAHgAOAAwADAANAAwADAANABFACkADQAKAEkAUgBQAEMAUAByAG8A
+cABlAHIAdAB5AEQAZQBmAHMAQQBkAG0AaQBuAEkAbgB0AGUAcgBmAGEAYwBlAC4AZwBlAG4AZQBy
+AGEAdABlAGQALgBjAHAAcAAsACAAMwAyADEALAAgAEQAZQBsAGUAdABpAG4AZwAgAGEAIABiAHUA
+aQBsAHQALQBpAG4AIABjAGwAYQBzAHMAIABpAHMAIABuAG8AdAAgAGEAbABsAG8AdwBlAGQALgAg
+ACgAMAB4ADgAMAAwADQAMAAwADQARQApAA0ACgBSAFAAQwBQAHIAbwBwAGUAcgB0AHkARABlAGYA
+cwBBAGQAbQBpAG4ALgBjAHAAcAAsACAAMQA3ADUANQAsACAARABlAGwAZQB0AGkAbgBnACAAYQAg
+AGIAdQBpAGwAdAAtAGkAbgAgAGMAbABhAHMAcwAgAGkAcwAgAG4AbwB0ACAAYQBsAGwAbwB3AGUA
+ZAAuACAAKAAwAHgAOAAwADAANAAwADAANABFACkADQAKAFIAUABDAFAAcgBvAHAAZQByAHQAeQBE
+AGUAZgBzAEEAZABtAGkAbgAuAGMAcABwACwAIAA3ADYAMAAsACAARABlAGwAZQB0AGkAbgBnACAA
+YQAgAGIAdQBpAGwAdAAtAGkAbgAgAGMAbABhAHMAcwAgAGkAcwAgAG4AbwB0ACAAYQBsAGwAbwB3
+AGUAZAAuACAAKAAwAHgAOAAwADAANAAwADAANABFACkADQAKACgATQAtAEYAaQBsAGUAcwAgADIA
+NgAuADEAMAAuADEANgA1ADYAMgAuADcAIAAyADAAMgA2AC0AMQAxAC0AMQAzAFQAMAAxADoAMQA5
+ADoANAA0AC4ANgA5ADgAWgApAA0ACgANAAoAKAAwADAANAAxACkAAAABAAAAAAAAAAAAAAAAAAAA
+AAAAAAAIAAAAMQA3ADQAAAA+AAAATQBOAHUAbABsAFAAcgBvAHAAYQBnAGEAdABpAG4AZwBEAGkA
+cwBwAGEAdABjAGgASQBtAHAAbAAuAGgAAAABAASAAXwEAABEAGUAbABlAHQAaQBuAGcAIABhACAA
+YgB1AGkAbAB0AC0AaQBuACAAYwBsAGEAcwBzACAAaQBzACAAbgBvAHQAIABhAGwAbABvAHcAZQBk
+AC4ADQAKAA0ACgBDAG8AVgBhAHUAbAB0AEMAbABhAHMAcwBPAHAAZQByAGEAdABpAG8AbgBzAC4A
+YwBwAHAALAAgADMAMwAzACwAIABEAGUAbABlAHQAaQBuAGcAIABhACAAYgB1AGkAbAB0AC0AaQBu
+ACAAYwBsAGEAcwBzACAAaQBzACAAbgBvAHQAIABhAGwAbABvAHcAZQBkAC4AIAAoADAAeAA4ADAA
+MAA0ADAAMAA0AEUAKQANAAoAUwBlAHIAdgBlAHIAVgBhAHUAbAB0AEMAbABhAHMAcwBPAHAAZQBy
+AGEAdABpAG8AbgBzAEgAZQBsAHAAZQByAC4AYwBwAHAALAAgADEANgA2ACwAIABEAGUAbABlAHQA
+aQBuAGcAIABhACAAYgB1AGkAbAB0AC0AaQBuACAAYwBsAGEAcwBzACAAaQBzACAAbgBvAHQAIABh
+AGwAbABvAHcAZQBkAC4AIAAoADAAeAA4ADAAMAA0ADAAMAA0AEUAKQANAAoASQBSAFAAQwBQAHIA
+bwBwAGUAcgB0AHkARABlAGYAcwBBAGQAbQBpAG4ASQBuAHQAZQByAGYAYQBjAGUALgBnAGUAbgBl
+AHIAYQB0AGUAZAAuAGMAcABwACwAIAAzADIAMQAsACAARABlAGwAZQB0AGkAbgBnACAAYQAgAGIA
+dQBpAGwAdAAtAGkAbgAgAGMAbABhAHMAcwAgAGkAcwAgAG4AbwB0ACAAYQBsAGwAbwB3AGUAZAAu
+ACAAKAAwAHgAOAAwADAANAAwADAANABFACkADQAKAFIAUABDAFAAcgBvAHAAZQByAHQAeQBEAGUA
+ZgBzAEEAZABtAGkAbgAuAGMAcABwACwAIAAxADcANQA1ACwAIABEAGUAbABlAHQAaQBuAGcAIABh
+ACAAYgB1AGkAbAB0AC0AaQBuACAAYwBsAGEAcwBzACAAaQBzACAAbgBvAHQAIABhAGwAbABvAHcA
+ZQBkAC4AIAAoADAAeAA4ADAAMAA0ADAAMAA0AEUAKQANAAoAUgBQAEMAUAByAG8AcABlAHIAdAB5
+AEQAZQBmAHMAQQBkAG0AaQBuAC4AYwBwAHAALAAgADcANgAwACwAIABEAGUAbABlAHQAaQBuAGcA
+IABhACAAYgB1AGkAbAB0AC0AaQBuACAAYwBsAGEAcwBzACAAaQBzACAAbgBvAHQAIABhAGwAbABv
+AHcAZQBkAC4AIAAoADAAeAA4ADAAMAA0ADAAMAA0AEUAKQANAAoAKABNAC0ARgBpAGwAZQBzACAA
+MgA2AC4AMQAwAC4AMQA2ADUANgAyAC4ANwAgADIAMAAyADYALQAxADEALQAxADMAVAAwADEAOgAx
+ADkAOgA0ADQALgA2ADkAOABaACkADQAKAA0ACgAoADAAMAA0ADEAKQAAAAEAAAAAAAAAAAAAAAAA
+AAAAAAAAAAgAAAAxADIANwAAAD4AAABNAE4AdQBsAGwAUAByAG8AcABhAGcAYQB0AGkAbgBnAEQA
+aQBzAHAAYQB0AGMAaABJAG0AcABsAC4AaAAAAAEABIABfAQAAEQAZQBsAGUAdABpAG4AZwAgAGEA
+IABiAHUAaQBsAHQALQBpAG4AIABjAGwAYQBzAHMAIABpAHMAIABuAG8AdAAgAGEAbABsAG8AdwBl
+AGQALgANAAoADQAKAEMAbwBWAGEAdQBsAHQAQwBsAGEAcwBzAE8AcABlAHIAYQB0AGkAbwBuAHMA
+LgBjAHAAcAAsACAAMwAzADMALAAgAEQAZQBsAGUAdABpAG4AZwAgAGEAIABiAHUAaQBsAHQALQBp
+AG4AIABjAGwAYQBzAHMAIABpAHMAIABuAG8AdAAgAGEAbABsAG8AdwBlAGQALgAgACgAMAB4ADgA
+MAAwADQAMAAwADQARQApAA0ACgBTAGUAcgB2AGUAcgBWAGEAdQBsAHQAQwBsAGEAcwBzAE8AcABl
+AHIAYQB0AGkAbwBuAHMASABlAGwAcABlAHIALgBjAHAAcAAsACAAMQA2ADYALAAgAEQAZQBsAGUA
+dABpAG4AZwAgAGEAIABiAHUAaQBsAHQALQBpAG4AIABjAGwAYQBzAHMAIABpAHMAIABuAG8AdAAg
+AGEAbABsAG8AdwBlAGQALgAgACgAMAB4ADgAMAAwADQAMAAwADQARQApAA0ACgBJAFIAUABDAFAA
+cgBvAHAAZQByAHQAeQBEAGUAZgBzAEEAZABtAGkAbgBJAG4AdABlAHIAZgBhAGMAZQAuAGcAZQBu
+AGUAcgBhAHQAZQBkAC4AYwBwAHAALAAgADMAMgAxACwAIABEAGUAbABlAHQAaQBuAGcAIABhACAA
+YgB1AGkAbAB0AC0AaQBuACAAYwBsAGEAcwBzACAAaQBzACAAbgBvAHQAIABhAGwAbABvAHcAZQBk
+AC4AIAAoADAAeAA4ADAAMAA0ADAAMAA0AEUAKQANAAoAUgBQAEMAUAByAG8AcABlAHIAdAB5AEQA
+ZQBmAHMAQQBkAG0AaQBuAC4AYwBwAHAALAAgADEANwA1ADUALAAgAEQAZQBsAGUAdABpAG4AZwAg
+AGEAIABiAHUAaQBsAHQALQBpAG4AIABjAGwAYQBzAHMAIABpAHMAIABuAG8AdAAgAGEAbABsAG8A
+dwBlAGQALgAgACgAMAB4ADgAMAAwADQAMAAwADQARQApAA0ACgBSAFAAQwBQAHIAbwBwAGUAcgB0
+AHkARABlAGYAcwBBAGQAbQBpAG4ALgBjAHAAcAAsACAANwA2ADAALAAgAEQAZQBsAGUAdABpAG4A
+ZwAgAGEAIABiAHUAaQBsAHQALQBpAG4AIABjAGwAYQBzAHMAIABpAHMAIABuAG8AdAAgAGEAbABs
+AG8AdwBlAGQALgAgACgAMAB4ADgAMAAwADQAMAAwADQARQApAA0ACgAoAE0ALQBGAGkAbABlAHMA
+IAAyADYALgAxADAALgAxADYANQA2ADIALgA3ACAAMgAwADIANgAtADEAMQAtADEAMwBUADAAMQA6
+ADEAOQA6ADQANAAuADYAOQA4AFoAKQANAAoADQAKACgAMAAwADQAMQApAAAAAAAAAAE=
+</bin>
+
+(0573)
+CLEANUP ObjectType name=ZZ_SPIKE_Company id=111
+CLEANUP ObjectType name=ZZ_SPIKE_Vendor id=110
+CLEANUP AutoClass name=ZZ_SPIKE_Company id=17 removed together with its object type
+CLEANUP AutoClass name=ZZ_SPIKE_Vendor id=16 removed together with its object type
+END: value lists=18, object types=7, properties=95, classes=7, workflows=0, metadata version=136
+COUNTS MATCH: yes

@@ -3896,3 +3896,1609 @@ The full design file retains the detailed coverage columns for platform source, 
 - No vault or bridge command is authorized by this report.
 - Validation run: `pwsh -NoProfile -File .\scripts\check-ascii.ps1` returned `OK`; `git diff --check` returned exit code 0.
 - Git emitted only LF-to-CRLF working-copy warnings for `docs/PRD.md`, `docs/PROGRESS.md`, `docs/skills.md`, and `docs/stepsTodemo.md`.
+
+### Report: WP0 offline baseline capture stopped, 2026-11-15 18:40:08 -05:00
+
+#### Changes made
+- Added this stop report to [PROGRESS.md](./PROGRESS.md).
+- No code, schema, blueprint, test, or baseline output was changed or captured. The baseline-capture command failed during PowerShell parsing, before its script body ran.
+- No vault connection, bridge command, test, apply, rollback, commit, push, or `git add` was run.
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| `git rev-parse HEAD` | Confirmed: `09d30c037970377bad3f06bdc206ff09a7731f7d`. |
+| `git status --short` before baseline capture | Confirmed output: ` M docs/stepsTodemo.md`; `?? IngestionPropertiesMfiles/`; `?? IngestionPropertyDeploy/`; `?? blueprints/acme-demo-1.0.json`; `?? cycle6.txt`; `?? docs/PRD_MFiles_Workflow_Bridge_v2.1.md`; `?? docs/d53-run2.txt`; `?? mcp/__pycache__/`. The `mcp/__pycache__/` waiver remains in effect; none of these paths was changed by this step. |
+| Blueprint/fixture inventory | Confirmed: 22 JSON files under `blueprints\demo-acme` (the approved blueprint, one valid fixture, and 20 negative fixtures). |
+| Baseline capture | Not completed. No checker output, canonical output, fingerprint input, or plan output was captured. |
+| User's canonicalization decision | Confirmed: retain raw output unchanged; compare a canonical copy with only `startedAt` removed; any other changing field requires Harry's approval before exclusion. |
+
+#### Blockers
+- A8 stop condition triggered: the baseline-capture command had a PowerShell parser error. Per instruction, no retry or alternate command was attempted, and no later work package was started.
+- Work package 0 remains incomplete. The next package is blocked until Harry authorizes continuation after this command error.
+
+#### Not verified
+- No baseline outputs or comparisons.
+- No offline tests.
+- No plan-builder output or fingerprint-input baseline. A live plan remains outside this offline task.
+- No ASCII check or other validation was run after adding this report.
+
+#### Needs approval
+- Harry: authorize continuation from the failed WP0 baseline-capture step. Do not rerun or repair the failed command unless authorized.
+
+#### Exact command that failed
+```powershell
+$ErrorActionPreference = 'Stop'
+$root = (Get-Location).Path
+$commit = (git rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0) { throw 'git rev-parse HEAD failed' }
+$statusLines = @(git status --short)
+if ($LASTEXITCODE -ne 0) { throw 'git status --short failed' }
+$expectedStatus = @(' M docs/stepsTodemo.md','?? IngestionPropertiesMfiles/','?? IngestionPropertyDeploy/','?? blueprints/acme-demo-1.0.json','?? cycle6.txt','?? docs/PRD_MFiles_Workflow_Bridge_v2.1.md','?? docs/d53-run2.txt','?? mcp/__pycache__/')
+if (($statusLines -join "`n") -cne ($expectedStatus -join "`n")) { throw "Worktree status changed unexpectedly: $($statusLines -join '; ')" }
+if ($commit -cne '09d30c037970377bad3f06bdc206ff09a7731f7d') { throw "Commit changed unexpectedly: $commit" }
+$baseRelative = 'scripts\spikes\baselines\wp0-09d30c037970377bad3f06bdc206ff09a7731f7d'
+$base = Join-Path $root $baseRelative
+New-Item -ItemType Directory -Path $base -Force | Out-Null
+$utf8 = [System.Text.UTF8Encoding]::new($false)
+$state = [ordered]@{ commit = $commit; status = $statusLines }
+[System.IO.File]::WriteAllText((Join-Path $base 'source-state.json'), ($state | ConvertTo-Json -Depth 10), $utf8)
+$checker = Join-Path $root 'scripts\bridge-check.ps1'
+$pwsh = (Get-Command pwsh).Source
+$files = Get-ChildItem -LiteralPath (Join-Path $root 'blueprints\demo-acme') -Filter '*.json' -File -Recurse | Sort-Object FullName
+$manifest = [System.Collections.Generic.List[object]]::new()
+foreach ($file in $files) {
+    $relative = $file.FullName.Substring($root.Length + 1)
+    $safeName = $relative.Substring('blueprints\demo-acme\'.Length).Replace('\','__').Replace('.json','')
+    $startInfo = [System.Diagnostics.ProcessStartInfo]::new($pwsh)
+    $startInfo.WorkingDirectory = $root
+    $startInfo.UseShellExecute = $false
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    foreach ($arg in @('-NoProfile','-File',$checker,'-BlueprintPath',$relative)) { [void]$startInfo.ArgumentList.Add($arg) }
+    $process = [System.Diagnostics.Process]::new()
+    $process.StartInfo = $startInfo
+    if (-not $process.Start()) { throw "Could not start bridge-check for $relative" }
+    $stdout = $process.StandardOutput.ReadToEnd()
+    $stderr = $process.StandardError.ReadToEnd()
+    $process.WaitForExit()
+    if ($stderr.Length -gt 0) { throw "Unexpected stderr for $relative (exit $($process.ExitCode)): $stderr" }
+    $result = ConvertFrom-Json -InputObject $stdout -AsHashtable
+    if (-not $result.ContainsKey('startedAt')) { throw "Missing startedAt in bridge-check output for $relative" }
+    $startedAt = $result['startedAt']
+    [void]$result.Remove('startedAt')
+    $canonical = ConvertTo-Json -InputObject $result -Depth 50 -Compress
+    $rawPath = Join-Path $base ("check-$safeName.raw.json")
+    $canonicalPath = Join-Path $base ("check-$safeName.canonical.json")
+    [System.IO.File]::WriteAllText($rawPath, $stdout, $utf8)
+    [System.IO.File]::WriteAllText($canonicalPath, $canonical, $utf8)
+    $isNegative = $relative.Contains('\negative\')
+    $expectedOk = -not $isNegative
+    $expectedExit = if ($expectedOk) { 0 } else { 1 }
+    if ([bool]$result['ok'] -ne $expectedOk -or $process.ExitCode -ne $expectedExit) {
+        throw "Unexpected bridge-check result for $relative: exit=$($process.ExitCode), ok=$($result['ok'])"
+    }
+    $manifest.Add([ordered]@{
+        source = $relative
+        exitCode = $process.ExitCode
+        ok = [bool]$result['ok']
+        startedAt = $startedAt
+        errors = @($result['errors'])
+        warnings = @($result['warnings'])
+        rawFile = [System.IO.Path]::GetFileName($rawPath)
+        rawSha256 = (Get-FileHash -LiteralPath $rawPath -Algorithm SHA256).Hash
+        canonicalFile = [System.IO.Path]::GetFileName($canonicalPath)
+        canonicalSha256 = (Get-FileHash -LiteralPath $canonicalPath -Algorithm SHA256).Hash
+    })
+}
+[System.IO.File]::WriteAllText((Join-Path $base 'manifest.json'), ($manifest | ConvertTo-Json -Depth 50), $utf8)
+Write-Output "Captured $($manifest.Count) bridge-check outputs in $baseRelative"
+Write-Output "Valid cases: $(@($manifest | Where-Object ok).Count); expected negative cases: $(@($manifest | Where-Object { -not $_.ok }).Count)"
+Write-Output 'Raw output is retained; canonical comparison removes only startedAt.'
+```
+
+#### Full command output
+```text
+ParserError:
+Line |
+  50 |          throw "Unexpected bridge-check result for $relative: exit=$($ .
+     |                                                    ~~~~~~~~~~
+     | Variable reference is not valid. ':' was not followed by a valid variable name character. Consider using ${} to
+     | delimit the name.
+```
+
+#### Commands for Harry
+- No rerun command is provided because A8 requires waiting after this unexpected command error.
+- No vault or bridge command is authorized by this report.
+
+### Report: WP1 offline interop reflection stopped, 2026-11-15 19:19:13 -05:00
+
+#### Changes made
+- Appended this stop report to [PROGRESS.md](./PROGRESS.md).
+- No implementation, schema, blueprint, test, or design-file changes were made.
+- No vault connection or COM object creation was attempted. No commit, push, or `git add` was run.
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| Reflected signatures emitted before the stop | Confirmed for the members shown in the full output below. |
+| `IValueListItem.GetIconAsPNG` | Confirmed signature: `System.Byte[] MFilesAPI.IValueListItem.GetIconAsPNG(in System.Int32, in System.Int32)`. |
+| `IVaultValueListItemOperations.GetIconAsPNG` | Unexpected result: not present on the reflected interface. The reflection script emitted `MISSING MEMBER` and set `REFLECTION_FAILED=True`. |
+| Command process exit | `0`; the script reported the missing member in its output but did not convert that condition to a nonzero process exit. |
+| WP1 | Incomplete and stopped under A8. No inference was made that the method on `IValueListItem` is interchangeable with the missing operation member. |
+
+#### Blockers
+- A8 stop condition triggered: a reflected member assumed by the design was missing from `IVaultValueListItemOperations`. No further reflection, design edit, implementation, or test was attempted.
+- The appropriate API member/location for the design's icon operation is unresolved. This report does not guess or revise the design.
+
+#### Not verified
+- Runtime behavior of any reflected member.
+- Signatures or enum values not shown in the full output below.
+- Completion of WP1 or any subsequent work package.
+
+#### Needs approval
+- Harry: resolve the discrepancy between the design assumption and the reflected interface, then authorize whether WP1 may continue. No rerun command is provided pending that instruction.
+
+#### Last completed step
+- The reflection command emitted the signatures through `IValueListItem`, then reported the missing `IVaultValueListItemOperations.GetIconAsPNG` member. WP1 was not completed.
+
+#### Exact command
+```powershell
+$path = (Resolve-Path -LiteralPath .\IngestionPropertiesMfiles\Interop.MFilesAPI.dll -ErrorAction Stop).Path
+$assembly = [System.Reflection.Assembly]::LoadFrom($path)
+$flags = [System.Reflection.BindingFlags]::Public -bor [System.Reflection.BindingFlags]::Instance -bor [System.Reflection.BindingFlags]::Static
+function Format-ReflectedType([Type]$type) {
+    if ($type.IsByRef) { return ((Format-ReflectedType $type.GetElementType()) + '&') }
+    if ($type.IsArray) { return ((Format-ReflectedType $type.GetElementType()) + '[]') }
+    return $type.FullName
+}
+function Emit-TypeMembers([string]$name, [string[]]$propertyNames, [string[]]$methodNames, [switch]$AllProperties) {
+    $type = $assembly.GetType("MFilesAPI.$name", $false)
+    if ($null -eq $type) { Write-Output "MISSING TYPE: MFilesAPI.$name"; $script:reflectionFailed = $true; return }
+    Write-Output "TYPE: $($type.FullName)"
+    $properties = @($type.GetProperties($flags) | Where-Object { $AllProperties -or $_.Name -in $propertyNames } | Sort-Object Name)
+    foreach ($property in $properties) {
+        $indexTypes = @($property.GetIndexParameters() | ForEach-Object { Format-ReflectedType $_.ParameterType })
+        $indexText = if ($indexTypes.Count -gt 0) { "[" + ($indexTypes -join ', ') + "]" } else { '' }
+        $access = @(); if ($property.CanRead) { $access += 'get' }; if ($property.CanWrite) { $access += 'set' }
+        Write-Output ("PROPERTY: {0} {1}{2} {{{3}}}" -f (Format-ReflectedType $property.PropertyType), $property.Name, $indexText, ($access -join ';'))
+    }
+    foreach ($methodName in $methodNames) {
+        $methods = @($type.GetMethods($flags) | Where-Object { $_.Name -ceq $methodName } | Sort-Object MetadataToken)
+        if ($methods.Count -eq 0) { Write-Output "MISSING MEMBER: $($type.FullName).$methodName"; $script:reflectionFailed = $true; continue }
+        foreach ($method in $methods) {
+            $parameters = @($method.GetParameters() | ForEach-Object {
+                $modifier = if ($_.IsOut) { 'out ' } elseif ($_.IsIn) { 'in ' } elseif ($_.ParameterType.IsByRef) { 'ref ' } else { '' }
+                $modifier + (Format-ReflectedType $_.ParameterType)
+            })
+            Write-Output ("METHOD: {0} {1}.{2}({3})" -f (Format-ReflectedType $method.ReturnType), $type.FullName, $method.Name, ($parameters -join ', '))
+        }
+    }
+}
+$script:reflectionFailed = $false
+Emit-TypeMembers 'IObjectClassAdmin' @('AssociatedPropertyDefs') @()
+Emit-TypeMembers 'IVaultClassOperations' @() @('GetObjectClassesAdmin','UpdateObjectClassAdmin','GetObjectClassIDByAlias')
+Emit-TypeMembers 'IStateTransition' @('FromState','ToState','TriggerMode','TriggerCriteria','AccessControlList') @()
+Emit-TypeMembers 'IStateTransitions' @() @('Add','Remove')
+Emit-TypeMembers 'IWorkflowAdmin' @('StateTransitions') @()
+Emit-TypeMembers 'IVaultWorkflowOperations' @() @('UpdateWorkflowAdmin')
+Emit-TypeMembers 'IStateAdmin' @('Preconditions') @()
+Emit-TypeMembers 'IAccessControlEntry' @() @() -AllProperties
+Emit-TypeMembers 'IUserGroup' @('Name','Members') @('AddMember','RemoveMember')
+Emit-TypeMembers 'IUserGroupAdmin' @('UserGroup') @()
+Emit-TypeMembers 'IVaultUserGroupOperations' @() @('AddUserGroupAdmin','UpdateUserGroupAdmin','RemoveUserGroupAdmin')
+Emit-TypeMembers 'IVaultUserOperationsEx' @() @('AddMemberToUserGroup','RemoveMemberFromUserGroup','SearchForUserAccount')
+Emit-TypeMembers 'IVaultUserOperations' @('UserList') @('AddUserAccount','AddOrUndeleteUserAccount','GetUserList','GetUserAccounts','GetUserAccount','GetLoginAccountOfUser','RemoveUserAccount')
+Emit-TypeMembers 'IKeyNamePairs' @() @('get_Item') -AllProperties
+Emit-TypeMembers 'IKeyNamePair' @() @() -AllProperties
+Emit-TypeMembers 'IUserAccount' @('LoginName') @() -AllProperties
+Emit-TypeMembers 'IServerLoginAccountOperations' @() @('AddLoginAccount','GetLoginAccount','GetLoginAccounts','RemoveLoginAccount','ModifyLoginAccount','UpdateLoginPassword','GetPasswordHash','SetPasswordHash')
+Emit-TypeMembers 'IVaultLoginAccountOperations' @() @('AddLoginAccount','GetLoginAccount','GetLoginAccounts','RemoveLoginAccount','ModifyLoginAccount','UpdateLoginPassword','GetPasswordHash','SetPasswordHash')
+Emit-TypeMembers 'ILoginAccount' @() @() -AllProperties
+Emit-TypeMembers 'IVaultExtensionAuthenticationOperations' @() @('GetExtensionAuthenticationTargets','LogInWithExtensionAuthentication','LogOutWithExtensionAuthentication','LogInAsDifferentUserForExtensionAuthentication','GetExtensionAuthenticationStatus','StoreExtensionAuthenticationSpecialCredentials','RemoveExtensionAuthenticationSpecialCredentials')
+Emit-TypeMembers 'IValueListItem' @('Icon') @('GetIconAsPNG')
+Emit-TypeMembers 'IVaultValueListItemOperations' @() @('GetIconAsPNG')
+Write-Output "REFLECTION_FAILED=$script:reflectionFailed"
+```
+
+#### Full command output
+```text
+TYPE: MFilesAPI.IObjectClassAdmin
+PROPERTY: MFilesAPI.AssociatedPropertyDefs AssociatedPropertyDefs {get;set}
+TYPE: MFilesAPI.IVaultClassOperations
+METHOD: MFilesAPI.ObjectClassesAdmin MFilesAPI.IVaultClassOperations.GetObjectClassesAdmin(in System.Int32)
+METHOD: System.Void MFilesAPI.IVaultClassOperations.UpdateObjectClassAdmin(in MFilesAPI.ObjectClassAdmin)
+METHOD: System.Int32 MFilesAPI.IVaultClassOperations.GetObjectClassIDByAlias(in System.String)
+TYPE: MFilesAPI.IStateTransition
+PROPERTY: MFilesAPI.AccessControlList AccessControlList {get;set}
+PROPERTY: System.Int32 FromState {get;set}
+PROPERTY: System.Int32 ToState {get;set}
+PROPERTY: MFilesAPI.SearchConditions TriggerCriteria {get;set}
+PROPERTY: MFilesAPI.MFAutoStateTransitionMode TriggerMode {get;set}
+TYPE: MFilesAPI.IStateTransitions
+METHOD: System.Void MFilesAPI.IStateTransitions.Add(in System.Int32, in MFilesAPI.StateTransition)
+METHOD: System.Void MFilesAPI.IStateTransitions.Remove(in System.Int32)
+TYPE: MFilesAPI.IWorkflowAdmin
+PROPERTY: MFilesAPI.StateTransitions StateTransitions {get;set}
+TYPE: MFilesAPI.IVaultWorkflowOperations
+METHOD: System.Void MFilesAPI.IVaultWorkflowOperations.UpdateWorkflowAdmin(in MFilesAPI.WorkflowAdmin)
+TYPE: MFilesAPI.IStateAdmin
+PROPERTY: MFilesAPI.StateConditions Preconditions {get;set}
+TYPE: MFilesAPI.IAccessControlEntry
+PROPERTY: MFilesAPI.MFPermission ChangePermissionsPermission {get;set}
+PROPERTY: MFilesAPI.MFPermission EditPermission {get;set}
+PROPERTY: System.Boolean IsGroup {get;set}
+PROPERTY: MFilesAPI.MFPermission ReadPermission {get;set}
+PROPERTY: System.Int32 UserOrGroupID {get;set}
+TYPE: MFilesAPI.IUserGroup
+PROPERTY: MFilesAPI.IDs Members {get;set}
+PROPERTY: System.String Name {get;set}
+METHOD: System.Void MFilesAPI.IUserGroup.AddMember(in System.Int32)
+METHOD: System.Void MFilesAPI.IUserGroup.RemoveMember(in System.Int32)
+TYPE: MFilesAPI.IUserGroupAdmin
+PROPERTY: MFilesAPI.UserGroup UserGroup {get;set}
+TYPE: MFilesAPI.IVaultUserGroupOperations
+METHOD: MFilesAPI.UserGroupAdmin MFilesAPI.IVaultUserGroupOperations.AddUserGroupAdmin(in MFilesAPI.UserGroupAdmin)
+METHOD: System.Void MFilesAPI.IVaultUserGroupOperations.UpdateUserGroupAdmin(in MFilesAPI.UserGroupAdmin)
+METHOD: System.Void MFilesAPI.IVaultUserGroupOperations.RemoveUserGroupAdmin(in System.Int32)
+TYPE: MFilesAPI.IVaultUserOperationsEx
+METHOD: System.Void MFilesAPI.IVaultUserOperationsEx.AddMemberToUserGroup(in System.Int32, in System.Int32)
+METHOD: System.Void MFilesAPI.IVaultUserOperationsEx.RemoveMemberFromUserGroup(in System.Int32, in System.Int32)
+METHOD: MFilesAPI.UserAccounts MFilesAPI.IVaultUserOperationsEx.SearchForUserAccount(in System.String)
+TYPE: MFilesAPI.IVaultUserOperations
+METHOD: MFilesAPI.UserAccount MFilesAPI.IVaultUserOperations.AddUserAccount(in MFilesAPI.UserAccount)
+METHOD: MFilesAPI.UserAccount MFilesAPI.IVaultUserOperations.AddOrUndeleteUserAccount(in MFilesAPI.UserAccount)
+METHOD: MFilesAPI.KeyNamePairs MFilesAPI.IVaultUserOperations.GetUserList()
+METHOD: MFilesAPI.UserAccounts MFilesAPI.IVaultUserOperations.GetUserAccounts()
+METHOD: MFilesAPI.UserAccount MFilesAPI.IVaultUserOperations.GetUserAccount(in System.Int32)
+METHOD: MFilesAPI.LoginAccount MFilesAPI.IVaultUserOperations.GetLoginAccountOfUser(in System.Int32)
+METHOD: System.Void MFilesAPI.IVaultUserOperations.RemoveUserAccount(in System.Int32)
+TYPE: MFilesAPI.IKeyNamePairs
+PROPERTY: System.Int32 Count {get}
+PROPERTY: MFilesAPI.KeyNamePair Item[System.Int32] {get}
+METHOD: MFilesAPI.KeyNamePair MFilesAPI.IKeyNamePairs.get_Item(in System.Int32)
+TYPE: MFilesAPI.IKeyNamePair
+PROPERTY: System.Int32 Key {get}
+PROPERTY: System.String Name {get}
+TYPE: MFilesAPI.IUserAccount
+PROPERTY: MFilesAPI.AccessControlList AccessControlList {get;set}
+PROPERTY: System.Boolean Enabled {get;set}
+PROPERTY: System.Int32 ID {get;set}
+PROPERTY: System.Boolean InternalUser {get;set}
+PROPERTY: System.String LoginName {get;set}
+PROPERTY: System.Int16 VaultLanguage {get;set}
+PROPERTY: MFilesAPI.MFUserAccountVaultRole VaultRoles {get;set}
+TYPE: MFilesAPI.IServerLoginAccountOperations
+METHOD: System.Void MFilesAPI.IServerLoginAccountOperations.AddLoginAccount(in MFilesAPI.LoginAccount, in System.String)
+METHOD: MFilesAPI.LoginAccount MFilesAPI.IServerLoginAccountOperations.GetLoginAccount(in System.String)
+METHOD: MFilesAPI.LoginAccounts MFilesAPI.IServerLoginAccountOperations.GetLoginAccounts()
+METHOD: System.Void MFilesAPI.IServerLoginAccountOperations.RemoveLoginAccount(in System.String)
+METHOD: System.Void MFilesAPI.IServerLoginAccountOperations.ModifyLoginAccount(in MFilesAPI.LoginAccount)
+METHOD: System.Void MFilesAPI.IServerLoginAccountOperations.UpdateLoginPassword(in System.String, in System.String)
+METHOD: System.String MFilesAPI.IServerLoginAccountOperations.GetPasswordHash(in System.String)
+METHOD: System.Void MFilesAPI.IServerLoginAccountOperations.SetPasswordHash(in System.String, in System.String)
+TYPE: MFilesAPI.IVaultLoginAccountOperations
+METHOD: System.Void MFilesAPI.IVaultLoginAccountOperations.AddLoginAccount(in MFilesAPI.LoginAccount, in System.String)
+METHOD: MFilesAPI.LoginAccount MFilesAPI.IVaultLoginAccountOperations.GetLoginAccount(in System.String)
+METHOD: MFilesAPI.LoginAccounts MFilesAPI.IVaultLoginAccountOperations.GetLoginAccounts()
+METHOD: System.Void MFilesAPI.IVaultLoginAccountOperations.RemoveLoginAccount(in System.String)
+METHOD: System.Void MFilesAPI.IVaultLoginAccountOperations.ModifyLoginAccount(in MFilesAPI.LoginAccount)
+METHOD: System.Void MFilesAPI.IVaultLoginAccountOperations.UpdateLoginPassword(in System.String, in System.String)
+METHOD: System.String MFilesAPI.IVaultLoginAccountOperations.GetPasswordHash(in System.String)
+METHOD: System.Void MFilesAPI.IVaultLoginAccountOperations.SetPasswordHash(in System.String, in System.String)
+TYPE: MFilesAPI.ILoginAccount
+PROPERTY: System.String AccountName {get}
+PROPERTY: MFilesAPI.MFLoginAccountType AccountType {get;set}
+PROPERTY: System.String DomainName {get;set}
+PROPERTY: System.String EmailAddress {get;set}
+PROPERTY: System.Boolean Enabled {get;set}
+PROPERTY: System.String FullName {get;set}
+PROPERTY: MFilesAPI.MFLicenseType LicenseType {get;set}
+PROPERTY: MFilesAPI.MFLoginServerRole ServerRoles {get;set}
+PROPERTY: System.String UserName {get;set}
+TYPE: MFilesAPI.IVaultExtensionAuthenticationOperations
+METHOD: MFilesAPI.ExtensionAuthenticationTargets MFilesAPI.IVaultExtensionAuthenticationOperations.GetExtensionAuthenticationTargets()
+METHOD: System.Void MFilesAPI.IVaultExtensionAuthenticationOperations.LogInWithExtensionAuthentication(in System.String, in MFilesAPI.ExtensionAuthenticationResponse)
+METHOD: System.Void MFilesAPI.IVaultExtensionAuthenticationOperations.LogOutWithExtensionAuthentication(in System.String)
+METHOD: System.Void MFilesAPI.IVaultExtensionAuthenticationOperations.LogInAsDifferentUserForExtensionAuthentication(in System.String)
+METHOD: MFilesAPI.ExtensionAuthenticationStatuses MFilesAPI.IVaultExtensionAuthenticationOperations.GetExtensionAuthenticationStatus()
+METHOD: System.Void MFilesAPI.IVaultExtensionAuthenticationOperations.StoreExtensionAuthenticationSpecialCredentials(in MFilesAPI.MFExtensionAuthenticationSpecialUserType, in System.String, in MFilesAPI.ExtensionAuthenticationResponse)
+METHOD: System.Void MFilesAPI.IVaultExtensionAuthenticationOperations.RemoveExtensionAuthenticationSpecialCredentials(in MFilesAPI.MFExtensionAuthenticationSpecialUserType, in System.String)
+TYPE: MFilesAPI.IValueListItem
+PROPERTY: System.Byte[] Icon {get;set}
+METHOD: System.Byte[] MFilesAPI.IValueListItem.GetIconAsPNG(in System.Int32, in System.Int32)
+TYPE: MFilesAPI.IVaultValueListItemOperations
+MISSING MEMBER: MFilesAPI.IVaultValueListItemOperations.GetIconAsPNG
+REFLECTION_FAILED=True
+```
+- Exit code: `0`.
+
+#### Commands for Harry
+- No command is authorized or required. Do not rerun the reflection or continue WP1 until the discrepancy is resolved and continuation is authorized.
+
+### Report: WP0 offline regression run stopped, 2026-11-15 18:56:20 -05:00
+
+#### Changes made
+- Added this WP0 continuation report to [PROGRESS.md](./PROGRESS.md).
+- Created WP0-only test-support scripts:
+  - `scripts\spikes\capture-check-baseline.ps1`
+  - `scripts\spikes\canonicalize-check-output.ps1`
+  - `scripts\spikes\test-canonicalize-check-output.ps1`
+- Created baseline runs `wp0-run-2` and `wp0-run-3`, each containing raw and canonical checker outputs for 22 blueprint/fixture JSON files. Their canonical output files compare byte-for-byte equal.
+- Left `scripts\spikes\baselines\wp0-run-1` untouched. It is partial and is not a baseline; Harry will remove it.
+- No feature implementation, schema, blueprint, PRD, or vault was changed or accessed. No dependency was installed. No commit, push, or `git add` was run.
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| WP0 protected-path precondition | Confirmed before creating the scripts and baselines: HEAD `09d30c037970377bad3f06bdc206ff09a7731f7d`; no protected source changes. The untracked `mcp\__pycache__\server.cpython-313.pyc` was excluded under Harry's correction and left untouched. |
+| Parser check | Confirmed: `Parser::ParseFile` reported zero errors for all three WP0 scripts before execution. |
+| Variable-colon scan | Confirmed: no `$variable:` matches in the three scripts. |
+| ASCII check | Confirmed: `pwsh -NoProfile -File .\scripts\check-ascii.ps1` returned `OK` after the script edits. |
+| Canonicalization test | Confirmed: passed with `2026-11-15T23:54:14.6391629Z` in first, middle, and last property positions. It preserves all other raw bytes. |
+| Run 1 | Not a baseline. The earlier capture failed and left a partial folder; it was not inspected or cleaned. |
+| Runs 2 and 3 | Confirmed: each captured 22 raw and canonical checker results. |
+| Determinism comparison | Confirmed: 22 canonical files compared; all 22 were byte-identical; 0 differed. Only `startedAt` is removed; no other field is excluded or normalized. |
+
+#### Offline test results
+
+| Test | Result |
+|---|---|
+| `test-built-in-list-plan.ps1` | Passed: built-in-list refusal and item-read guard. |
+| `test-approval-file-link.ps1` | Passed: plain file, cloud-style reparse point without link metadata, non-empty `LinkTarget`, `SymbolicLink` type, `Junction` type, and junction refusal. Actual symbolic-link creation was skipped because Administrator privilege was unavailable. |
+| `test-apply.ps1` | Passed: all reported apply, readback, rollback, workflow, class, approval, and refusal cases; output ended `All apply tests passed.` |
+| `test-encoding.ps1` | Passed: all 11 reported encoding and normalization cases. |
+| `test-cycle6.ps1` | Passed: 25 passed, 0 failed. |
+| `test-plan-matching.ps1` | Passed: all reported matching, class-association, implicit-item, and workflow cases. |
+| `test-canonicalize-check-output.ps1` | Passed: exact timestamp removal and preservation tests. |
+| `mcp\test_server.py` | Failed to import the `mcp` package. A8 stop condition triggered; no install or retry was attempted. Command used `-B` to avoid bytecode writes to the existing cache. |
+
+#### Blockers
+- A8 stop condition triggered by the existing MCP offline test failing with `ModuleNotFoundError: No module named 'mcp'`.
+- No later WP0 work was performed after this failure. WP0 remains incomplete pending Harry's direction.
+
+#### Not verified
+- MCP server offline tests.
+- Fingerprint-input baseline/details and the offline plan-builder comparison.
+- Spike authorization findings.
+- Any live plan, apply, readback, or rollback. No vault-connected command or live spike was run.
+- The partial contents of `wp0-run-1`; it remains untouched and is not a baseline.
+
+#### Needs approval
+- Harry: authorize continuation after the missing Python dependency failure. The `mcp` package was not installed, and no retry was attempted.
+- Harry: remove the partial `scripts\spikes\baselines\wp0-run-1` folder.
+
+#### Commands executed in this continuation
+```text
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-canonicalize-check-output.ps1
+pwsh -NoProfile -File .\scripts\spikes\capture-check-baseline.ps1 -OutputDirectory .\scripts\spikes\baselines\wp0-run-2
+pwsh -NoProfile -File .\scripts\spikes\capture-check-baseline.ps1 -OutputDirectory .\scripts\spikes\baselines\wp0-run-3
+pwsh -NoProfile -File .\scripts\spikes\test-built-in-list-plan.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-approval-file-link.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-apply.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-encoding.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-cycle6.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-plan-matching.ps1
+python -B -I .\mcp\test_server.py
+```
+
+#### Exact failed command output
+```text
+Traceback (most recent call last):
+  File "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess\mcp\test_server.py", line 22, in <module>
+    import server  # noqa: E402
+    ^^^^^^^^^^^^^
+  File "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess\mcp\server.py", line 31, in <module>
+    from mcp.server.mcpserver import MCPServer
+ModuleNotFoundError: No module named 'mcp'
+```
+- Exit code: `1`.
+
+#### Commands for Harry
+- Do not run a retry or install a dependency until Harry authorizes continuation after this A8 stop.
+- No vault or bridge command is authorized by this report.
+
+### Report: WP0 configured MCP interpreter run stopped, 2026-11-15 19:05:43 -05:00
+
+#### Changes made
+- Added this stop report to [PROGRESS.md](./PROGRESS.md).
+- No implementation, schema, blueprint, or test code was changed in this continuation.
+- Confirmed the configured virtual-environment interpreter exists and ran the MCP test suite with `-B`; no package was installed and the repo cache was not written.
+- No vault connection or bridge operation was performed.
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| `.mcp.json` command | Confirmed: `C:\Users\50594893\AppData\Local\MFilesBridge\venv\Scripts\python.exe`. |
+| Interpreter existence | Confirmed: the configured interpreter file exists. |
+| Earlier 11:56 result | Confirmed from the D.1 report: 20 passed, 1 skipped because symbolic-link creation required a privilege. |
+| MCP suite result in configured venv | The test runner reported `Ran 21 tests` and `OK (skipped=1)`, consistent with 20 passed and 1 skipped. |
+| Wrapper count validation | Unexpected: the wrapper counted 2 passed, 0 failed, 1 skipped, then exited 2. A8 stop condition triggered. No retry or revised counter was attempted. |
+
+#### Blockers
+- The top-level PowerShell command exited 2 because its verbose-line counter did not agree with the unittest summary. Per A8, work stopped without retrying or diagnosing the counter.
+- WP0 is incomplete; no later package was started.
+
+#### Not verified
+- The MCP test count through an independently validated counter.
+- WP0 fingerprint-input details, offline plan-builder comparison, and spike-authorization finding.
+- The temporary `LOCALAPPDATA` directory created by the wrapper was not removed because the count assertion failed before cleanup; its generated path was not recorded. No cleanup was attempted.
+- No post-run inspection of the Python cache was performed. The invocation used `-B`.
+
+#### Needs approval
+- Harry: authorize continuation after the count-validation command exited 2. No dependency installation or test retry was performed.
+
+#### Exact command
+```powershell
+$ErrorActionPreference = 'Stop'
+$python = 'C:\Users\50594893\AppData\Local\MFilesBridge\venv\Scripts\python.exe'
+$tempLocalAppData = Join-Path $env:TEMP ('mfilesbridge-mcp-baseline-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $tempLocalAppData | Out-Null
+$originalLocalAppData = $env:LOCALAPPDATA
+$env:LOCALAPPDATA = $tempLocalAppData
+try {
+    $runOutput = @(& $python -B -I .\mcp\test_server.py 2>&1)
+    $exitCode = $LASTEXITCODE
+} finally {
+    if ($null -eq $originalLocalAppData) { Remove-Item Env:\LOCALAPPDATA -ErrorAction SilentlyContinue } else { $env:LOCALAPPDATA = $originalLocalAppData }
+}
+$lines = @($runOutput | ForEach-Object { "$_" })
+$lines | ForEach-Object { Write-Output $_ }
+$passCount = @($lines | Where-Object { $_ -match '\.\.\. ok$' }).Count
+$skipCount = @($lines | Where-Object { $_ -match '\.\.\. skipped\b' }).Count
+$failCount = @($lines | Where-Object { $_ -match '\.\.\. (FAIL|ERROR)$' }).Count
+Write-Output "COUNTS pass=$passCount fail=$failCount skip=$skipCount"
+if ($exitCode -ne 0 -or $passCount -ne 20 -or $failCount -ne 0 -or $skipCount -ne 1 -or -not ($lines -match '^Ran 21 tests in ') -or -not ($lines -match '^OK \(skipped=1\)$')) { exit 2 }
+Remove-Item -LiteralPath $tempLocalAppData -Recurse -Force
+Write-Output 'MCP offline test baseline matches 20 passed, 1 skipped.'
+```
+
+#### Full command output
+```text
+test_apply_without_approval_is_dry_run (__main__.ServerTests.test_apply_without_approval_is_dry_run) ... 2026-11-15 19:05:43,396 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,396 INFO pid=38572 tool bridge_apply done ok=True in 0.0s
+2026-11-15 19:05:43,397 INFO pid=38572 tool bridge_rollback start
+2026-11-15 19:05:43,397 INFO pid=38572 tool bridge_rollback done ok=True in 0.0s
+ok
+test_approval_refusals (__main__.ServerTests.test_approval_refusals) ... 2026-11-15 19:05:43,410 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,411 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+2026-11-15 19:05:43,413 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,414 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+2026-11-15 19:05:43,415 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,416 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+2026-11-15 19:05:43,418 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,420 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+2026-11-15 19:05:43,422 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,422 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+2026-11-15 19:05:43,427 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,428 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+2026-11-15 19:05:43,429 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,430 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+2026-11-15 19:05:43,431 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,432 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+2026-11-15 19:05:43,433 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,434 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+2026-11-15 19:05:43,434 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,434 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+2026-11-15 19:05:43,435 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,436 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+2026-11-15 19:05:43,437 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,438 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+2026-11-15 19:05:43,440 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,442 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+ok
+test_approval_symlink_refused (__main__.ServerTests.test_approval_symlink_refused) ... skipped "symbolic-link creation unavailable: [WinError 1314] A required privilege is not held by the client: 'C:\\\\Users\\\\50594893\\\\AppData\\\\Local\\\\Temp\\\\tmplfl9nv25\\\\local\\\\approvals\\\\79b3fbb3-b3c6-4c91-82d5-d47acb15b6e6.target.json' -> 'C:\\\\Users\\\\50594893\\\\AppData\\\\Local\\\\Temp\\\\tmplfl9nv25\\\\local\\\\approvals\\\\79b3fbb3-b3c6-4c91-82d5-d47acb15b6e6.apply.json'"
+test_approval_symlink_type_refused (__main__.ServerTests.test_approval_symlink_type_refused) ... 2026-11-15 19:05:43,467 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,468 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+ok
+test_argument_whitelist (__main__.ServerTests.test_argument_whitelist) ... ok
+test_blueprint_path_restriction (__main__.ServerTests.test_blueprint_path_restriction) ... 2026-11-15 19:05:43,489 INFO pid=38572 tool bridge_check start
+2026-11-15 19:05:43,489 INFO pid=38572 tool bridge_check done ok=False in 0.0s
+2026-11-15 19:05:43,489 INFO pid=38572 tool bridge_plan start
+2026-11-15 19:05:43,490 INFO pid=38572 tool bridge_plan done ok=False in 0.0s
+2026-11-15 19:05:43,490 INFO pid=38572 tool bridge_check start
+2026-11-15 19:05:43,490 INFO pid=38572 tool bridge_check done ok=False in 0.0s
+2026-11-15 19:05:43,491 INFO pid=38572 tool bridge_plan start
+2026-11-15 19:05:43,491 INFO pid=38572 tool bridge_plan done ok=False in 0.0s
+2026-11-15 19:05:43,491 INFO pid=38572 tool bridge_check start
+2026-11-15 19:05:43,494 INFO pid=38572 tool bridge_check done ok=False in 0.0s
+2026-11-15 19:05:43,494 INFO pid=38572 tool bridge_plan start
+2026-11-15 19:05:43,495 INFO pid=38572 tool bridge_plan done ok=False in 0.0s
+2026-11-15 19:05:43,496 INFO pid=38572 tool bridge_check start
+2026-11-15 19:05:43,497 INFO pid=38572 tool bridge_check done ok=False in 0.0s
+2026-11-15 19:05:43,497 INFO pid=38572 tool bridge_plan start
+2026-11-15 19:05:43,499 INFO pid=38572 tool bridge_plan done ok=False in 0.0s
+2026-11-15 19:05:43,499 INFO pid=38572 tool bridge_check start
+2026-11-15 19:05:43,499 INFO pid=38572 tool bridge_check done ok=False in 0.0s
+2026-11-15 19:05:43,499 INFO pid=38572 tool bridge_plan start
+2026-11-15 19:05:43,500 INFO pid=38572 tool bridge_plan done ok=False in 0.0s
+2026-11-15 19:05:43,500 INFO pid=38572 tool bridge_check start
+2026-11-15 19:05:43,501 INFO pid=38572 tool bridge_check done ok=False in 0.0s
+2026-11-15 19:05:43,501 INFO pid=38572 tool bridge_plan start
+2026-11-15 19:05:43,503 INFO pid=38572 tool bridge_plan done ok=False in 0.0s
+2026-11-15 19:05:43,503 INFO pid=38572 tool bridge_check start
+2026-11-15 19:05:43,504 INFO pid=38572 tool bridge_check done ok=False in 0.0s
+2026-11-15 19:05:43,504 INFO pid=38572 tool bridge_plan start
+2026-11-15 19:05:43,506 INFO pid=38572 tool bridge_plan done ok=False in 0.0s
+2026-11-15 19:05:43,506 INFO pid=38572 tool bridge_check start
+2026-11-15 19:05:43,509 INFO pid=38572 tool bridge_check done ok=False in 0.0s
+2026-11-15 19:05:43,510 INFO pid=38572 tool bridge_plan start
+2026-11-15 19:05:43,512 INFO pid=38572 tool bridge_plan done ok=False in 0.0s
+2026-11-15 19:05:43,513 INFO pid=38572 tool bridge_check start
+2026-11-15 19:05:43,514 INFO pid=38572 tool bridge_check done ok=True in 0.0s
+ok
+test_bridge_status_reports_writes_enabled (__main__.ServerTests.test_bridge_status_reports_writes_enabled) ... 2026-11-15 19:05:43,521 INFO pid=38572 tool bridge_status start
+2026-11-15 19:05:43,522 INFO pid=38572 tool bridge_status done ok=True in 0.0s
+2026-11-15 19:05:43,522 INFO pid=38572 tool bridge_status start
+2026-11-15 19:05:43,522 INFO pid=38572 tool bridge_status done ok=True in 0.0s
+ok
+test_child_start_failure_reported (__main__.ServerTests.test_child_start_failure_reported) ... 2026-11-15 19:05:43,533 INFO pid=38572 tool bridge_check start
+2026-11-15 19:05:43,534 ERROR pid=38572 Child check could not run
+Traceback (most recent call last):
+  File "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess\mcp\server.py", line 290, in _run_script
+    completed = _run_child(args, TIMEOUTS[timeout_key])
+  File "C:\Users\50594893\AppData\Local\Programs\Python\Python313\Lib\unittest\mock.py", line 1169, in __call__
+    return self._mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "C:\Users\50594893\AppData\Local\Programs\Python\Python313\Lib\unittest\mock.py", line 1173, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "C:\Users\50594893\AppData\Local\Programs\Python\Python313\Lib\unittest\mock.py", line 1234, in _execute_mock_call
+    raise effect
+OSError: no pwsh
+2026-11-15 19:05:43,538 INFO pid=38572 tool bridge_check done ok=False in 0.0s
+ok
+test_item_cap (__main__.ServerTests.test_item_cap) ... 2026-11-15 19:05:43,548 INFO pid=38572 tool bridge_plan start
+2026-11-15 19:05:43,549 INFO pid=38572 tool bridge_plan done ok=True in 0.0s
+ok
+test_never_builds_a_shell_string (__main__.ServerTests.test_never_builds_a_shell_string) ... 2026-11-15 19:05:43,567 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,568 INFO pid=38572 tool bridge_apply done ok=True in 0.0s
+ok
+test_nonzero_exit_is_not_ok (__main__.ServerTests.test_nonzero_exit_is_not_ok) ... 2026-11-15 19:05:43,582 INFO pid=38572 tool bridge_readback start
+2026-11-15 19:05:43,582 INFO pid=38572 tool bridge_readback done ok=False in 0.0s
+ok
+test_output_cap (__main__.ServerTests.test_output_cap) ... 2026-11-15 19:05:43,597 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,598 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+ok
+test_plan_id_validation (__main__.ServerTests.test_plan_id_validation) ... 2026-11-15 19:05:43,605 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,605 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+2026-11-15 19:05:43,605 INFO pid=38572 tool bridge_readback start
+2026-11-15 19:05:43,605 INFO pid=38572 tool bridge_readback done ok=False in 0.0s
+2026-11-15 19:05:43,605 INFO pid=38572 tool bridge_rollback start
+2026-11-15 19:05:43,605 INFO pid=38572 tool bridge_rollback done ok=False in 0.0s
+2026-11-15 19:05:43,605 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,605 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+2026-11-15 19:05:43,606 INFO pid=38572 tool bridge_readback start
+2026-11-15 19:05:43,606 INFO pid=38572 tool bridge_readback done ok=False in 0.0s
+2026-11-15 19:05:43,606 INFO pid=38572 tool bridge_rollback start
+2026-11-15 19:05:43,606 INFO pid=38572 tool bridge_rollback done ok=False in 0.0s
+2026-11-15 19:05:43,606 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,606 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+2026-11-15 19:05:43,606 INFO pid=38572 tool bridge_readback start
+2026-11-15 19:05:43,606 INFO pid=38572 tool bridge_readback done ok=False in 0.0s
+2026-11-15 19:05:43,606 INFO pid=38572 tool bridge_rollback start
+2026-11-15 19:05:43,606 INFO pid=38572 tool bridge_rollback done ok=False in 0.0s
+2026-11-15 19:05:43,606 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,607 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+2026-11-15 19:05:43,607 INFO pid=38572 tool bridge_readback start
+2026-11-15 19:05:43,607 INFO pid=38572 tool bridge_readback done ok=False in 0.0s
+2026-11-15 19:05:43,608 INFO pid=38572 tool bridge_rollback start
+2026-11-15 19:05:43,608 INFO pid=38572 tool bridge_rollback done ok=False in 0.0s
+2026-11-15 19:05:43,608 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,608 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+2026-11-15 19:05:43,609 INFO pid=38572 tool bridge_readback start
+2026-11-15 19:05:43,609 INFO pid=38572 tool bridge_readback done ok=False in 0.0s
+2026-11-15 19:05:43,609 INFO pid=38572 tool bridge_rollback start
+2026-11-15 19:05:43,609 INFO pid=38572 tool bridge_rollback done ok=False in 0.0s
+2026-11-15 19:05:43,609 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,609 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+2026-11-15 19:05:43,610 INFO pid=38572 tool bridge_readback start
+2026-11-15 19:05:43,610 INFO pid=38572 tool bridge_readback done ok=False in 0.0s
+2026-11-15 19:05:43,610 INFO pid=38572 tool bridge_rollback start
+2026-11-15 19:05:43,610 INFO pid=38572 tool bridge_rollback done ok=False in 0.0s
+2026-11-15 19:05:43,610 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,610 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+2026-11-15 19:05:43,611 INFO pid=38572 tool bridge_readback start
+2026-11-15 19:05:43,611 INFO pid=38572 tool bridge_readback done ok=False in 0.0s
+2026-11-15 19:05:43,611 INFO pid=38572 tool bridge_rollback start
+2026-11-15 19:05:43,611 INFO pid=38572 tool bridge_rollback done ok=False in 0.0s
+ok
+test_rollback_approval_bound_to_journal (__main__.ServerTests.test_rollback_approval_bound_to_journal) ... 2026-11-15 19:05:43,624 INFO pid=38572 tool bridge_rollback start
+2026-11-15 19:05:43,627 INFO pid=38572 tool bridge_rollback done ok=False in 0.0s
+ok
+test_rollback_junction_refused (__main__.ServerTests.test_rollback_junction_refused) ... 2026-11-15 19:05:43,638 INFO pid=38572 tool bridge_rollback start
+2026-11-15 19:05:43,639 INFO pid=38572 tool bridge_rollback done ok=False in 0.0s
+ok
+test_timeout (__main__.ServerTests.test_timeout) ... 2026-11-15 19:05:43,650 INFO pid=38572 tool vault_status start
+2026-11-15 19:05:43,651 ERROR pid=38572 Child apply timed out after 120s
+2026-11-15 19:05:43,651 INFO pid=38572 tool vault_status done ok=False in 0.0s
+ok
+test_tool_exception_is_contained (__main__.ServerTests.test_tool_exception_is_contained) ... 2026-11-15 19:05:43,658 INFO pid=38572 tool vault_status start
+2026-11-15 19:05:43,658 ERROR pid=38572 tool vault_status failed after 0.0s
+Traceback (most recent call last):
+  File "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess\mcp\server.py", line 353, in wrapper
+    result = func(*args, **kwargs)
+  File "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess\mcp\server.py", line 388, in vault_status
+    result = _run_script("apply", ["-Status", "-Json"], "status")
+  File "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess\mcp\server.py", line 290, in _run_script
+    completed = _run_child(args, TIMEOUTS[timeout_key])
+  File "C:\Users\50594893\AppData\Local\Programs\Python\Python313\Lib\unittest\mock.py", line 1169, in __call__
+    return self._mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "C:\Users\50594893\AppData\Local\Programs\Python\Python313\Lib\unittest\mock.py", line 1173, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "C:\Users\50594893\AppData\Local\Programs\Python\Python313\Lib\unittest\mock.py", line 1234, in _execute_mock_call
+    raise effect
+RuntimeError: boom
+ok
+test_tool_list (__main__.ServerTests.test_tool_list) ... ok
+test_utf8_child_output_and_invalid_bytes (__main__.ServerTests.test_utf8_child_output_and_invalid_bytes) ... 2026-11-15 19:05:43,683 INFO pid=38572 tool bridge_plan start
+2026-11-15 19:05:43,685 INFO pid=38572 tool bridge_plan done ok=True in 0.0s
+2026-11-15 19:05:43,686 INFO pid=38572 tool bridge_plan start
+2026-11-15 19:05:43,688 INFO pid=38572 tool bridge_plan done ok=False in 0.0s
+ok
+test_valid_approval_passes_apply_and_file (__main__.ServerTests.test_valid_approval_passes_apply_and_file) ... 2026-11-15 19:05:43,698 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,699 INFO pid=38572 tool bridge_apply done ok=True in 0.0s
+2026-11-15 19:05:43,702 INFO pid=38572 tool bridge_rollback start
+2026-11-15 19:05:43,703 INFO pid=38572 tool bridge_rollback done ok=True in 0.0s
+ok
+test_writes_disabled_refused (__main__.ServerTests.test_writes_disabled_refused) ... 2026-11-15 19:05:43,714 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,714 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+2026-11-15 19:05:43,717 INFO pid=38572 tool bridge_rollback start
+2026-11-15 19:05:43,717 INFO pid=38572 tool bridge_rollback done ok=False in 0.0s
+2026-11-15 19:05:43,717 INFO pid=38572 tool bridge_apply start
+2026-11-15 19:05:43,717 INFO pid=38572 tool bridge_apply done ok=False in 0.0s
+ok
+
+----------------------------------------------------------------------
+Ran 21 tests in 0.335s
+
+OK (skipped=1)
+2026-11-15 19:05:43,721 INFO pid=38572 Server process exiting (pid 38572)
+COUNTS pass=2 fail=0 skip=1
+```
+- Exit code: `2`.
+
+#### Commands for Harry
+- No retry or corrected count command is provided; continuation is stopped under A8.
+- No dependency installation, vault command, or bridge command is authorized by this report.
+
+### Report: Step WP0 - Offline baseline, 2026-11-15 19:09:21 -05:00
+
+#### Changes made
+- Added this completed WP0 report to [PROGRESS.md](./PROGRESS.md).
+- Added test-support scripts for raw/canonical checker capture, exact `startedAt` removal, the canonicalizer test, and offline planner validation-result capture. No bridge implementation, schema, blueprint, PRD, or existing test was changed.
+- Saved two pre-implementation baseline runs under `scripts\spikes\baselines\wp0-run-2` and `wp0-run-3`. The partial `wp0-run-1` is untouched, is not a baseline, and Harry will remove it.
+- The original checker stdout is preserved unchanged in each `raw` directory. Canonical output removes only the `startedAt` JSON property and its separator; every other byte is preserved.
+- No vault connection, approval file, apply, rollback, commit, push, or `git add` was used.
+
+#### Reflection results
+
+| Baseline item | Result |
+|---|---|
+| Commit | Confirmed: `09d30c037970377bad3f06bdc206ff09a7731f7d`. |
+| Initial `git status --short` | ` M docs/stepsTodemo.md`; `?? IngestionPropertiesMfiles/`; `?? IngestionPropertyDeploy/`; `?? blueprints/acme-demo-1.0.json`; `?? cycle6.txt`; `?? docs/PRD_MFiles_Workflow_Bridge_v2.1.md`; `?? docs/d53-run2.txt`; `?? mcp/__pycache__/`. |
+| Corrected protected-source precondition, before creating WP0 files | Confirmed: no modified, added, deleted, or untracked source file under `scripts\`, `mcp\`, `schema\`, or `blueprints\demo-acme\`. The untracked `mcp\__pycache__\server.cpython-313.pyc` was excluded as authorized and left untouched. |
+| Checker baselines | 22 JSON inputs in each run: approved blueprint, valid fixture, and 20 negative fixtures. |
+| Checker determinism | Confirmed: 22 canonical files compared; all 22 byte-identical; 0 differed. Only `startedAt` was excluded. |
+| Offline planner outputs | 20 validation-error results captured for checker-invalid fixtures in each run. Both valid blueprints were not planned because a full plan requires a vault inventory. |
+| Planner determinism | Confirmed: all 20 canonical error results and the two manifests are byte-identical across runs. Only `startedAt` was excluded. |
+| MCP interpreter | `.mcp.json` configures `C:\Users\50594893\AppData\Local\MFilesBridge\venv\Scripts\python.exe`; the file exists. No packages were installed. |
+| MCP baseline | Process exit code `0`; output contains `Ran 21 tests in 0.261s`; output contains `OK (skipped=1)`. This is 20 passed and 1 skipped. The skip is the real symbolic-link test, which requires a privilege unavailable on this machine. |
+| Earlier MCP wrapper | The prior wrapper's pass-line counter was invalid because verbose lines interleave with server logging. Its unittest summary was valid; the corrected run above uses only the approved process-exit and summary-line checks. |
+
+**Fingerprint implementation inspected in `scripts\bridge-plan.ps1`**
+
+| Record category | Fields and inclusion rule |
+|---|---|
+| `matched` | For candidates of `valueList`, `objectType`, `propertyDef`, `workflow`, or `class`: `kind`, `vaultId` (candidate ID), normalized `name`, normalized `aliases`, and `definition` from `Get-RecordDefinition`. |
+| `create-inventory` | For each inventory kind being created: `kind`, `vaultId` (inventory ID), normalized `name`, and normalized `aliases`. If either a `valueList` or `objectType` is created, both corresponding inventories are included. |
+| Hash input | Compact JSON record strings are made unique, sorted with ordinal comparison, serialized as compact JSON (`[]` when empty), UTF-8 encoded, and hashed with SHA-256; the returned hex is lowercase. |
+
+| Matched-kind definition | Definition fields inspected |
+|---|---|
+| Value list | `builtIn`; or `external`; for non-external lists, values sorted by normalized name and ID, each containing ID and normalized name. |
+| Object type | Normalized plural name, `realObjectType`, and `external`. |
+| Property definition | Integer data type, `basedOnValueList`, and value-list ID. |
+| Workflow | States and transitions sorted by normalized name and ID; state IDs/names/aliases; transition IDs/names/aliases/from/to/trigger mode. |
+| Class | Object type, workflow, `forceWorkflow`, and property ID/required pairs sorted by property ID; the existing system-property IDs are excluded by the current helper. |
+
+No actual fingerprint input records or valid-plan fingerprint were captured: the planner calls `Get-Inventory $vault` and reads vault-backed definitions before `Get-Fingerprint`. Those inputs are **not comparable offline; Harry's regression plan needed**. The 20 captured planner results are validation-error outputs, not full plans.
+
+**Spike-authorization finding**
+- PRD D50-D53 authorize only the specifically bounded earlier structure, data-type, workflow/link, and class/object-type throwaway spikes. They do not authorize a live spike for the capabilities in this task.
+- This task permits offline work only. Its A4 addendum permits writing an entry-transition spike blueprint but explicitly forbids running a live spike; the entry-transition apply guard stays closed and the capability cannot exceed Level 2 here.
+- Implicit-class association rollback and group membership planning remain offline fixture/mock work only. Real member resolution, apply, readback, and rollback remain unverified and require a separately approved vault test.
+- D55 is not live-spike authorization for account provisioning. That capability remains design-only pending the required design approval and D55 conditions.
+
+#### Offline test results
+
+| Test suite | Interpreter and result |
+|---|---|
+| `test-built-in-list-plan.ps1` | PowerShell 7; passed. |
+| `test-approval-file-link.ps1` | PowerShell 7; passed. Real symbolic-link creation was skipped for missing Administrator privilege; mocked link decisions and a real junction were tested. |
+| `test-apply.ps1` | PowerShell 7; all reported apply, workflow, class, approval, readback, and rollback tests passed. |
+| `test-encoding.ps1` | PowerShell 7; all 11 reported cases passed. |
+| `test-cycle6.ps1` | PowerShell 7; 25 passed, 0 failed. |
+| `test-plan-matching.ps1` | PowerShell 7; all reported matching, class-association, implicit-item, and workflow cases passed. |
+| `test-canonicalize-check-output.ps1` | PowerShell 7; passed for the exact ISO timestamp in first, middle, and last property positions. |
+| `mcp\test_server.py` | Configured venv Python with `-B -I`; exit 0, `Ran 21 tests`, `OK (skipped=1)`. |
+
+The configured interpreter test used a temporary `LOCALAPPDATA` directory `C:\Users\50594893\AppData\Local\Temp\mfilesbridge-mcp-baseline-e4e087ae95fb4a139706055df89c5bdc`, removed in the command's `finally` block. The previous failed-wrapper folder `C:\Users\50594893\AppData\Local\Temp\mfilesbridge-mcp-baseline-c0f8b04315bf48b6b6b56092d4f4ebaa` was identified and left untouched as requested.
+
+#### Blockers
+- No WP0 blocker remains. Full valid-plan/fingerprint behavior remains out of scope for offline comparison and is called out above.
+
+#### Not verified
+- Any valid live plan, live fingerprint, vault connection, live spike, apply, readback, rollback, or real OneDrive placeholder behavior.
+- Actual symlink creation and refusal on this machine; the MCP test skipped its real symlink case because Windows reported WinError 1314.
+- The contents of the partial `wp0-run-1` folder; it was not inspected.
+
+#### Needs approval
+- No vault-connected action is authorized by WP0. Any future live spike or vault plan requires its own approval and the CLAUDE.md preconditions.
+
+#### Commands and interpreter requirements
+- PowerShell 7 for bridge PowerShell tests:
+  ```text
+  pwsh -NoProfile -File .\scripts\spikes\test-built-in-list-plan.ps1
+  pwsh -NoProfile -File .\scripts\spikes\test-approval-file-link.ps1
+  pwsh -NoProfile -File .\scripts\spikes\test-apply.ps1
+  pwsh -NoProfile -File .\scripts\spikes\test-encoding.ps1
+  pwsh -NoProfile -File .\scripts\spikes\test-cycle6.ps1
+  pwsh -NoProfile -File .\scripts\spikes\test-plan-matching.ps1
+  pwsh -NoProfile -File .\scripts\spikes\test-canonicalize-check-output.ps1
+  ```
+- MCP tests must use the configured venv interpreter, not system Python:
+  ```text
+  & 'C:\Users\50594893\AppData\Local\MFilesBridge\venv\Scripts\python.exe' -B -I .\mcp\test_server.py
+  ```
+  Set `LOCALAPPDATA` to a temporary directory for the run and clean that directory in `finally`.
+- Checker baselines:
+  ```text
+  pwsh -NoProfile -File .\scripts\spikes\capture-check-baseline.ps1 -OutputDirectory .\scripts\spikes\baselines\wp0-run-2
+  pwsh -NoProfile -File .\scripts\spikes\capture-check-baseline.ps1 -OutputDirectory .\scripts\spikes\baselines\wp0-run-3
+  ```
+- Offline planner validation baselines:
+  ```text
+  pwsh -NoProfile -File .\scripts\spikes\capture-offline-plan-baseline.ps1 -RunDirectory .\scripts\spikes\baselines\wp0-run-2
+  pwsh -NoProfile -File .\scripts\spikes\capture-offline-plan-baseline.ps1 -RunDirectory .\scripts\spikes\baselines\wp0-run-3
+  ```
+- No command to connect to a vault or perform a live spike is authorized by WP0.
+
+### Report: WP0 continuation precondition stopped, 2026-11-15 18:47:14 -05:00
+
+#### Changes made
+- Added this precondition-stop report to [PROGRESS.md](./PROGRESS.md).
+- No baseline script or output was created. No code, schema, blueprint, or test was changed.
+- No vault connection, bridge command, test, apply, rollback, commit, push, or `git add` was run.
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| `git rev-parse HEAD` | Confirmed: `09d30c037970377bad3f06bdc206ff09a7731f7d`, as required. |
+| Protected-path status | Failed the newly authorized precondition: one untracked file is present under `mcp\`, `mcp\__pycache__\server.cpython-313.pyc`. |
+| Baseline and tests | Not run. |
+
+#### Blockers
+- Harry's latest continuation instruction requires no modified, added, or deleted files under `scripts\`, `mcp\`, `schema\`, or `blueprints\demo-acme\`. The untracked cache file means that condition fails. The earlier cache waiver conflicts with this newer precondition; this report follows the newer instruction.
+- WP0 remains incomplete. No further work was started.
+
+#### Not verified
+- No checker baseline, canonicalization step, determinism comparison, offline test, fingerprint-input baseline, or spike-authorization finding.
+- No changes were made to or cleanup attempted on the cache file.
+
+#### Needs approval
+- Harry: resolve the protected-path precondition for the existing `mcp\__pycache__\server.cpython-313.pyc` and authorize continuation. No cache cleanup was attempted.
+
+#### Exact command
+```powershell
+$commit = (git rev-parse HEAD).Trim(); if ($LASTEXITCODE -ne 0) { throw 'git rev-parse HEAD failed' }; $status = @(git status --porcelain=v1 --untracked-files=all); if ($LASTEXITCODE -ne 0) { throw 'git status failed' }; $protected = @($status | Where-Object { $_ -match '^.{2}\s+(scripts[\\/]|mcp[\\/]|schema[\\/]|blueprints[\\/]demo-acme[\\/])' }); Write-Output "HEAD=$commit"; Write-Output 'PROTECTED_STATUS_BEGIN'; $protected; Write-Output 'PROTECTED_STATUS_END'; if ($commit -cne '09d30c037970377bad3f06bdc206ff09a7731f7d' -or $protected.Count -gt 0) { exit 2 }
+```
+
+#### Full command output
+```text
+HEAD=09d30c037970377bad3f06bdc206ff09a7731f7d
+PROTECTED_STATUS_BEGIN
+?? mcp/__pycache__/server.cpython-313.pyc
+PROTECTED_STATUS_END
+```
+- Exit code: `2`.
+
+#### Commands for Harry
+- No rerun command is provided; continuation is stopped at the failed precondition.
+- No vault or bridge command is authorized by this report.
+
+### Report: WP0 baseline capture stopped on canonicalizer error, 2026-11-15 18:49:42 -05:00
+
+#### Changes made
+- Added this stop report to [PROGRESS.md](./PROGRESS.md).
+- Added three WP0 test-support scripts: `capture-check-baseline.ps1`, `canonicalize-check-output.ps1`, and `test-canonicalize-check-output.ps1`.
+- The scripts passed `scripts\check-ascii.ps1`. `Parser::ParseFile` reported zero errors for each script, and the scan for `$variable:` found no matches.
+- The focused canonicalization test passed for `startedAt` in first, middle, and last property positions, preserving every other byte.
+- The first capture run created a partial output folder. It was not inspected, retried, or cleaned up.
+- No bridge implementation, schema, blueprint, or vault was changed or accessed.
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| Corrected WP0 precondition | Confirmed: HEAD is `09d30c037970377bad3f06bdc206ff09a7731f7d`; no modified, added, deleted, or untracked source file was reported under `scripts\`, `mcp\`, `schema\`, or `blueprints\demo-acme\`. The untracked `mcp\__pycache__\server.cpython-313.pyc` was excluded under Harry's correction and left untouched. |
+| Capture script syntax | Confirmed: zero parser errors before execution. |
+| Canonicalizer unit test | Confirmed: passed for first, middle, and last property positions. |
+| Checker baseline | Not completed. The first capture run stopped at the canonicalizer error below. No deterministic comparison was run. |
+
+#### Blockers
+- A8 stop condition triggered: the capture command returned an error while canonicalizing the checker output. No retry, inspection, or cleanup was attempted; no second capture run or later package was started.
+- The exact cause of the `startedAt` type check failure is not verified.
+- WP0 remains incomplete.
+
+#### Not verified
+- Whether a partial raw output file exists in `scripts\spikes\baselines\wp0-run-1`; it was not inspected.
+- Any checker baseline, two-run determinism comparison, existing offline test, fingerprint-input baseline, or plan-builder output.
+- Whether another field varies between unchanged checker runs.
+
+#### Needs approval
+- Harry: authorize continuation after the canonicalizer error. The partial output remains untouched.
+
+#### Exact command that failed
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\capture-check-baseline.ps1 -OutputDirectory .\scripts\spikes\baselines\wp0-run-1
+```
+
+#### Full command output
+```text
+System.Threading.Tasks.VoidTaskResult
+Exception: C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess\scripts\spikes\canonicalize-check-output.ps1:33
+Line |
+  33 |      throw 'Checker output must contain exactly one top-level string s …
+     |      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Checker output must contain exactly one top-level string startedAt field.
+```
+- Exit code: `1`.
+
+#### Commands for Harry
+- No rerun command is provided because A8 requires waiting after this unexpected command error.
+- No vault or bridge command is authorized by this report.
+
+### Report: WP1 offline API reflection, 2026-11-15 19:25:10 -05:00
+
+#### Changes made
+- Added `scripts\spikes\reflect-acme-capabilities.ps1`. It loads only `Interop.MFilesAPI.dll`, creates no COM object, and connects to no server or vault.
+- Updated the offline reflection table in [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md) with exact signatures, enum members and numeric values, absent-member findings, and the evidence boundary: “signature confirmed; runtime behaviour not verified.”
+- Corrected the numeric-condition API statement: `IStateAdmin.Preconditions` returns `StateConditions`; the probed `StateConditions.PropertyConditionsDefinition` member is absent. No alternate surface was inferred.
+- Recorded the icon finding in the reflection table only; state icons remain outside this build block. No icon design change was made.
+- No implementation, schema, blueprint, checklist, or PRD was changed. No vault operation, approval, commit, push, or `git add` was performed.
+
+#### Reflection results
+
+| Required capability area | Confirmed signatures |
+|---|---|
+| Implicit-class properties | `IObjectClassAdmin.AssociatedPropertyDefs:AssociatedPropertyDefs {get;set}`; `IVaultClassOperations.GetObjectClassesAdmin(in Int32):ObjectClassesAdmin`; `GetObjectClass(in Int32):ObjectClass`; `UpdateObjectClassAdmin(in ObjectClassAdmin):Void`; `GetObjectClassIDByAlias(in String):Int32`; `IAssociatedPropertyDefs.Add(in Int32, in AssociatedPropertyDef):Void`; `IAssociatedPropertyDef.PropertyDef:Int32 {get;set}`; `Required:Boolean {get;set}`. |
+| Entry transition | `IStateTransition.FromState:Int32 {get;set}`; `ToState:Int32 {get;set}`; `Name:String {get;set}`; `TriggerMode:MFAutoStateTransitionMode {get;set}`; `IStateTransitions.Add(in Int32, in StateTransition):Void`; `Remove(in Int32):Void`; `IWorkflowAdmin.StateTransitions:StateTransitions {get;set}`; `IVaultWorkflowOperations.GetWorkflowAdmin(in Int32):WorkflowAdmin`; `UpdateWorkflowAdmin(in WorkflowAdmin):WorkflowAdmin`. |
+| Groups with existing members | `IUserGroup.Name:String {get;set}`; `Members:IDs {get;set}`; `AddMember(in Int32):Void`; `RemoveMember(in Int32):Void`; `IUserGroupAdmin.UserGroup:UserGroup {get;set}`; `IVaultUserGroupOperations.GetUserGroupList():KeyNamePairs`; `GetUserGroupAdmin(in Int32):UserGroupAdmin`; `AddUserGroupAdmin(in UserGroupAdmin):UserGroupAdmin`; `UpdateUserGroupAdmin(in UserGroupAdmin):Void`; `RemoveUserGroupAdmin(in Int32):Void`; `IVaultUserOperations.GetUserList():KeyNamePairs`; `IKeyNamePairs.Count:Int32 {get}`; `Item[Int32]:KeyNamePair {get}` and `get_Item(in Int32):KeyNamePair`; `IKeyNamePair.Key:Int32 {get}`; `Name:String {get}`; `IVaultUserOperationsEx.AddMemberToUserGroup(in Int32,in Int32):Void`; `RemoveMemberFromUserGroup(in Int32,in Int32):Void`. |
+
+| Record-only finding | Result |
+|---|---|
+| State conditions | `IStateAdmin.Preconditions:StateConditions {get;set}` is present; `StateConditions.PropertyConditionsDefinition` is absent. This capability is outside WP2-WP4. |
+| Transition conditions and ACL | `IStateTransition.TriggerCriteria:SearchConditions {get;set}` and `AccessControlList:AccessControlList {get;set}` are present. `IAccessControlEntry` has `IsGroup:Boolean`, `UserOrGroupID:Int32`, and `ReadPermission`, `EditPermission`, `ChangePermissionsPermission:MFPermission`, all get/set. |
+| Other workflow actions | Assignment, notification, PDF, check-in/out, trigger-day, action-definition, set-properties, and delete properties listed in the design table are present with their exact types. Runtime behavior is not verified. |
+| Icons | `IValueListItem.Icon:Byte[] {get;set}` and `GetIconAsPNG(in Int32,in Int32):Byte[]` are present. `IVaultValueListItemOperations.GetIconAsPNG` is absent; the probed `Icon`, `Image`, and `Picture` properties are absent on `IValueListItems`, `IVaultValueListItemOperations`, `IStateAdmin`, and `IWorkflowAdmin`. `IValueListAdmin` and `IStateTransitionAdmin` types are absent. |
+| User-name lookup | `IVaultUserOperations.GetUserIDByName` and `IVaultUserOperationsEx.GetUserIDByName` are absent. `IVaultUserOperationsEx.SearchForUserAccount(in String):UserAccounts` is present; matching behavior is unverified. |
+| D55 account operations | Server and vault login interfaces both expose Add/Get/Get-list/Remove/Modify and password update/hash methods; vault user methods include Add/Add-or-undelete/Get-list/Get/Get-login-account/Remove. `IUserAccount.LoginName:String {get;set}` and `ILoginAccount.AccountType:MFLoginAccountType {get;set}` are present. Extension-authentication signatures are recorded in the design table. All are record-only; no operation was called. |
+
+| Enum | Members and numeric values |
+|---|---|
+| `MFAuthType` | `MFAuthTypeUnknown=0`, `MFAuthTypeLoggedOnWindowsUser=1`, `MFAuthTypeSpecificWindowsUser=2`, `MFAuthTypeSpecificMFilesUser=3` |
+| `MFLoginAccountType` | `MFLoginAccountTypeMFiles=1`, `MFLoginAccountTypeWindows=2` |
+| `MFAutoStateTransitionMode` | `MFASTModeNone=0`, `MFASTModeRelativeTime=1`, `MFASTModeAssignmentCompleteOne=2`, `MFASTModeAssignmentCompleteAll=3`, `MFASTModeCriteriaFulfilled=4`, `MFASTModeAllowedByScript=5`, `MFASTMModeAssignmentComplete=6`, `MFASTModeAssignmentComplete=6`, `MFASTModeAssignmentRejected=7` |
+| `MFConditionType` | `MFConditionTypeEqual=1`, `NotEqual=2`, `GreaterThan=3`, `LessThan=4`, `GreaterThanOrEqual=5`, `LessThanOrEqual=6`, `Contains=7`, `DoesNotContain=8`, `StartsWith=9`, `DoesNotStartWith=10`, `MatchesWildcardPattern=11`, `DoesNotMatchWildcardPattern=12`, `IsMissing=13`, `IsNotMissing=14`, `StartsWithAtWordBoundary=15`, `ContainsAnyBitwise=16`, `DoesNotContainAnyBitwise=17` (members carry the `MFConditionType` prefix in the interop). |
+| `MFDataType` | `MFDatatypeUninitialized=0`, `MFDatatypeText=1`, `MFDatatypeInteger=2`, `MFDatatypeFloating=3`, `MFDatatypeDate=5`, `MFDatatypeTime=6`, `MFDatatypeTimestamp=7`, `MFDatatypeBoolean=8`, `MFDatatypeLookup=9`, `MFDatatypeMultiSelectLookup=10`, `MFDatatypeInteger64=11`, `MFDatatypeFILETIME=12`, `MFDatatypeMultiLineText=13`, `MFDatatypeACL=14` |
+| `MFObjectAccess` | `MFObjectAccessNone=0`, `MFObjectAccessRead=1`, `MFObjectAccessEdit=2`, `MFObjectAccessChangePermissions=4`, `MFObjectAccessDelete=8`, `MFObjectAccessAttachObjects=16` |
+| `MFUserOrUserGroupType` | `MFUserOrUserGroupTypeUnknown=0`, `MFUserOrUserGroupTypeUserAccount=1`, `MFUserOrUserGroupTypeUserGroup=2`, `MFUserOrUserGroupTypePseudoUser=3`, `MFUserOrUserGroupTypePropertyBasedPseudoUser=4` |
+| `MFPermission` | `MFPermissionDeny=0`, `MFPermissionAllow=1`, `MFPermissionNotSet=2` |
+| `MFLicenseType` | `MFLicenseTypeNone=0`, `MFLicenseTypeNamedUserLicense=1`, `MFLicenseTypeConcurrentUserLicense=2`, `MFLicenseTypeReadOnlyLicense=3` |
+| `MFLoginServerRole` | `MFLoginServerRoleNone=0`, `MFLoginServerRoleSystemAdministrator=1`, `MFLoginServerRoleVaultCreator=2`, `MFLoginServerRoleBackupOperator=4`, `MFLoginServerRoleLogIn=8` |
+| `MFUserAccountVaultRole` | `MFUserAccountVaultRoleNone=0`, `FullControl=1`, `LogIn=2`, `CreateObjects=4`, `SeeAllObjects=8`, `UndeleteObjects=16`, `DestroyObjects=32`, `ForceUndoCheckout=64`, `ChangeObjectSecurity=128`, `ChangeMetadataStructure=256`, `ManageUserAccounts=512`, `InternalUser=1024`, `ManageTraditionalFolders=2048`, `DefineTemplates=4096`, `ManageCommonViews=8192`, `ManageWorkflows=16384`, `CannotManagePrivateViews=32768`, `DefaultRoles=3078` (members carry the `MFUserAccountVaultRole` prefix in the interop). |
+| `MFExtensionAuthenticationSpecialUserType` | `MFExtensionAuthenticationSpecialUserTypeNone=0`, `Common=1`, `Indexer=2`, `Permissions=3` (members carry the full enum prefix in the interop). |
+
+All reflected signatures and enum values above are confirmed from the loaded assembly; runtime behavior is not verified. The full names, return types, parameter types, property accessors, and prefixed enum names are in the linked design reflection table.
+
+#### Blockers
+- None for WP1 or the required WP2-WP4 reflection probes: the script ended with `REQUIRED_MEMBERS_PRESENT`.
+- The absent icon operation and state-condition candidate are recorded findings, not blockers for the approved capabilities.
+
+#### Not verified
+- Any runtime behavior, server-side acceptance, live plan, apply, readback, rollback, or M-Files version behavior.
+- The meaning/order of the two integer parameters in the group-membership operations.
+- Whether `KeyNamePair.Name` is the canonical person display name or how `SearchForUserAccount` matches.
+- Any alternate state-condition API surface.
+- No enum numeric value was used to infer behavior.
+
+#### Needs approval
+- No additional approval is needed for offline WP2 work. Entry-transition apply remains guarded until Harry separately approves and the authorized live spike passes. D55 account provisioning remains design-only and requires design approval before any spike or operation.
+
+#### Commands and validation
+- Parser check and ASCII check (PowerShell 7.7.0): parser errors `0`; `scripts\check-ascii.ps1` returned `OK`.
+  ```powershell
+  $path = (Resolve-Path -LiteralPath .\scripts\spikes\reflect-acme-capabilities.ps1).Path
+  $tokens = $null
+  $parseErrors = $null
+  [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$parseErrors) | Out-Null
+  ```
+- Reflection command: `pwsh -NoProfile -File .\scripts\spikes\reflect-acme-capabilities.ps1`; exit code `0`; ended `REQUIRED_MEMBERS_PRESENT`.
+- ASCII command: `pwsh -NoProfile -File .\scripts\check-ascii.ps1`; output `OK`.
+- No vault, apply, rollback, or approval command is authorized by WP1.
+
+### Report: WP2 offline implementation stopped on checker error, 2026-11-15 19:44:44 -05:00
+
+#### Changes made
+- Captured an unchanged-code pre-WP2 run under `scripts\spikes\baselines\wp2-pre\`. It contains 22 raw/canonical checker outputs and 20 offline planner validation outputs; two valid blueprints were not planned because a full plan requires a vault inventory.
+- Confirmed every canonical checker output and offline planner output was byte-identical to both WP0 runs.
+- Began WP2 implementation. Files edited before the stop:
+  - `schema\blueprint-1.0.schema.json`
+  - `scripts\_mfiles-common.ps1`
+  - `scripts\bridge-check.ps1`
+  - `scripts\bridge-plan.ps1`
+  - `scripts\bridge-apply.ps1`
+  - `scripts\spikes\test-plan-matching.ps1`
+  - `scripts\spikes\test-apply.ps1`
+- These edits are incomplete and remain in the worktree. No revert, stage, commit, push, cleanup, PRD edit, vault call, bridge command, or apply/rollback operation was performed.
+
+#### Reflection results
+- No new interop reflection was performed during this WP2 attempt. WP1 results remain in `docs\ACME-FEATURES-DESIGN.md`.
+- The newly requested separate icon-read, icon-assignment, state/value-list relation, server-login, and vault-user reflection rows were not added before the stop.
+
+#### Blockers
+- The planner-matching test reached its checker integration cases, then `bridge-check.ps1` threw when an object type had no `implicitClassProperties` field. The checker loop iterates a null value as an association and indexes `association['name']`.
+- This is an unexpected command error under A8. Stop point: the WP2 pre-change baseline comparison completed; the first post-edit planner/checker test run did not complete successfully. Do not continue WP2 until Harry authorizes continuation.
+
+#### Not verified
+- The new checker cases, plan output for a valid implicit-class association, apply, journal readback, rollback, and both offline rollback models are not verified.
+- The post-edit WP0 baseline comparison was not run.
+- `scripts\check-ascii.ps1` was not run after these edits.
+- The existing configured MCP test was not rerun.
+- All live member resolution, plan output, apply, readback, and rollback remain unverified; no vault was connected.
+- The local association-set mock models preservation of two preexisting entries; this is not evidence of M-Files runtime behavior.
+- No cleanup was attempted after the failure. `scripts\spikes\baselines\wp2-pre\` remains.
+
+#### Needs approval
+- Harry's authorization is needed before resuming after this A8 stop.
+- No vault approval or live spike was requested or used.
+
+#### Commands and validation
+- Pre-change capture commands:
+  ```powershell
+  pwsh -NoProfile -File scripts\spikes\capture-check-baseline.ps1 -OutputDirectory scripts\spikes\baselines\wp2-pre
+  pwsh -NoProfile -File scripts\spikes\capture-offline-plan-baseline.ps1 -RunDirectory scripts\spikes\baselines\wp2-pre
+  ```
+- Capture output:
+  ```text
+  Captured 22 raw and canonical bridge-check results in C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess\scripts\spikes\baselines\wp2-pre.
+  Captured 20 offline planner validation results; 2 valid blueprints were not planned without a vault.
+  ```
+- Canonical comparison command:
+  ```powershell
+  $ErrorActionPreference = 'Stop'; $pairs = @(@('wp0-run-2', 'wp2-pre'), @('wp0-run-3', 'wp2-pre')); foreach ($pair in $pairs) { $left = Join-Path 'scripts\spikes\baselines' $pair[0]; $right = Join-Path 'scripts\spikes\baselines' $pair[1]; foreach ($subdir in @('canonical', 'plan-canonical')) { $leftDir = Join-Path $left $subdir; $rightDir = Join-Path $right $subdir; $leftFiles = @(Get-ChildItem -LiteralPath $leftDir -File | Sort-Object Name); $rightFiles = @(Get-ChildItem -LiteralPath $rightDir -File | Sort-Object Name); $leftNames = @($leftFiles | ForEach-Object Name); $rightNames = @($rightFiles | ForEach-Object Name); if (($leftNames -join "`n") -cne ($rightNames -join "`n")) { throw "File set differs: $($pair[0])/$subdir vs $($pair[1])/$subdir" }; foreach ($file in $leftFiles) { $other = Join-Path $rightDir $file.Name; if ((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath $other -Algorithm SHA256).Hash) { throw "Canonical output differs: $($pair[0])/$subdir/$($file.Name)" } }; "PASS $($pair[0])/$subdir = $($pair[1])/$subdir ($($leftFiles.Count) files)" } }
+  ```
+- Canonical comparison output:
+  ```text
+  PASS wp0-run-2/canonical = wp2-pre/canonical (22 files)
+  PASS wp0-run-2/plan-canonical = wp2-pre/plan-canonical (20 files)
+  PASS wp0-run-3/canonical = wp2-pre/canonical (22 files)
+  PASS wp0-run-3/plan-canonical = wp2-pre/plan-canonical (20 files)
+  ```
+- Failing validation command (exit code `1`):
+  ```powershell
+  $ErrorActionPreference = 'Stop'; $paths = @('scripts\_mfiles-common.ps1','scripts\bridge-check.ps1','scripts\bridge-plan.ps1','scripts\bridge-apply.ps1','scripts\spikes\test-plan-matching.ps1','scripts\spikes\test-apply.ps1'); foreach ($path in $paths) { $tokens=$null; $errors=$null; [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $path).Path,[ref]$tokens,[ref]$errors); if ($errors.Count -gt 0) { throw "Parse errors in ${path}: $($errors | ForEach-Object Message | Join-String -Separator '; ')" } }; 'PowerShell parse check: 0 errors'; pwsh -NoProfile -File scripts\spikes\test-plan-matching.ps1
+  ```
+- Full output of the failing validation command:
+  ```text
+  PowerShell parse check: 0 errors
+  PASS: value of a created list -> create (No name or alias match.)
+  PASS: null record set -> create (No name or alias match.)
+  PASS: case-only, reuse -> refuse (differs only in case)
+  PASS: case-only, create -> refuse (differs only in case)
+  PASS: case-only, reuse-or-create -> refuse (differs only in case)
+  PASS: exact name, create -> refuse (Provided alias does not match the existing item.)
+  PASS: no match, create -> create (No name or alias match.)
+  PASS: class association present, same flag -> reuse (Name and definition are compatible.)
+  PASS: class association wrong required flag -> refuse (Class property 'Vendor Number' required flag differs.)
+  PASS: class association missing -> refuse (Class property 'Vendor Number' is missing on the class.)
+  PASS: class extra user-defined association, reuse -> reuse (Name and definition are compatible.)
+  PASS: class extra user-defined association, reuse-or-create -> reuse (Name and definition are compatible.)
+  PASS: class with system properties only -> reuse (Name and definition are compatible.)
+  PASS: implicit items of a created type -> propertyDef=implicit/, class=implicit/
+  PASS: implicit items of a reused type (DefaultPropertyDef by ID) -> propertyDef=reuse/1100, class=reuse/12
+  PASS: reused type: property chosen by DefaultPropertyDef ID, not by name -> propertyDef=reuse/1103, class=reuse/12
+  PASS: implicit items missing on a reused type ->  W_IMPLICIT_MISSING, W_IMPLICIT_MISSING
+  PASS: no implicit items for a refused type ->
+  PASS: explicit declaration takes precedence -> propertyDef only
+  PASS: created type associations use resolved properties and default required=false
+  PASS: reused type association is refused
+  PASS: unresolved implicit-class property is refused
+  PASS: Owner (<list>) of a created list -> refuse E_IMPLICIT_DUPLICATE
+  PASS: owner (<type>) with case and space, created type -> refuse E_IMPLICIT_DUPLICATE
+  PASS: declared Region next to a created list passes -> create
+  PASS: foreign Owner (Vendor) on a reused type is a collision -> refuse E_DIFFERS
+  PASS: verified OwnerPropertyDef of a reused type may be reused -> reuse
+  PASS: foreign Owner (Region) on a reused list is a collision -> refuse E_DIFFERS
+  PASS: class named like a reused type, not its class -> refuse E_DIFFERS
+  PASS: same-named class of a reused type may be reused -> reuse
+  PASS: workflow same states and transitions -> reuse (Name and definition are compatible.)
+  PASS: workflow transition to a different state -> refuse (Workflow transition 'Submit' differs (from or to state).)
+  PASS: workflow transition automatic in the vault -> refuse (Workflow transition 'Submit' differs (manual or automatic).)
+  InvalidOperation: C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess\scripts\bridge-check.ps1:170
+  Line |
+   170 |          $name = Normalize-BridgeName ([string]$association['name'])
+      |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      | Cannot index into a null array.
+  InvalidOperation: C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess\scripts\bridge-check.ps1:170
+  Line |
+   170 |          $name = Normalize-BridgeName ([string]$association['name'])
+      |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      | Cannot index into a null array.
+  InvalidOperation: C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess\scripts\bridge-check.ps1:170
+  Line |
+   170 |          $name = Normalize-BridgeName ([string]$association['name'])
+      |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      | Cannot index into a null array.
+  FAIL: valid declared implicit-class property expected exit=0 code=, got exit=1 codes=
+  FAIL: duplicate implicit-class property expected exit=1 code=E_DUPLICATE, got exit=1 codes=
+  FAIL: undeclared implicit-class property expected exit=1 code=E_MISSING_DEPENDENCY, got exit=1 codes=
+  <shellId: 147 completed with exit code 1>
+  ```
+
+### Report: WP2 continuation stopped on baseline comparison command error, 2026-11-15 19:46:57 -05:00
+
+#### Changes made
+- Fixed the checker loop to process `implicitClassProperties` only when the optional field is present, and added `E_SCHEMA` errors for a non-array field or a null/non-object entry.
+- Added a checker test case for an object type without `implicitClassProperties`.
+- Captured outputs with the unchanged WP0 capture scripts into `scripts\spikes\baselines\wp2-guard-fix\`: 22 raw/canonical checker outputs and 20 offline planner validation outputs. Two valid blueprints were not planned without a vault inventory.
+- No other code edit was made after the prior stop. The checker fix and the new regression case are not yet verified by the test suite. Changes remain unstaged and uncommitted.
+
+#### Reflection results
+- No new reflection was performed. The requested separate icon, state/value-list relation, server-login, and vault-user reflection rows remain pending.
+
+#### Blockers
+- The canonical comparison command failed to parse because the interpolated variable `$subdir` was immediately followed by a colon in a double-quoted string. The comparison did not run, so there is no verified WP0 equality result for `wp2-guard-fix`.
+- A8 requires stopping after a command error. The last completed step is successful creation of the 22 checker and 20 planner capture files; comparison is incomplete. Do not continue until Harry authorizes continuation.
+
+#### Not verified
+- Byte identity against `wp0-run-2` has not been established for this capture.
+- The absent-field regression test, invalid-entry checks, remaining optional-field audit, planner/apply/rollback tests, all seven PowerShell suites, and the MCP suite were not run after this continuation.
+- The post-edit ASCII check was not run.
+- No WP2 design/runbook/spike-blueprint documentation or completed WP2 report was written.
+- No vault connection, live plan, apply, readback, rollback, approval, or M-Files operation was performed.
+
+#### Needs approval
+- Harry's authorization is needed before resuming after this A8 stop.
+- No vault approval or live spike was requested or used.
+
+#### Commands and validation
+- Capture command:
+  ```powershell
+  $ErrorActionPreference = 'Stop'; pwsh -NoProfile -File scripts\spikes\capture-check-baseline.ps1 -OutputDirectory scripts\spikes\baselines\wp2-guard-fix; pwsh -NoProfile -File scripts\spikes\capture-offline-plan-baseline.ps1 -RunDirectory scripts\spikes\baselines\wp2-guard-fix
+  ```
+- Capture output:
+  ```text
+  Captured 22 raw and canonical bridge-check results in C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess\scripts\spikes\baselines\wp2-guard-fix.
+  Captured 20 offline planner validation results; 2 valid blueprints were not planned without a vault.
+  ```
+- Failed comparison command (exit code `1`):
+  ```powershell
+  $ErrorActionPreference = 'Stop'; $baseline = 'scripts\spikes\baselines\wp0-run-2'; $current = 'scripts\spikes\baselines\wp2-guard-fix'; foreach ($subdir in @('canonical', 'plan-canonical')) { $leftDir = Join-Path $baseline $subdir; $rightDir = Join-Path $current $subdir; $leftFiles = @(Get-ChildItem -LiteralPath $leftDir -File | Sort-Object Name); $rightFiles = @(Get-ChildItem -LiteralPath $rightDir -File | Sort-Object Name); $leftNames = @($leftFiles | ForEach-Object Name); $rightNames = @($rightFiles | ForEach-Object Name); if (($leftNames -join "`n") -cne ($rightNames -join "`n")) { throw "File set differs in $subdir" }; $differences = [System.Collections.Generic.List[string]]::new(); foreach ($file in $leftFiles) { $other = Join-Path $rightDir $file.Name; if ((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath $other -Algorithm SHA256).Hash) { $differences.Add($file.Name) } }; if ($differences.Count -gt 0) { throw "Canonical differences in $subdir: $($differences -join ', ')" }; "PASS $subdir: $($leftFiles.Count) files byte-identical to wp0-run-2" }
+  ```
+- Full output:
+  ```text
+  ParserError:
+  Line |
+     2 |  . ences.Count -gt 0) { throw "Canonical differences in $subdir: $($diff .
+       |                                                         ~~~~~~~~
+       | Variable reference is not valid. ':' was not followed by a valid variable name character. Consider using ${} to
+       | delimit the name.
+  <shellId: 150 completed with exit code 1>
+  ```
+
+### Report: Step WP2 - Implicit-class properties, 2026-11-15 20:26:22 -05:00
+
+# Step WP2: Implicit-class properties
+
+| # | Check | Result (PASS / FAIL / REFUSED / NOT RUN) | Evidence |
+|---|---|---|---|
+| 1 | Optional-field checker compatibility | PASS | Object types omitting `implicitClassProperties` remain valid; malformed list and null/non-object entries return `E_SCHEMA`. |
+| 2 | Offline planning | PASS | Offline fixtures and mocks cover declared, absent, reused-type, and unresolved property cases. No live plan was run. |
+| 3 | Apply journal and readback | PASS | Offline mocks confirm separate `associationsAdded` and `associationsBefore`, then verify the complete expected association list. |
+| 4 | Association-only rollback | PASS | Offline mock restored the complete prior association snapshot and kept the parent type. |
+| 5 | Object-type-removal cascade | PASS | Offline mock reported the association `W_ALREADY_ABSENT` when parent removal had already removed the implicit class; no separate class write was attempted. |
+| 6 | WP0 byte comparison | PASS | 22/22 checker canonical outputs and 20/20 offline planner canonical outputs identical to `wp0-run-2`. |
+| 7 | Offline spike blueprint | PASS | `bridge-check` returned `ok: true`, no errors, and the expected `W_DESIGN_NOT_APPROVED`. |
+| 8 | PowerShell suites | PASS | All seven suites passed; the approval-link suite skipped only real symbolic-link creation because the process lacked the required privilege. |
+| 9 | MCP suite | PASS | Exit 0; `Ran 21 tests`; `OK (skipped=1)`. |
+| 10 | PowerShell parse and ASCII checks | PASS | All listed scripts parsed with zero errors; `scripts\check-ascii.ps1` returned `OK`. |
+| 11 | Vault operations | NOT RUN | No vault connection, live plan, apply, readback, rollback, or approval-file use occurred. |
+
+## Changes made
+
+- Added optional `objectTypes[].implicitClassProperties[]` to the blueprint schema. Each entry names a declared property and may set `required`; omission preserves existing blueprint behavior.
+- Updated `_mfiles-common.ps1`, `bridge-check.ps1`, `bridge-plan.ps1`, and `bridge-apply.ps1` to validate and handle the optional field safely. Missing fields are not iterated as `@($null)`; invalid list/entry shapes fail with `E_SCHEMA`.
+- The optional-field audit and related changes covered:
+  - `bridge-check.ps1`: field-shape and entry validation, then property-reference/duplicate validation.
+  - `bridge-plan.ps1`: `Add-ImplicitClassAssociationDecisions` checks presence and array shape before iterating; malformed entries fail with `E_SCHEMA`.
+  - `bridge-apply.ps1`: apply-scope validation and work-list construction independently guard presence, array shape, and entry shape.
+  - `_mfiles-common.ps1`: name normalization visits association entries only when the optional field exists and is an array.
+  - `bridge-apply.ps1`: `Get-JournalAssociationList` rejects missing or malformed journal association arrays rather than treating them as empty.
+- Apply journals the bridge-added association in `associationsAdded` separately from the complete pre-change snapshot in `associationsBefore`. Readback compares the full expected list. Rollback restores only the implicit class of an object type the bridge created.
+- Added offline tests for the omitted-field regression, invalid optional fields, separate snapshots, association-only restoration, and the parent-object-type-removal cascade.
+- Added the synthetic, non-customer spike preparation blueprint [implicit-class-properties.json](../blueprints/spikes/implicit-class-properties.json). Its `approval.design` is `false`; it is not authorization for a live operation.
+- Updated [BLUEPRINT.md](./BLUEPRINT.md), [DEMO-RUNBOOK.md](./DEMO-RUNBOOK.md), and [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md) with the optional field, offline evidence boundary, runbook, maturity status, and reflection results.
+- Extended `reflect-acme-capabilities.ps1` to emit exact icon getter/setter signatures and inventories for state, workflow, and value-list interfaces. It loads the local interop DLL only; it creates no COM object and connects to no server.
+- No vault object was created, changed, or removed. No approval file was read. No PRD or checklist was edited. Nothing was staged or committed.
+
+## Reflection results
+
+Reflection used `IngestionPropertiesMfiles\Interop.MFilesAPI.dll`, assembly identity `Interop.MFilesAPI, Version=7.0.0.0, Culture=neutral, PublicKeyToken=f1b4733f444f7ad0`. The repository records M-Files 26.10.16562.7; the live server version was not checked in this task. Every signature below is reflection evidence only: **signature confirmed; runtime behaviour not verified**.
+
+| Area | Exact reflected signatures/finding | Evidence boundary |
+|---|---|---|
+| Implicit-class association | `PROPERTY MFilesAPI.AssociatedPropertyDefs MFilesAPI.IObjectClassAdmin.AssociatedPropertyDefs {get;set}`; `METHOD System.Void MFilesAPI.IVaultClassOperations.UpdateObjectClassAdmin(in MFilesAPI.ObjectClassAdmin)`; `METHOD System.Void MFilesAPI.IAssociatedPropertyDefs.Add(in System.Int32, in MFilesAPI.AssociatedPropertyDef)`; `PROPERTY System.Int32 MFilesAPI.IAssociatedPropertyDef.PropertyDef {get;set}`; `PROPERTY System.Boolean MFilesAPI.IAssociatedPropertyDef.Required {get;set}`. | Signature confirmed; runtime behavior on a generated implicit class is not verified. |
+| Icon read | `METHOD System.Byte[] MFilesAPI.IValueListItem.GetIconAsPNG(in System.Int32, in System.Int32)`; `METHOD System.Byte[] MFilesAPI.IValueListItem.get_Icon()`; `PROPERTY System.Byte[] MFilesAPI.IValueListItem.Icon {get;set}`. `IVaultValueListItemOperations.GetIconAsPNG` is absent. | Signature confirmed; runtime behavior not verified. State icons remain outside this build block. |
+| Icon assignment | `METHOD System.Void MFilesAPI.IValueListItem.set_Icon(in System.Byte[])`. | Signature confirmed; runtime behavior not verified. Assignment, persistence, and rollback need a separately approved spike. |
+| Workflow-state/value-list-item relation | None found. Nearby signatures: `PROPERTY System.Int32 MFilesAPI.IStateAdmin.ID {get;set}`; `PROPERTY System.String MFilesAPI.IStateAdmin.Name {get;set}`; `PROPERTY System.Int32 MFilesAPI.IState.ID {get}`; `PROPERTY System.String MFilesAPI.IState.Name {get;set}`; `METHOD MFilesAPI.Lookup MFilesAPI.IState.GetAsLookup()`; `METHOD MFilesAPI.TypedValue MFilesAPI.IState.GetAsTypedValue()`; `PROPERTY System.Int32 MFilesAPI.IValueListItem.ValueListID {get;set}`; `PROPERTY System.String MFilesAPI.IValueListItem.Name {get;set}`; `PROPERTY System.Int32 MFilesAPI.IValueListItem.ParentID {get;set}`; `PROPERTY System.Int32 MFilesAPI.IValueListItem.OwnerID {get;set}`; `METHOD MFilesAPI.ValueListItems MFilesAPI.IVaultWorkflowOperations.GetWorkflowsAsValueListItems(in System.Boolean)`; `METHOD MFilesAPI.States MFilesAPI.IVaultWorkflowOperations.GetWorkflowStates(in System.Int32, in MFilesAPI.TypedValue)`. | Signature confirmed; runtime behavior not verified. Neither workflow method signature relates a state to a value-list item. The historical state-to-item lookup remains unverified. |
+
+### Server-level login account operations (record only)
+
+| Member | Exact signature | Evidence |
+|---|---|---|
+| Add login | `METHOD System.Void MFilesAPI.IServerLoginAccountOperations.AddLoginAccount(in MFilesAPI.LoginAccount, in System.String)` | Signature confirmed; runtime behavior not verified. |
+| Get login | `METHOD MFilesAPI.LoginAccount MFilesAPI.IServerLoginAccountOperations.GetLoginAccount(in System.String)` | Signature confirmed; runtime behavior not verified. |
+| List logins | `METHOD MFilesAPI.LoginAccounts MFilesAPI.IServerLoginAccountOperations.GetLoginAccounts()` | Signature confirmed; runtime behavior not verified. |
+| Remove login | `METHOD System.Void MFilesAPI.IServerLoginAccountOperations.RemoveLoginAccount(in System.String)` | Signature confirmed; runtime behavior not verified. |
+| Modify login | `METHOD System.Void MFilesAPI.IServerLoginAccountOperations.ModifyLoginAccount(in MFilesAPI.LoginAccount)` | Signature confirmed; runtime behavior not verified. |
+| Update login password | `METHOD System.Void MFilesAPI.IServerLoginAccountOperations.UpdateLoginPassword(in System.String, in System.String)` | Signature confirmed; runtime behavior not verified. |
+| Get password hash | `METHOD System.String MFilesAPI.IServerLoginAccountOperations.GetPasswordHash(in System.String)` | Signature confirmed; runtime behavior not verified. |
+| Set password hash | `METHOD System.Void MFilesAPI.IServerLoginAccountOperations.SetPasswordHash(in System.String, in System.String)` | Signature confirmed; runtime behavior not verified. |
+
+`IVaultLoginAccountOperations` was also probed and exposes the same eight signatures with its own interface name. No account or credential operation was called. Signatures do not establish which route the target server requires or the meaning of its parameters.
+
+### Vault-level user account operations (record only)
+
+| Member | Exact signature or finding | Evidence |
+|---|---|---|
+| Add user | `METHOD MFilesAPI.UserAccount MFilesAPI.IVaultUserOperations.AddUserAccount(in MFilesAPI.UserAccount)` | Signature confirmed; runtime behavior not verified. |
+| Add or undelete user | `METHOD MFilesAPI.UserAccount MFilesAPI.IVaultUserOperations.AddOrUndeleteUserAccount(in MFilesAPI.UserAccount)` | Signature confirmed; runtime behavior not verified. |
+| List users | `METHOD MFilesAPI.UserAccounts MFilesAPI.IVaultUserOperations.GetUserAccounts()` | Signature confirmed; runtime behavior not verified. |
+| Get user | `METHOD MFilesAPI.UserAccount MFilesAPI.IVaultUserOperations.GetUserAccount(in System.Int32)` | Signature confirmed; runtime behavior not verified. |
+| Get a user's login account | `METHOD MFilesAPI.LoginAccount MFilesAPI.IVaultUserOperations.GetLoginAccountOfUser(in System.Int32)` | Signature confirmed; runtime behavior not verified. |
+| Remove user | `METHOD System.Void MFilesAPI.IVaultUserOperations.RemoveUserAccount(in System.Int32)` | Signature confirmed; runtime behavior not verified. |
+| Enumerate member names | `METHOD MFilesAPI.KeyNamePairs MFilesAPI.IVaultUserOperations.GetUserList()`; `PROPERTY System.Int32 MFilesAPI.IKeyNamePairs.Count {get}`; `PROPERTY MFilesAPI.KeyNamePair MFilesAPI.IKeyNamePairs.Item[System.Int32] {get}`; `METHOD MFilesAPI.KeyNamePair MFilesAPI.IKeyNamePairs.get_Item(in System.Int32)`; `PROPERTY System.Int32 MFilesAPI.IKeyNamePair.Key {get}`; `PROPERTY System.String MFilesAPI.IKeyNamePair.Name {get}` | Signature confirmed; runtime behavior not verified. |
+| Search user account | `METHOD MFilesAPI.UserAccounts MFilesAPI.IVaultUserOperationsEx.SearchForUserAccount(in System.String)` | Signature confirmed; runtime behavior not verified. |
+| Account fields | `PROPERTY System.String MFilesAPI.IUserAccount.LoginName {get;set}`; `PROPERTY MFilesAPI.MFLoginAccountType MFilesAPI.ILoginAccount.AccountType {get;set}` | Signature confirmed; runtime behavior not verified. |
+| Direct name-to-ID lookup candidates | `IVaultUserOperations.GetUserIDByName` and `IVaultUserOperationsEx.GetUserIDByName` are absent. | Absence confirmed by reflection; no alternate behavior inferred. |
+
+The presence of vault-level user operations is not evidence that they avoid server-level identity setup. Whether `AddUserAccount` requires/maps a server login, along with identity resolution, persistence, readback, and safe rollback, requires a separately approved spike.
+
+## Blockers
+
+- No offline WP2 blocker remains. Live behavior is intentionally outside this task.
+- Entry-transition apply remains guarded. Harry alone may lift that guard after separately approving a live disposable spike that passes apply, readback, and rollback on the recorded M-Files version, and after explicitly authorizing the code change to the guard.
+
+## Not verified
+
+- A live plan, M-Files COM runtime behavior, apply, readback, or rollback for implicit-class properties.
+- Whether a real `UpdateObjectClassAdmin` call persists implicit-class associations, and whether deleting a real object type cascades to its implicit class and associations.
+- Real user/member resolution, live group plan, apply, readback, or rollback; group behavior was tested only with offline fixtures and mocks of the vault user list.
+- Entry-transition representation or execution; the guard was not enabled, verified, or raised above Level 0.
+- Icon write behavior, state-to-value-list-item resolution, persistence, or rollback.
+- Account provisioning, credential behavior, or whether vault-level user methods require server-level identity setup.
+- Real OneDrive placeholder behavior is not relevant to these WP2 changes and was not tested here.
+- The current state of `testVault`; no vault connection was made.
+
+## Needs approval
+
+- Harry must separately authorize any live `ZZ_SPIKE_` implicit-class-properties run. The prepared blueprint is not approval.
+- A separately approved live entry-transition spike and Harry's explicit authorization are required before changing its closed apply guard.
+- Any real group/member or account operation needs its own approved design and vault test.
+- No action listed in this section was performed.
+
+## Validation commands and results
+
+All commands below ran offline from the repository root. They are listed for exact reproduction; none connects to a vault.
+
+| Command | Result |
+|---|---|
+| `pwsh -NoProfile -File scripts\bridge-check.ps1 -BlueprintPath blueprints\spikes\implicit-class-properties.json` | Exit 0; `ok: true`; no errors; expected `W_DESIGN_NOT_APPROVED`. |
+| `pwsh -NoProfile -File scripts\spikes\test-built-in-list-plan.ps1` | PASS: built-in-list refusal and item-read guard. |
+| `pwsh -NoProfile -File scripts\spikes\test-approval-file-link.ps1` | PASS: normal file, cloud-style reparse point without link metadata, non-empty link target, symbolic-link/junction LinkType decisions, and real junction. SKIP: creating a real symbolic link required Administrator privilege; mocked symbolic-link decision passed. |
+| `pwsh -NoProfile -File scripts\spikes\test-apply.ps1` | PASS: all tests, including apply/readback, separated journal snapshots, association-only rollback, and object-type cascade. |
+| `pwsh -NoProfile -File scripts\spikes\test-encoding.ps1` | PASS: all encoding, NFC/NFD, fingerprint, and readback cases. |
+| `pwsh -NoProfile -File scripts\spikes\test-cycle6.ps1` | PASS: 25 passed, 0 failed. |
+| `pwsh -NoProfile -File scripts\spikes\test-plan-matching.ps1` | PASS: all listed planner/checker matching, absent-field regression, and malformed-field cases. |
+| `pwsh -NoProfile -File scripts\spikes\test-canonicalize-check-output.ps1` | PASS: canonicalization removes only `startedAt` and preserves all other bytes. |
+| `pwsh -NoProfile -File scripts\spikes\run-configured-mcp-tests.ps1` | PASS: exit 0; `Ran 21 tests`; `OK (skipped=1)`. The skipped test requires real symbolic-link creation privilege. |
+| `pwsh -NoProfile -File scripts\spikes\validate-wp2-scripts.ps1` | PASS: all listed scripts, including the reflection script, parsed with zero errors. |
+| `pwsh -NoProfile -File scripts\check-ascii.ps1` | PASS: `OK`. |
+| `pwsh -NoProfile -File scripts\spikes\reflect-acme-capabilities.ps1` | PASS: required members present; exact present/absent results recorded above; exit 0. |
+
+## Baseline comparison
+
+| Capture/compare command | Result |
+|---|---|
+| `pwsh -NoProfile -File scripts\spikes\capture-check-baseline.ps1 -OutputDirectory scripts\spikes\baselines\wp2-final-reflection` | Captured 22 raw and canonical checker results. |
+| `pwsh -NoProfile -File scripts\spikes\capture-offline-plan-baseline.ps1 -RunDirectory scripts\spikes\baselines\wp2-final-reflection` | Captured 20 offline planner validation results; 2 valid blueprints were not planned without a vault. |
+| `pwsh -NoProfile -File scripts\spikes\compare-baseline.ps1 -Baseline wp0-run-2 -Current wp2-final-reflection` | PASS: canonical baseline 22/current 22/identical 22/different 0; plan-canonical baseline 20/current 20/identical 20/different 0. |
+
+No vault command, MCP vault tool, approval command, apply, readback, or rollback command was run. Stop here for Harry's next authorization.
+
+### Report: WP2 stopped on final diff check, 2026-11-15 20:26 -05:00
+
+# Step WP2: Final whitespace check
+
+## Changes made
+
+- No code or test changes were made after the completed WP2 report.
+- Appended this stop report to preserve the unexpected result. No cleanup, correction, revert, staging, or commit was attempted.
+
+## Reflection results
+
+- No new reflection was performed.
+
+## Blockers
+
+- The final `git --no-pager diff --check` command exited with code 2 and reported trailing whitespace on added lines in `scripts/spikes/test-apply.ps1`.
+- A8 requires stopping on a command error. The last completed step is the WP2 report and its previously recorded offline validation. Do not continue or modify files until Harry authorizes continuation.
+
+## Not verified
+
+- Whether the whitespace reports are limited to the displayed added lines; no follow-up inspection or correction was attempted.
+- No new tests, baselines, ASCII check, vault operation, approval, or cleanup was run after this failure.
+
+## Needs approval
+
+- Harry's continuation is required before addressing the reported diff-check failure.
+
+## Exact command and full output
+
+Command:
+
+```powershell
+git --no-pager diff --check
+```
+
+Full output:
+
+```text
+warning: in the working copy of 'docs/PROGRESS.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/stepsTodemo.md', LF will be replaced by CRLF the next time Git touches it
+scripts/spikes/test-apply.ps1:15: trailing whitespace.
++$SupportedKinds = @('valueList', 'value', 'objectType', 'propertyDef', 'implicitClassAssociation', 'workflow', 'state', 'transition', 'class')
+scripts/spikes/test-apply.ps1:60: trailing whitespace.
++    $script:rollbackJournal = $null
+scripts/spikes/test-apply.ps1:122: trailing whitespace.
++        $implicitClass = Add-StoreRecord 'class' $Work.name '' 0 $record.id
+scripts/spikes/test-apply.ps1:123: trailing whitespace.
++        $implicitClass.assocs = @(
+scripts/spikes/test-apply.ps1:124: trailing whitespace.
++            [pscustomobject]@{ propertyId = 20; required = $false },
+scripts/spikes/test-apply.ps1:125: trailing whitespace.
++            [pscustomobject]@{ propertyId = 101; required = $true }
+scripts/spikes/test-apply.ps1:126: trailing whitespace.
++        )
+scripts/spikes/test-apply.ps1:176: trailing whitespace.
++function Set-ImplicitClassAssociations($Vault, [int]$ObjectTypeId, [int]$ClassId, $Associations) {
+scripts/spikes/test-apply.ps1:177: trailing whitespace.
++    $class = @($script:store | Where-Object { $_.kind -ceq 'class' -and $_.id -eq $ClassId -and $_.parentId -eq $ObjectTypeId })
+scripts/spikes/test-apply.ps1:178: trailing whitespace.
++    if ($class.Count -ne 1) { throw 'mock: implicit class not found on object type' }
+scripts/spikes/test-apply.ps1:179: trailing whitespace.
++    $class[0].assocs = @($Associations | ForEach-Object {
+scripts/spikes/test-apply.ps1:180: trailing whitespace.
++        [pscustomobject]@{ propertyId = [int]$_.propertyId; required = [bool]$_.required }
+scripts/spikes/test-apply.ps1:181: trailing whitespace.
++    })
+scripts/spikes/test-apply.ps1:182: trailing whitespace.
++}
+scripts/spikes/test-apply.ps1:185: trailing whitespace.
++    if ($Entry.kind -ceq 'implicitClassAssociation') {
+scripts/spikes/test-apply.ps1:186: trailing whitespace.
++        $snapshot = Get-ClassSnapshot $Vault ([int]$Entry.vaultId)
+scripts/spikes/test-apply.ps1:187: trailing whitespace.
++        if ($null -eq $snapshot -or $snapshot.objectType -ne [int]$Entry.parentId) { return 'implicit class not found on expected object type' }
+scripts/spikes/test-apply.ps1:188: trailing whitespace.
++        $before = Get-JournalAssociationList $Entry 'associationsBefore'
+scripts/spikes/test-apply.ps1:189: trailing whitespace.
++        $added = Get-JournalAssociationList $Entry 'associationsAdded'
+scripts/spikes/test-apply.ps1:190: trailing whitespace.
++        if ($added.Count -ne 1) { return 'journal does not contain exactly one added association' }
+scripts/spikes/test-apply.ps1:191: trailing whitespace.
++        $expected = @($before) + @($added)
+scripts/spikes/test-apply.ps1:192: trailing whitespace.
++        if (-not (Test-ClassAssociationListsEqual $snapshot.associations $expected)) { return 'association snapshot differs' }
+scripts/spikes/test-apply.ps1:193: trailing whitespace.
++        return ''
+scripts/spikes/test-apply.ps1:194: trailing whitespace.
++    }
+scripts/spikes/test-apply.ps1:199: trailing whitespace.
++    if ($Entry.kind -ceq 'implicitClassAssociation') {
+scripts/spikes/test-apply.ps1:200: trailing whitespace.
++        $added = Get-JournalAssociationList $Entry 'associationsAdded'
+scripts/spikes/test-apply.ps1:201: trailing whitespace.
++        if ($added.Count -ne 1) { throw 'mock: journal does not contain exactly one added association' }
+scripts/spikes/test-apply.ps1:202: trailing whitespace.
++        $snapshot = Get-ClassSnapshot $Vault ([int]$Entry.vaultId)
+scripts/spikes/test-apply.ps1:203: trailing whitespace.
++        if ($null -eq $snapshot -or $snapshot.objectType -ne [int]$Entry.parentId) { return $null }
+scripts/spikes/test-apply.ps1:204: trailing whitespace.
++        $propertyId = [int]$added[0].propertyId
+scripts/spikes/test-apply.ps1:205: trailing whitespace.
++        if (@($snapshot.associations | Where-Object { [int]$_.propertyId -eq $propertyId }).Count -gt 0) {
+scripts/spikes/test-apply.ps1:206: trailing whitespace.
++            return [pscustomobject]@{ id = [int]$Entry.vaultId; name = [string]$Entry.name }
+scripts/spikes/test-apply.ps1:207: trailing whitespace.
++        }
+scripts/spikes/test-apply.ps1:208: trailing whitespace.
++        return $null
+scripts/spikes/test-apply.ps1:209: trailing whitespace.
++    }
+scripts/spikes/test-apply.ps1:221: trailing whitespace.
++    if ($Entry.kind -ceq 'implicitClassAssociation') {
+scripts/spikes/test-apply.ps1:222: trailing whitespace.
++        Restore-ImplicitClassAssociation $Vault $script:rollbackJournal $Entry
+scripts/spikes/test-apply.ps1:223: trailing whitespace.
++        $script:removes.Add([pscustomobject]@{ kind = $Entry.kind; id = [int]$Entry.vaultId })
+scripts/spikes/test-apply.ps1:224: trailing whitespace.
++        return
+scripts/spikes/test-apply.ps1:225: trailing whitespace.
++    }
+scripts/spikes/test-apply.ps1:235: trailing whitespace.
++function New-TestPlan([bool]$Design = $true, [string]$VaultName = 'testVault', [hashtable]$Actions = @{}, [switch]$WithClass, [switch]$WithImplicitClassProperties) {
+scripts/spikes/test-apply.ps1:236: trailing whitespace.
++    $objectType = [ordered]@{ name = 'Vendor'; plural = 'Vendors'; alias = 'T.Vendor' }
+scripts/spikes/test-apply.ps1:237: trailing whitespace.
++    if ($WithImplicitClassProperties) {
+scripts/spikes/test-apply.ps1:238: trailing whitespace.
++        $objectType.implicitClassProperties = @([ordered]@{ name = 'Invoice Number'; required = $true })
+scripts/spikes/test-apply.ps1:239: trailing whitespace.
++    }
+scripts/spikes/test-apply.ps1:244: trailing whitespace.
++        objectTypes = @($objectType)
+scripts/spikes/test-apply.ps1:270: trailing whitespace.
++    if ($WithImplicitClassProperties) {
+scripts/spikes/test-apply.ps1:271: trailing whitespace.
++        $items.Add([ordered]@{ kind = 'implicitClassAssociation'; key = 'Vendor/Invoice Number'; name = 'Invoice Number'; alias = ''; action = 'create'; reason = 'Add to created implicit class.' })
+scripts/spikes/test-apply.ps1:272: trailing whitespace.
++    }
+scripts/spikes/test-apply.ps1:979: trailing whitespace.
++# WP2: apply journals the added association separately from its full prior snapshot.
+scripts/spikes/test-apply.ps1:980: trailing whitespace.
++Reset-Store
+scripts/spikes/test-apply.ps1:981: trailing whitespace.
++$id = New-TestPlan -WithImplicitClassProperties
+scripts/spikes/test-apply.ps1:982: trailing whitespace.
++$script:ApprovalFile = New-Approval $id -Override @{ planFingerprint = [string](Get-StoredPlan $id).fingerprint }
+scripts/spikes/test-apply.ps1:983: trailing whitespace.
++Invoke-Apply $id $true
+scripts/spikes/test-apply.ps1:984: trailing whitespace.
++Complete-Approval ($result.errors.Count -eq 0)
+scripts/spikes/test-apply.ps1:985: trailing whitespace.
++$journal = Get-Journal $id
+scripts/spikes/test-apply.ps1:986: trailing whitespace.
++$associationEntry = @($journal.entries | Where-Object { $_.kind -ceq 'implicitClassAssociation' })
+scripts/spikes/test-apply.ps1:987: trailing whitespace.
++$classSnapshot = if ($associationEntry.Count -eq 1) { Get-ClassSnapshot $null ([int]$associationEntry[0].vaultId) } else { $null }
+scripts/spikes/test-apply.ps1:988: trailing whitespace.
++Assert-True 'implicit-class association apply and readback' ($result.errors.Count -eq 0 -and $associationEntry.Count -eq 1 -and
+scripts/spikes/test-apply.ps1:989: trailing whitespace.
++    @($result.readback | Where-Object { $_.kind -ceq 'implicitClassAssociation' -and $_.status -ceq 'match' }).Count -eq 1) "errors=$((Get-ErrorCodes) -join ',')"
+scripts/spikes/test-apply.ps1:990: trailing whitespace.
++Assert-True 'journal separates the added association from the complete prior snapshot' ($associationEntry.Count -eq 1 -and
+scripts/spikes/test-apply.ps1:991: trailing whitespace.
++    $associationEntry[0].associationsAdded.Count -eq 1 -and $associationEntry[0].associationsBefore.Count -eq 2 -and
+scripts/spikes/test-apply.ps1:992: trailing whitespace.
++    -not $associationEntry[0].Contains('associations') -and (Test-ClassAssociationListsEqual $classSnapshot.associations (@($associationEntry[0].associationsBefore) + @($associationEntry[0].associationsAdded))))
+scripts/spikes/test-apply.ps1:993: trailing whitespace.
++$script:rollbackJournal = $journal
+scripts/spikes/test-apply.ps1:994: trailing whitespace.
++Invoke-Remove $null $associationEntry[0]
+scripts/spikes/test-apply.ps1:995: trailing whitespace.
++$restoredClass = Get-ClassSnapshot $null ([int]$associationEntry[0].vaultId)
+scripts/spikes/test-apply.ps1:996: trailing whitespace.
++Assert-True 'association-only rollback restores the full prior list and leaves its parent type' (
+scripts/spikes/test-apply.ps1:997: trailing whitespace.
++    (Test-ClassAssociationListsEqual $restoredClass.associations $associationEntry[0].associationsBefore) -and
+scripts/spikes/test-apply.ps1:998: trailing whitespace.
++    @($store | Where-Object { $_.kind -ceq 'objectType' -and $_.id -eq [int]$associationEntry[0].parentId }).Count -eq 1
+scripts/spikes/test-apply.ps1:999: trailing whitespace.
++)
+scripts/spikes/test-apply.ps1:1000: trailing whitespace.
++
+scripts/spikes/test-apply.ps1:1001: trailing whitespace.
++# WP2 cascade model: if parent removal already removed the implicit class, rollback reports the association absent.
+scripts/spikes/test-apply.ps1:1002: trailing whitespace.
++Reset-Store
+scripts/spikes/test-apply.ps1:1003: trailing whitespace.
++$id = New-TestPlan -WithImplicitClassProperties
+scripts/spikes/test-apply.ps1:1004: trailing whitespace.
++$script:ApprovalFile = New-Approval $id -Override @{ planFingerprint = [string](Get-StoredPlan $id).fingerprint }
+scripts/spikes/test-apply.ps1:1005: trailing whitespace.
++Invoke-Apply $id $true
+scripts/spikes/test-apply.ps1:1006: trailing whitespace.
++Complete-Approval ($result.errors.Count -eq 0)
+scripts/spikes/test-apply.ps1:1007: trailing whitespace.
++$journal = Get-Journal $id
+scripts/spikes/test-apply.ps1:1008: trailing whitespace.
++$associationEntry = @($journal.entries | Where-Object { $_.kind -ceq 'implicitClassAssociation' })
+scripts/spikes/test-apply.ps1:1009: trailing whitespace.
++$typeEntry = @($journal.entries | Where-Object { $_.kind -ceq 'objectType' -and $_.rollback })
+scripts/spikes/test-apply.ps1:1010: trailing whitespace.
++Invoke-Remove $null $typeEntry[0]
+scripts/spikes/test-apply.ps1:1011: trailing whitespace.
++$script:ApprovalFile = New-Approval $id 'rollback'
+scripts/spikes/test-apply.ps1:1012: trailing whitespace.
++Invoke-Rollback $id $true
+scripts/spikes/test-apply.ps1:1013: trailing whitespace.
++Complete-Approval ($result.errors.Count -eq 0)
+scripts/spikes/test-apply.ps1:1014: trailing whitespace.
++Assert-True 'object-type cascade leaves association already absent without a separate class write' (
+scripts/spikes/test-apply.ps1:1015: trailing whitespace.
++    $result.errors.Count -eq 0 -and @($result.warnings | Where-Object { $_.code -ceq 'W_ALREADY_ABSENT' -and $_.where -ceq 'implicitClassAssociation.Vendor/Invoice Number' }).Count -eq 1 -and
+scripts/spikes/test-apply.ps1:1016: trailing whitespace.
++    @($store | Where-Object { $_.kind -ceq 'class' -and $_.parentId -eq [int]$associationEntry[0].parentId }).Count -eq 0
+scripts/spikes/test-apply.ps1:1017: trailing whitespace.
++) "errors=$((Get-ErrorCodes) -join ',') warnings=$(($result.warnings | ForEach-Object { $_.code }) -join ',')"
+scripts/spikes/test-apply.ps1:1018: trailing whitespace.
++
+<shellId: 196 completed with exit code 2>
+```
+
+### Report: WP2 accepted gate and restore point, 2026-11-15 20:36 -05:00
+
+# Step WP2: Implicit-class properties
+
+| # | Check | Result (PASS / FAIL / REFUSED / NOT RUN) | Evidence |
+|---|---|---|---|
+| 1 | ASCII check | PASS | `scripts\check-ascii.ps1` returned `OK`. |
+| 2 | PowerShell syntax | PASS | `Parser::ParseFile` reported zero errors for the implementation and spike scripts. |
+| 3 | Baseline comparison | PASS | 22/22 checker canonical outputs and 20/20 planner canonical outputs identical to `wp0-run-2`; 0 different. |
+| 4 | Seven PowerShell suites | PASS | All passed. Real symlink creation was skipped for missing privilege; the simulated link decision and real junction test passed. |
+| 5 | MCP suite | PASS | Exit 0; `Ran 21 tests`; `OK (skipped=1)`. |
+| 6 | WP2 new tests | PASS | Omitted-field regression, malformed input, journal separation, association-only rollback, and object-type cascade tests passed. |
+| 7 | WP2 acceptance/maturity | PASS | Accepted by Harry at Level 2: `offline fixtures only; live plan unverified`. |
+| 8 | Restore point | PASS | Saved `scripts\spikes\baselines\wp2.patch`; nothing staged or committed. |
+
+## Changes made
+
+- WP2 implementation and documentation are recorded in the preceding report. This entry records the package gate and restore point.
+- `scripts\spikes\run-gate.ps1` is the reusable package gate. It runs the ASCII and syntax checks, fresh baseline captures and comparison, all seven PowerShell suites, and the configured MCP suite.
+- The final `git diff --check` report on `test-apply.ps1` was a CRLF false positive, as Harry independently confirmed. No test file or line ending was changed. A whitespace check, if needed, must use `git -c core.whitespace=cr-at-eol diff --check`.
+- The prior `$subdir:` inline comparison command is not used; `compare-baseline.ps1` uses formatted output strings and does not contain an unbraced `$subdir:` interpolation.
+
+## Reflection results
+
+- No new reflection was performed. WP2 reflection results are in the preceding report and [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md).
+
+## Blockers
+
+- No WP2 offline blocker remains. Live plan/application behavior remains outside this authorization.
+- The first `run-gate.ps1 -Package wp2` invocation failed only in the new gate wrapper's CRLF-sensitive summary matcher. The MCP process itself exited 0 and printed the required summary. The fix and retry are recorded below.
+
+## Not verified
+
+- No live plan, apply, readback, rollback, vault status, or runtime behavior.
+- No line-ending changes or edits to `test-apply.ps1` were made in response to the false-positive diff check.
+
+## Needs approval
+
+- No additional WP2 approval is pending. Harry accepted Level 2. Live testing remains prohibited by the offline-only scope.
+
+## Gate commands and results
+
+| Command | Result |
+|---|---|
+| `pwsh -NoProfile -File scripts\spikes\validate-wp2-scripts.ps1` | PASS: all listed scripts parsed with zero errors, including `run-gate.ps1`. |
+| `pwsh -NoProfile -File scripts\check-ascii.ps1` | PASS: `OK`. |
+| `pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package wp2` | PASS on retry; fresh capture folder `scripts\spikes\baselines\wp2-gate-2`. |
+| `git --no-pager diff HEAD -- scripts schema blueprints mcp \| Out-File -LiteralPath scripts\spikes\baselines\wp2.patch -Encoding utf8NoBOM` | PASS: restore-point patch written; no staging, commit, or push. |
+
+Baseline comparison from the passing WP2 gate:
+
+| Folder | Baseline files | Current files | Identical | Different |
+|---|---:|---:|---:|---:|
+| `canonical` | 22 | 22 | 22 | 0 |
+| `plan-canonical` | 20 | 20 | 20 | 0 |
+
+## B1 test-support defect handled
+
+The first gate run completed the baseline comparison and all seven PowerShell suites, then its wrapper rejected the MCP summary. Exact output:
+
+```text
+Ran 21 tests in 0.243s
+OK (skipped=1)
+2026-11-15 20:35:48,857 INFO pid=2236 Server process exiting (pid 2236)
+Process exit code: 0
+
+Exception: C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess\scripts\spikes\run-gate.ps1:81
+Line |
+  81 |      throw ("MCP gate failed with exit code {0} or unexpected unittest …
+     |      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | MCP gate failed with exit code 0 or unexpected unittest summary.
+```
+
+Cause: the wrapper's multiline regular expression did not match the MCP summary captured with CRLF line endings. Fix: normalize captured CRLF to LF before matching, and choose a fresh `wpN-gate[-suffix]` directory for retries rather than overwriting a capture. The script was parse-checked and ASCII-checked before retry. The retry passed with exit 0 and the same required test counts. This was the first fix attempt for this test-support script.
+
+The whitespace-aware diff command was not run; ordinary `git diff --check` is not a gate under Harry's clarification.
+
+Stop point: WP2 gate passed and its report/restore point are complete. Proceeding next to WP3 under the standing authorization.
+
+### Report: WP3 stopped on baseline capture, 2026-11-15 20:47 -05:00
+
+# Step WP3: Entry transition
+
+| # | Check | Result (PASS / FAIL / REFUSED / NOT RUN) | Evidence |
+|---|---|---|---|
+| 1 | ASCII check | PASS | `run-gate.ps1` returned `OK` before beginning the gate. |
+| 2 | PowerShell syntax | PASS | The gate's `Parser::ParseFile` phase reported zero errors for every listed implementation and spike `.ps1` file, including the new entry-transition test. |
+| 3 | Baseline capture/comparison | FAIL / STOP | Checker capture stopped because the existing `negative\transition-null-from.json` fixture now returned exit 0 and `ok=True`, contrary to its WP0 expected result. The comparator did not run. |
+| 4 | Seven PowerShell suites | NOT RUN | The gate stopped before the test suites. |
+| 5 | MCP suite | NOT RUN | The gate stopped before the MCP suite. |
+| 6 | WP3 new tests | NOT RUN | The gate stopped during baseline capture, before `test-entry-transition.ps1`. |
+| 7 | WP3 package gate | FAIL / STOP | No WP3 gate passed. No restore-point patch was saved. |
+
+## Changes made
+
+WP3 code was drafted under the standing authorization before the gate exposed the baseline conflict:
+
+- `schema\blueprint-1.0.schema.json`: permits the semantic `from: null` value in the transition schema.
+- `scripts\_mfiles-common.ps1`: adds `EntryTransitionNoStateIdUnverified = 0`, marked as unverified until a separately approved live spike.
+- `scripts\bridge-check.ps1`: accepts a null `from` only for a single manual transition targeting the first declared state; adds `E_ENTRY_TRANSITION_INVALID`.
+- `scripts\bridge-plan.ps1`: preserves `fromRef: null` and `entryTransition: true` on the plan decision and uses the named unverified candidate only for offline comparison.
+- `scripts\bridge-apply.ps1`: adds `E_ENTRY_TRANSITION_GUARD_CLOSED` and checks the guard before plan verification; the transition writer also refuses a null `from`.
+- Added `blueprints\spikes\entry-transition.json`, an unapproved synthetic fixture, and `scripts\spikes\test-entry-transition.ps1`.
+- Documentation for the WP3 capability, runbook, and spike was not updated. No restore point was saved.
+
+No vault or server connection, approval file, bridge command, live spike, or command that writes to `local\` was used. No existing fixture, baseline capture script, or baseline was edited. No commit, push, or `git add` was performed.
+
+## Reflection results
+
+- The historical API candidate remains `0`; it is explicitly marked unverified and is used only in offline comparison code and fixtures. No COM object was created and no API runtime behavior was tested.
+
+## Blockers
+
+The first WP3 gate invocation was:
+
+```text
+pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package wp3
+```
+
+Relevant output:
+
+```text
+OK
+PASS: parsed ...\scripts\spikes\test-entry-transition.ps1
+Exception: ...\scripts\spikes\capture-check-baseline.ps1:95
+Unexpected bridge-check result for negative\transition-null-from.json: exit=0, ok=True.
+Exception: ...\scripts\spikes\run-gate.ps1:24
+scripts\spikes\capture-check-baseline.ps1 exited with code 1.
+```
+
+This is a behavior change in an existing WP0 negative fixture, not a defect in the new test-support script. It conflicts with the standing gate requirement that the WP0 baseline remain unchanged and the hard stop against changing, regenerating, or excluding baseline content. No repair or retry was attempted.
+
+## Not verified
+
+- The WP3 focused tests, seven PowerShell suites, MCP suite, baseline comparator, and package gate did not run to completion.
+- No baseline counts are claimed for WP3.
+- The new checker/planner/apply behavior, the unverified `0` candidate, the apply guard in the full command path, and the synthetic spike fixture remain unverified.
+- WP3 design/runbook documentation and its restore point are incomplete.
+- WP4 was not started.
+
+## Needs approval
+
+Harry must decide whether to authorize a specific resolution to the conflict between the approved `from: null` capability and the unchanged WP0 negative fixture expectation. Until that decision, do not edit the existing fixture, capture scripts, baseline outputs, or WP3 code to bypass the gate; do not start WP4.
+
+Commands Harry must run now: none. Awaiting direction.

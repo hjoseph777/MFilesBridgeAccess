@@ -45,6 +45,34 @@ Cycle-log CLI totals (pauses and dry runs included): 8bH **127 s**, 8c **86 s**,
 ## State icon design
 
 See [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md) for the proposal, reflection findings, and unverified apply/readback/rollback behavior.
+
+## Implicit-class properties spike preparation
+
+[`blueprints/spikes/implicit-class-properties.json`](../blueprints/spikes/implicit-class-properties.json)
+is an offline-only, synthetic blueprint for the implicit-class-properties spike.
+It is not approved for a live run. Offline validation from the repository root:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-check.ps1 -BlueprintPath .\blueprints\spikes\implicit-class-properties.json
+pwsh -NoProfile -File .\scripts\spikes\test-plan-matching.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-apply.ps1
+```
+
+No vault-connected command was run for this preparation. A future live spike
+requires Harry's separate authorization, confirmation that M-Files Admin tools
+are online before any vault-connected operation, a fresh plan, and a separate
+console approval for apply and rollback. Use only a disposable `ZZ_SPIKE_`
+object type and property. Read back the association and its `required` flag,
+then obtain a separate rollback approval and verify cleanup. Record the M-Files
+version and before/after counts. Stop on any unexpected result; never retry an
+apply or rollback automatically.
+
+The entry-transition apply guard is separate and remains closed. It can be
+lifted only by Harry after a separately approved live entry-transition spike
+passes apply, readback, and rollback on the recorded M-Files version. The
+evidence and approval must be recorded before Harry authorizes a code change to
+the guard; offline fixtures, the observed state marker, or this spike blueprint
+do not lift it.
 ## Demo limits
 
 Manual transitions only. Automatic transitions, criteria/triggers, notifications, assignments, state actions, PDF, permissions, views, Word templates, metadata-card sections/tooltips, named ACLs, users/logins/groups, and other vaults require scoping. Do not claim them built. `W_OBJECTS_NOT_CHECKED`: the bridge cannot query objects by class; the server may refuse removal if a class is in use.

@@ -21,7 +21,7 @@ $JournalDirectory = Join-Path $PSScriptRoot '..\local\applied'
 $ApprovalDirectory = Join-Path $PSScriptRoot '..\local\approvals'
 $ApprovalMinutes = 15
 $script:consumedApproval = $null
-$SupportedKinds = @('valueList', 'value', 'objectType', 'propertyDef', 'workflow', 'state', 'transition', 'class')
+$SupportedKinds = @('valueList', 'value', 'objectType', 'propertyDef', 'implicitClassAssociation', 'workflow', 'state', 'transition', 'class')
 # Property 0 (name or title) and the 11 system properties; class readback ignores them.
 $SystemPropertyIds = @(0, 20, 21, 22, 23, 24, 25, 30, 31, 32, 89, 101)
 $NamePropertyName = 'Name or title'
@@ -60,6 +60,22 @@ function New-BridgeError([string]$Code, [string]$Message) {
     $exception = [System.InvalidOperationException]::new($Message)
     $exception.Data['Code'] = $Code
     return $exception
+}
+
+function Assert-EntryTransitionApplyGuard($Blueprint) {
+    foreach ($workflow in @($Blueprint.workflows)) {
+        if ($workflow -isnot [System.Collections.IDictionary] -or -not $workflow.Contains('transitions')) { continue }
+        $transitions = $workflow['transitions']
+        if ($transitions -isnot [array]) {
+            throw (New-BridgeError 'E_SCHEMA' 'Workflow transitions must be an array.')
+        }
+        foreach ($transition in $transitions) {
+            if ($transition -is [System.Collections.IDictionary] -and $transition.Contains('from') -and
+                $null -eq $transition['from']) {
+                throw (New-BridgeError 'E_ENTRY_TRANSITION_GUARD_CLOSED' 'Entry-transition apply is disabled until a separately approved live spike verifies the API marker.')
+            }
+        }
+    }
 }
 
 function Finish-Result {
@@ -340,6 +356,7 @@ function Test-ApplyGates($Plan, $Blueprint, $Verification) {
     if ($null -ne $Blueprint) {
         Test-WorkflowScope $Plan $Blueprint
         Test-ClassScope $Plan $Blueprint
+        Test-ImplicitClassScope $Plan $Blueprint
     }
 }
 
@@ -374,6 +391,42 @@ function Test-ClassScope($Plan, $Blueprint) {
             }
             if ($seen.ContainsKey($name.ToLowerInvariant())) { Add-Error 'E_UNSUPPORTED' "Property '$name' is listed twice." "class.$key.$name" }
             $seen[$name.ToLowerInvariant()] = $true
+        }
+    }
+}
+
+function Test-ImplicitClassScope($Plan, $Blueprint) {
+    $allowedType = @('name', 'plural', 'alias', 'mode', 'implicitClassProperties', 'source', 'evidence')
+    $allowedAssociation = @('name', 'required')
+    foreach ($type in @($Blueprint.objectTypes)) {
+        if ($type -isnot [System.Collections.IDictionary] -or -not $type.Contains('implicitClassProperties')) { continue }
+        $associations = $type['implicitClassProperties']
+        if ($associations -isnot [array]) {
+            Add-Error 'E_SCHEMA' 'implicitClassProperties must be an array.' "objectType.$($type.name).implicitClassProperties"
+            continue
+        }
+        if ($associations.Count -eq 0) { continue }
+        $key = [string]$type.name
+        foreach ($field in @($type.Keys)) {
+            if ($allowedType -cnotcontains $field) {
+                Add-Error 'E_UNSUPPORTED' "Field '$field' on an object type with implicit-class properties is outside the supported scope." "objectType.$key"
+            }
+        }
+        foreach ($association in $associations) {
+            if ($association -isnot [System.Collections.IDictionary]) {
+                Add-Error 'E_SCHEMA' 'Each implicitClassProperties entry must be an object.' "objectType.$key.implicitClassProperties"
+                continue
+            }
+            $propertyName = Normalize-BridgeName ([string]$association.name)
+            foreach ($field in @($association.Keys)) {
+                if ($allowedAssociation -cnotcontains $field) {
+                    Add-Error 'E_UNSUPPORTED' "Field '$field' on an implicit-class property is outside the supported scope (name, required)." "objectType.$key.implicitClassProperties.$propertyName"
+                }
+            }
+            $propertyItem = @($Plan.items | Where-Object { $_.kind -ceq 'propertyDef' -and $_.key -ceq $propertyName })
+            if ($propertyItem.Count -ne 1 -or $propertyItem[0].action -cnotin @('create', 'reuse')) {
+                Add-Error 'E_MISSING_DEPENDENCY' "Declared property '$propertyName' is not resolved by the plan." "objectType.$key.implicitClassProperties.$propertyName"
+            }
         }
     }
 }
@@ -447,23 +500,37 @@ function Get-WorkList($Plan, $Blueprint) {
     foreach ($property in $Blueprint.propertyDefs) {
         $work.Add((New-Work 4 'propertyDef' ([string]$property.name) $property (Get-PlanItem $Plan 'propertyDef' ([string]$property.name))))
     }
+    foreach ($type in $Blueprint.objectTypes) {
+        if ($type -isnot [System.Collections.IDictionary] -or -not $type.Contains('implicitClassProperties')) { continue }
+        $associations = $type['implicitClassProperties']
+        if ($associations -isnot [array]) {
+            throw (New-BridgeError 'E_SCHEMA' 'implicitClassProperties must be an array.')
+        }
+        foreach ($association in $associations) {
+            if ($association -isnot [System.Collections.IDictionary]) {
+                throw (New-BridgeError 'E_SCHEMA' 'Each implicitClassProperties entry must be an object.')
+            }
+            $key = "$($type.name)/$($association.name)"
+            $work.Add((New-Work 5 'implicitClassAssociation' $key $association (Get-PlanItem $Plan 'implicitClassAssociation' $key) $type.name.Trim()))
+        }
+    }
     foreach ($workflow in $Blueprint.workflows) {
-        $work.Add((New-Work 5 'workflow' ([string]$workflow.name) $workflow (Get-PlanItem $Plan 'workflow' ([string]$workflow.name))))
+        $work.Add((New-Work 6 'workflow' ([string]$workflow.name) $workflow (Get-PlanItem $Plan 'workflow' ([string]$workflow.name))))
     }
     foreach ($workflow in $Blueprint.workflows) {
         foreach ($state in $workflow.states) {
             $key = "$($workflow.name)/$($state.name)"
-            $work.Add((New-Work 6 'state' $key $state (Get-PlanItem $Plan 'state' $key) $workflow.name.Trim()))
+            $work.Add((New-Work 7 'state' $key $state (Get-PlanItem $Plan 'state' $key) $workflow.name.Trim()))
         }
     }
     foreach ($workflow in $Blueprint.workflows) {
         foreach ($transition in $workflow.transitions) {
             $key = "$($workflow.name)/$($transition.name)"
-            $work.Add((New-Work 7 'transition' $key $transition (Get-PlanItem $Plan 'transition' $key) $workflow.name.Trim()))
+            $work.Add((New-Work 8 'transition' $key $transition (Get-PlanItem $Plan 'transition' $key) $workflow.name.Trim()))
         }
     }
     foreach ($class in $Blueprint.classes) {
-        $work.Add((New-Work 8 'class' ([string]$class.name) $class (Get-PlanItem $Plan 'class' ([string]$class.name))))
+        $work.Add((New-Work 9 'class' ([string]$class.name) $class (Get-PlanItem $Plan 'class' ([string]$class.name))))
     }
     return $work
 }
@@ -610,6 +677,9 @@ function Invoke-Create($Vault, $Work, [int]$ParentId, [int]$TargetId, [int]$Seco
             return [int]$new[0].id
         }
         'transition' {
+            if ($null -eq $entry.from) {
+                throw (New-BridgeError 'E_ENTRY_TRANSITION_GUARD_CLOSED' 'Entry-transition apply is disabled until a separately approved live spike verifies the API marker.')
+            }
             $admin = $Vault.WorkflowOperations.GetWorkflowAdmin($ParentId)
             $before = @($admin.StateTransitions | ForEach-Object { [int]$_.ID })
             $transition = New-Object -ComObject MFilesAPI.StateTransition
@@ -811,6 +881,19 @@ function Test-Readback($Vault, $Entry, $Work, $Ids, $Journal = $null) {
             }
             return ''
         }
+        'implicitClassAssociation' {
+            $added = Get-JournalAssociationList $Entry 'associationsAdded'
+            $before = Get-JournalAssociationList $Entry 'associationsBefore'
+            if ($added.Count -ne 1) { return 'journal does not contain exactly one added association' }
+            $snapshot = Get-ClassSnapshot $Vault ([int]$Entry.vaultId)
+            if ($null -eq $snapshot) { return 'implicit class not found' }
+            if ($snapshot.objectType -ne [int]$Entry.parentId) { return "implicit class is on object type $($snapshot.objectType)" }
+            $expected = @($before) + @($added)
+            if (-not (Test-ClassAssociationListsEqual $snapshot.associations $expected)) {
+                return 'implicit class associations differ from the before snapshot plus the bridge-added association'
+            }
+            return ''
+        }
         'ownerPropertyDef' {
             $found = @($Vault.PropertyDefOperations.GetPropertyDefsAdmin() | ForEach-Object { $_.PropertyDef } | Where-Object { [int]$_.ID -eq $id })
             if ($found.Count -ne 1) { return 'owner property not found' }
@@ -837,6 +920,71 @@ function Get-ClassSnapshot($Vault, [int]$Id) {
         aliases = @(Get-Aliases $Vault.ClassOperations.GetObjectClassAdmin($Id))
         associations = @($class.AssociatedPropertyDefs | ForEach-Object { [pscustomobject]@{ propertyId = [int]$_.PropertyDef; required = [bool]$_.Required } })
     }
+}
+
+function Test-ClassAssociationListsEqual($Actual, $Expected) {
+    $actualList = @($Actual)
+    $expectedList = @($Expected)
+    if ($actualList.Count -ne $expectedList.Count) { return $false }
+    foreach ($association in $expectedList) {
+        $matches = @($actualList | Where-Object { [int]$_.propertyId -eq [int]$association.propertyId })
+        if ($matches.Count -ne 1 -or [bool]$matches[0].required -ne [bool]$association.required) { return $false }
+    }
+    return $true
+}
+
+function Get-JournalAssociationList($Entry, [string]$Field) {
+    if ($Entry -isnot [System.Collections.IDictionary] -or -not $Entry.Contains($Field)) {
+        throw (New-BridgeError 'E_NAME_CHECK' "Journal entry '$($Entry.key)' is missing '$Field'.")
+    }
+    $associations = $Entry[$Field]
+    if ($associations -isnot [array]) {
+        throw (New-BridgeError 'E_NAME_CHECK' "Journal field '$Field' on '$($Entry.key)' is not an array.")
+    }
+    foreach ($association in $associations) {
+        if ($association -isnot [System.Collections.IDictionary]) {
+            throw (New-BridgeError 'E_NAME_CHECK' "Journal field '$Field' on '$($Entry.key)' contains a non-object entry.")
+        }
+    }
+    return ,$associations
+}
+
+function Get-CreatedImplicitClassSnapshot($Vault, $Journal, [int]$ObjectTypeId) {
+    $typeEntry = @($Journal.entries | Where-Object {
+        $_.kind -ceq 'objectType' -and $_.rollback -and [int]$_.vaultId -eq $ObjectTypeId
+    })
+    if ($typeEntry.Count -ne 1) {
+        throw (New-BridgeError 'E_NOT_OURS' "Object type id $ObjectTypeId was not created by this plan.")
+    }
+    $classEntry = @($Journal.entries | Where-Object {
+        $_.kind -ceq 'implicitClass' -and $_.parentKind -ceq 'objectType' -and
+        [int]$_.parentId -eq $ObjectTypeId -and -not $_.rollback
+    })
+    if ($classEntry.Count -ne 1) {
+        throw (New-BridgeError 'E_NAME_CHECK' "Object type id $ObjectTypeId does not have exactly one journaled implicit class.")
+    }
+    $snapshot = Get-ClassSnapshot $Vault ([int]$classEntry[0].vaultId)
+    if ($null -eq $snapshot -or $snapshot.objectType -ne $ObjectTypeId -or
+        -not (Test-BridgeNameEqual ([string]$snapshot.name) ([string]$classEntry[0].name))) {
+        throw (New-BridgeError 'E_NAME_CHECK' "Journaled implicit class for object type id $ObjectTypeId did not match readback.")
+    }
+    return $snapshot
+}
+
+function Set-ImplicitClassAssociations($Vault, [int]$ObjectTypeId, [int]$ClassId, $Associations) {
+    $admins = @($Vault.ClassOperations.GetObjectClassesAdmin($ObjectTypeId) | Where-Object { [int]$_.ID -eq $ClassId })
+    if ($admins.Count -ne 1) {
+        throw (New-BridgeError 'E_NAME_CHECK' "Implicit class id $ClassId was not found exactly once on object type id $ObjectTypeId.")
+    }
+    $collection = New-Object -ComObject MFilesAPI.AssociatedPropertyDefs
+    foreach ($pair in @($Associations)) {
+        $association = New-Object -ComObject MFilesAPI.AssociatedPropertyDef
+        $association.PropertyDef = [int]$pair.propertyId
+        $association.Required = [bool]$pair.required
+        $collection.Add(-1, $association)
+    }
+    $admins[0].AssociatedPropertyDefs = $collection
+    [void]$Vault.ClassOperations.UpdateObjectClassAdmin($admins[0])
 }
 
 # Class readback: name, alias, object type, workflow and forced flag, name property, and each journal association
@@ -926,6 +1074,7 @@ function Get-ParentKey($Work) {
     switch ($Work.kind) {
         'value' { return "valueList:$($Work.parent)" }
         { $_ -in @('state', 'transition') } { return "workflow:$($Work.parent)" }
+        'implicitClassAssociation' { return "objectType:$($Work.parent)" }
     }
     return ''
 }
@@ -970,8 +1119,9 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
         Add-Error 'E_PLAN_STALE' 'This plan was already applied (journal exists); nothing written. Make a fresh plan.' 'journal'
         return
     }
-    $verification = Invoke-PlanVerify $Id
     $blueprint = Get-PlanBlueprint $plan
+    if ($DoApply -and $null -ne $blueprint) { Assert-EntryTransitionApplyGuard $blueprint }
+    $verification = Invoke-PlanVerify $Id
     if ($null -ne $blueprint) { $result.blueprintVersion = [string]$blueprint.version }
     Test-ApplyGates $plan $blueprint $verification
     if ($null -eq $blueprint) { return }
@@ -1005,6 +1155,10 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
 
     if (-not $DoApply) {
         foreach ($w in $creates) {
+            if ($w.kind -ceq 'implicitClassAssociation') {
+                Add-Item $w.kind $w.key $w.name 'create' 'dry run: would add association to the new implicit class'
+                continue
+            }
             $parentKey = Get-ParentKey $w
             $parentCreated = $parentKey -and -not $ids.ContainsKey($parentKey)
             $hits = if ($parentCreated) { @() } else {
@@ -1059,6 +1213,36 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
                 $targetKey = "$($w.entry.lookupTarget.kind):$($w.entry.lookupTarget.name.Trim())"
                 if (-not $ids.ContainsKey($targetKey)) { throw (New-BridgeError 'E_MISSING_DEPENDENCY' "Lookup target '$targetKey' has no ID.") }
                 $targetId = [int]$ids[$targetKey]
+            }
+            if ($w.kind -ceq 'implicitClassAssociation') {
+                $propertyKey = "propertyDef:$($w.name)"
+                if (-not $ids.ContainsKey($propertyKey)) {
+                    throw (New-BridgeError 'E_MISSING_DEPENDENCY' "Property '$($w.name)' has no ID.")
+                }
+                $snapshot = Get-CreatedImplicitClassSnapshot $vault $journal $parentId
+                $propertyId = [int]$ids[$propertyKey]
+                if (@($snapshot.associations | Where-Object { [int]$_.propertyId -eq $propertyId }).Count -gt 0) {
+                    throw (New-BridgeError 'E_PLAN_STALE' "Property '$($w.name)' is already associated with implicit class id $($snapshot.id).")
+                }
+                $required = $w.entry.Contains('required') -and [bool]$w.entry.required
+                $before = @($snapshot.associations | ForEach-Object {
+                    [ordered]@{ propertyId = [int]$_.propertyId; required = [bool]$_.required }
+                })
+                $added = @([ordered]@{ propertyId = $propertyId; required = $required })
+                $journalEntry = Add-JournalEntry $journal $w.kind $w.key $w.name $snapshot.id $true @{
+                    parentKind = 'objectType'; parentId = $parentId; propertyId = $propertyId; required = $required
+                    associationsAdded = $added; associationsBefore = $before
+                }
+                [void](Save-Journal $journal)
+                $expected = @($before) + @($added)
+                Set-ImplicitClassAssociations $vault $parentId $snapshot.id $expected
+                $after = Get-ClassSnapshot $vault $snapshot.id
+                if ($null -eq $after -or -not (Test-ClassAssociationListsEqual $after.associations $expected)) {
+                    throw (New-BridgeError 'E_READBACK' "Implicit class association '$($w.key)' did not read back with its complete prior association list.")
+                }
+                Add-Item $w.kind $w.key $w.name 'create' 'associated' $propertyId
+                [void](Save-Journal $journal)
+                continue
             }
             if ($w.kind -ceq 'class') {
                 $w | Add-Member -NotePropertyName binding -NotePropertyValue (Resolve-ClassBinding $vault $w $plan $ids $journal) -Force
@@ -1142,6 +1326,18 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
 function Get-CurrentRecord($Vault, $Entry) {
     $id = [int]$Entry.vaultId
     $found = @()
+    if ($Entry.kind -ceq 'implicitClassAssociation') {
+        $added = Get-JournalAssociationList $Entry 'associationsAdded'
+        if ($added.Count -ne 1) { throw (New-BridgeError 'E_NAME_CHECK' "Journal entry for implicit class association '$($Entry.key)' is malformed.") }
+        $snapshot = Get-ClassSnapshot $Vault $id
+        if ($null -eq $snapshot -or $snapshot.objectType -ne [int]$Entry.parentId) { return $null }
+        $matches = @($snapshot.associations | Where-Object { [int]$_.propertyId -eq [int]$added[0].propertyId })
+        if ($matches.Count -gt 1) {
+            throw (New-BridgeError 'E_NAME_CHECK' "Property id $($added[0].propertyId) is associated more than once with implicit class id $id.")
+        }
+        if ($matches.Count -eq 1) { return [pscustomobject]@{ id = $id; name = [string]$Entry.name } }
+        return $null
+    }
     switch ($Entry.kind) {
         { $_ -in @('propertyDef', 'implicitPropertyDef', 'ownerPropertyDef') } {
             $found = @($Vault.PropertyDefOperations.GetPropertyDefsAdmin() | ForEach-Object { $_.PropertyDef } |
@@ -1297,9 +1493,47 @@ function Remove-WorkflowChild($Vault, $Entry) {
     [void]$Vault.WorkflowOperations.UpdateWorkflowAdmin($admin)
 }
 
+function Restore-ImplicitClassAssociation($Vault, $Journal, $Entry) {
+    $id = [int]$Entry.vaultId
+    $typeId = [int]$Entry.parentId
+    $added = Get-JournalAssociationList $Entry 'associationsAdded'
+    $before = Get-JournalAssociationList $Entry 'associationsBefore'
+    $typeEntry = @($Journal.entries | Where-Object {
+        $_.kind -ceq 'objectType' -and $_.rollback -and [int]$_.vaultId -eq $typeId
+    })
+    if ($typeEntry.Count -ne 1) {
+        throw (New-BridgeError 'E_NOT_OURS' "Object type id $typeId was not created by this plan.")
+    }
+    $classEntry = @($Journal.entries | Where-Object {
+        $_.kind -ceq 'implicitClass' -and $_.parentKind -ceq 'objectType' -and
+        [int]$_.parentId -eq $typeId -and [int]$_.vaultId -eq $id -and -not $_.rollback
+    })
+    if ($classEntry.Count -ne 1) {
+        throw (New-BridgeError 'E_NOT_OURS' "Class id $id is not the journaled implicit class of object type id $typeId.")
+    }
+    $snapshot = Get-ClassSnapshot $Vault $id
+    if ($null -eq $snapshot -or $snapshot.objectType -ne $typeId) {
+        throw (New-BridgeError 'E_NAME_CHECK' "Implicit class id $id changed before association rollback.")
+    }
+    if ($added.Count -ne 1) { throw (New-BridgeError 'E_NAME_CHECK' "Journal entry for implicit class association '$($Entry.key)' is malformed.") }
+    $expected = @($before) + @($added)
+    if (-not (Test-ClassAssociationListsEqual $snapshot.associations $expected)) {
+        throw (New-BridgeError 'E_PLAN_STALE' "Implicit class id $id changed after apply; its prior associations were not restored.")
+    }
+    Set-ImplicitClassAssociations $Vault $typeId $id $before
+    $restored = Get-ClassSnapshot $Vault $id
+    if ($null -eq $restored -or -not (Test-ClassAssociationListsEqual $restored.associations $before)) {
+        throw (New-BridgeError 'E_READBACK' "Implicit class id $id did not read back with its prior association snapshot.")
+    }
+}
+
 function Invoke-Remove($Vault, $Entry) {
     $id = [int]$Entry.vaultId
     switch ($Entry.kind) {
+        'implicitClassAssociation' {
+            Restore-ImplicitClassAssociation $Vault $script:rollbackJournal $Entry
+            return
+        }
         'propertyDef' { $Vault.PropertyDefOperations.RemovePropertyDefAdmin($id, $false, 0, $false, $false); return }
         'objectType' { $Vault.ObjectTypeOperations.RemoveObjectTypeAdmin($id); return }
         'value' { $Vault.ValueListItemOperations.RemoveValueListItem([int]$Entry.listId, $id); return }
@@ -1311,12 +1545,12 @@ function Invoke-Remove($Vault, $Entry) {
     throw (New-BridgeError 'E_NOT_OURS' "Journal kind '$($Entry.kind)' is never removed by the bridge.")
 }
 
-# Rollback order: classes, workflows (removed whole with RemoveWorkflowAdmin), then their journal transitions and
-# states (checked gone; removed by ID only as a fallback), property definitions, object types (their implicit class
+# Rollback order: explicit classes, workflows (removed whole with RemoveWorkflowAdmin), transitions and states
+# (checked gone; removed by ID only as a fallback), implicit-class associations, property definitions, object types (their implicit class
 # and properties go with them), values, value lists.
 function Get-RollbackTargets($Journal) {
     $targets = [System.Collections.Generic.List[object]]::new()
-    foreach ($kind in @('class', 'workflow', 'transition', 'state', 'propertyDef', 'objectType', 'value', 'valueList')) {
+    foreach ($kind in @('class', 'workflow', 'transition', 'state', 'implicitClassAssociation', 'propertyDef', 'objectType', 'value', 'valueList')) {
         foreach ($entry in @($Journal.entries | Where-Object { $_.kind -ceq $kind -and $_.rollback -and -not ($_.Contains('removedAt') -and $_.removedAt) } | Sort-Object { [int]$_.seq } -Descending)) {
             $targets.Add($entry)
         }
@@ -1380,6 +1614,7 @@ function Invoke-RollbackPlan([string]$Id, [bool]$DoApply) {
     if ($null -eq $approval) { return }
     $journal.rollbackApproval = $approval
     $journal.status = 'rollingBack'
+    $script:rollbackJournal = $journal
     $result.auditFolder = Save-Journal $journal
     $stop = $null
     try {

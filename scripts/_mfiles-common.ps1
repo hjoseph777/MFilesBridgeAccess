@@ -22,6 +22,9 @@
 # See skills.md's matching entry for the full incident history.
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
+# Historical entry marker candidate; unverified until an approved live spike.
+$EntryTransitionNoStateIdUnverified = 0
+
 function Normalize-BridgeName([AllowNull()][string]$Value) {
     if ($null -eq $Value) { return '' }
     return $Value.Trim().Normalize([Text.NormalizationForm]::FormC)
@@ -52,6 +55,13 @@ function Normalize-BridgeBlueprintNames($Blueprint) {
                 }
                 'objectTypes' {
                     if ($entry.Contains('plural')) { $entry['plural'] = Normalize-BridgeName ([string]$entry['plural']) }
+                    if ($entry.Contains('implicitClassProperties') -and $entry['implicitClassProperties'] -is [array]) {
+                        foreach ($property in $entry['implicitClassProperties']) {
+                            if ($property -is [System.Collections.IDictionary] -and $property.Contains('name')) {
+                                $property['name'] = Normalize-BridgeName ([string]$property['name'])
+                            }
+                        }
+                    }
                 }
                 'propertyDefs' {
                     if ($entry.Contains('lookupTarget') -and $entry.lookupTarget -is [System.Collections.IDictionary]) {

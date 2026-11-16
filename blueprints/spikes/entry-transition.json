@@ -1,0 +1,47 @@
+{
+  "version": "1.0",
+  "target": {
+    "vaultName": "testVault"
+  },
+  "approval": {
+    "design": false,
+    "approvedBy": null,
+    "date": null
+  },
+  "valueLists": [],
+  "objectTypes": [],
+  "propertyDefs": [],
+  "workflows": [
+    {
+      "name": "ZZ_SPIKE_EntryWorkflow",
+      "mode": "create",
+      "source": "Designed",
+      "states": [
+        {
+          "id": "draft",
+          "name": "ZZ_SPIKE_Draft",
+          "x": 0,
+          "y": 0,
+          "source": "Designed"
+        },
+        {
+          "id": "done",
+          "name": "ZZ_SPIKE_Done",
+          "x": 200,
+          "y": 0,
+          "source": "Designed"
+        }
+      ],
+      "transitions": [
+        {
+          "from": null,
+          "to": "draft",
+          "name": "ZZ_SPIKE_Entry",
+          "automatic": false,
+          "source": "Designed"
+        }
+      ]
+    }
+  ],
+  "classes": []
+}
