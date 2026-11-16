@@ -36,6 +36,13 @@ function Finish-Result {
         if ($result.Contains('summary')) {
             Write-Output ("summary: create={0}, reuse={1}, implicit={2}, conflict={3}" -f $result.summary.create, $result.summary.reuse, $result.summary.implicit, $result.summary.conflict)
         }
+        if ($result.Contains('securityChanges')) {
+            Write-Output 'SECURITY CHANGES'
+            Write-Output ("Groups: REUSE {0}, CREATE {1}" -f $result.securityChanges.summary.groups.reuse, $result.securityChanges.summary.groups.create)
+            Write-Output ("Memberships: REUSE {0}, CREATE {1}" -f $result.securityChanges.summary.memberships.reuse, $result.securityChanges.summary.memberships.create)
+            Write-Output ("Login accounts: REUSE {0}, CREATE {1}" -f $result.securityChanges.summary.loginAccounts.reuse, $result.securityChanges.summary.loginAccounts.create)
+            Write-Output ("Vault users: REUSE {0}, CREATE {1}" -f $result.securityChanges.summary.vaultUsers.reuse, $result.securityChanges.summary.vaultUsers.create)
+        }
         foreach ($item in $result.items) {
             $id = if ($item.Contains('vaultId')) { $item.vaultId } else { '' }
             Write-Output ("item: kind={0}; key={1}; name={2}; alias={3}; action={4}; reason={5}; vaultId={6}" -f
@@ -61,7 +68,7 @@ function New-Record([string]$Kind, [int]$Id, [string]$Name, $Aliases, $Admin, [b
     return [pscustomobject]@{ kind = $Kind; id = $Id; name = (Normalize-BridgeName $Name); aliases = @($Aliases | ForEach-Object { Normalize-BridgeName ([string]$_) }); admin = $Admin; builtIn = $BuiltIn }
 }
 
-function Get-Inventory($Vault) {
+function Get-Inventory($Vault, [bool]$IncludeSecurity = $false) {
     $assembly = [Reflection.Assembly]::LoadFrom((Resolve-Path (Join-Path $PSScriptRoot '..\IngestionPropertyDeploy\Interop.MFilesAPI.dll')).ProviderPath)
     $builtInType = $assembly.GetType('MFilesAPI.MFBuiltInValueList', $true)
     $builtInIds = [System.Collections.Generic.HashSet[int]]::new()
@@ -72,6 +79,25 @@ function Get-Inventory($Vault) {
         propertyDef = [System.Collections.Generic.List[object]]::new()
         workflow = [System.Collections.Generic.List[object]]::new()
         class = [System.Collections.Generic.List[object]]::new()
+    }
+    if ($IncludeSecurity) {
+        $inventory.user = [System.Collections.Generic.List[object]]::new()
+        $inventory.userGroup = [System.Collections.Generic.List[object]]::new()
+        foreach ($pair in $Vault.UserOperations.GetUserList()) {
+            $inventory.user.Add((New-Record 'user' ([int]$pair.Key) ([string]$pair.Name) @() $null))
+        }
+        foreach ($pair in $Vault.UserGroupOperations.GetUserGroupList()) {
+            $groupId = [int]$pair.Key
+            $groupAdmin = $Vault.UserGroupOperations.GetUserGroupAdmin($groupId)
+            $memberIds = [System.Collections.Generic.List[int]]::new()
+            foreach ($memberId in $groupAdmin.UserGroup.Members) {
+                $memberIds.Add([int]$memberId)
+            }
+            $inventory.userGroup.Add([pscustomobject]@{
+                kind = 'userGroup'; id = $groupId; name = (Normalize-BridgeName ([string]$pair.Name))
+                aliases = @(); admin = $groupAdmin; memberIds = @($memberIds | Sort-Object -Unique)
+            })
+        }
     }
     foreach ($admin in $Vault.ValueListOperations.GetValueListsAdmin()) {
         if (-not $admin.ObjectType.RealObjectType) {
@@ -215,7 +241,9 @@ function Get-ComparisonReason($Vault, $Record, $Entry, $Resolved) {
         }
         'workflow' {
             if (-not (Test-NameSet @($Entry.states | ForEach-Object { $_.name }) @($definition.states | ForEach-Object { $_.name }))) { return 'Workflow states differ.' }
-            if (-not (Test-NameSet @($Entry.transitions | ForEach-Object { $_.name }) @($definition.transitions | ForEach-Object { $_.name }))) { return 'Workflow transitions differ.' }
+            $expectedTransitionNames = @($Entry.transitions | ForEach-Object { $_.name })
+            if ($Entry.Contains('entryTransition')) { $expectedTransitionNames += [string]$Entry.entryTransition.name }
+            if (-not (Test-NameSet $expectedTransitionNames @($definition.transitions | ForEach-Object { $_.name }))) { return 'Workflow transitions differ.' }
             # Each transition must link the same states (by name) and keep its manual or automatic mode.
             $blueprintStates = @{}
             foreach ($state in $Entry.states) { $blueprintStates[[string]$state.id] = ([string]$state.name).Trim() }
@@ -224,17 +252,23 @@ function Get-ComparisonReason($Vault, $Record, $Entry, $Resolved) {
             foreach ($transition in $Entry.transitions) {
                 $found = @($definition.transitions | Where-Object { Test-BridgeNameEqual ([string]$_.name) ([string]$transition.name) })
                 if ($found.Count -ne 1) { return "Workflow transition '$($transition.name)' differs." }
-                $fromMatches = if ($null -eq $transition.from) {
-                    [int]$found[0].from -eq [int]$EntryTransitionNoStateIdUnverified
-                } else {
-                    Test-BridgeNameEqual $vaultStates[[int]$found[0].from] $blueprintStates[[string]$transition.from]
-                }
-                if (-not $fromMatches -or
+                if (-not (Test-BridgeNameEqual $vaultStates[[int]$found[0].from] $blueprintStates[[string]$transition.from]) -or
                     -not (Test-BridgeNameEqual $vaultStates[[int]$found[0].to] $blueprintStates[[string]$transition.to])) {
                     return "Workflow transition '$($transition.name)' differs (from or to state)."
                 }
                 $automatic = $transition.Contains('automatic') -and [bool]$transition.automatic
                 if (($found[0].triggerMode -ne 0) -ne $automatic) { return "Workflow transition '$($transition.name)' differs (manual or automatic)." }
+            }
+            if ($Entry.Contains('entryTransition')) {
+                $entry = $Entry.entryTransition
+                $found = @($definition.transitions | Where-Object { Test-BridgeNameEqual ([string]$_.name) ([string]$entry.name) })
+                if ($found.Count -ne 1) { return "Workflow entry transition '$($entry.name)' differs." }
+                $fromMatches = [int]$found[0].from -eq [int]$EntryTransitionNoStateIdUnverified
+                $targetName = $vaultStates[[int]$found[0].to]
+                if (-not $fromMatches -or -not (Test-BridgeNameEqual ([string]$targetName) ([string]$entry.to) -IgnoreCase) -or
+                    $found[0].triggerMode -ne 0) {
+                    return "Workflow entry transition '$($entry.name)' differs (no-state marker, target, or manual mode)."
+                }
             }
         }
         'class' {
@@ -333,11 +367,22 @@ function Add-Decision([string]$Kind, $Entry, $Records, $Vault, $Resolved, [strin
     return [pscustomobject]@{ item = $item; record = $record; candidates = $candidateRecords }
 }
 
-function Add-WorkflowTransitionDecision($Transition, $Candidates, $Vault, $Resolved, [string]$WorkflowName, [string]$WorkflowAction) {
-    $decision = Add-Decision 'transition' $Transition $Candidates $Vault $Resolved $WorkflowName $WorkflowAction
-    if ($null -eq $Transition.from) {
+function Add-EntryTransitionDecision($EntryTransition, $States, $Candidates, $Vault, $Resolved, [string]$WorkflowName, [string]$WorkflowAction) {
+    $decision = Add-Decision 'transition' $EntryTransition $Candidates $Vault $Resolved $WorkflowName $WorkflowAction
+    $targetKey = Get-BridgeNameKey ([string]$EntryTransition.to)
+    $targets = @($States | Where-Object { (Get-BridgeNameKey ([string]$_.name)) -ceq $targetKey })
+    if ($targets.Count -ne 1) {
+        $reason = "Entry transition target '$($EntryTransition.to)' is not a unique state in workflow '$WorkflowName'."
+        $decision.item.action = 'refuse'
+        $decision.item.reason = $reason
+        Add-Error 'E_ENTRY_TRANSITION_INVALID' $reason "workflows.$WorkflowName.entryTransition.to"
+        return $decision
+    }
+    if ($null -ne $decision.item) {
         $decision.item.fromRef = $null
         $decision.item.entryTransition = $true
+        $decision.item.toRef = [string]$targets[0].name
+        $decision.item.reason = "(no state) -> $($targets[0].name)"
     }
     return $decision
 }
@@ -504,12 +549,116 @@ function Get-Fingerprint($Vault, $Inventory, $Decisions) {
                 $records.Add(($record | ConvertTo-Json -Depth 10 -Compress))
             }
         }
+        if ($Inventory.ContainsKey('user')) {
+            foreach ($record in $Inventory.user) {
+                $records.Add((ConvertTo-Json -InputObject ([ordered]@{
+                    category = 'security'; kind = 'user'; vaultId = $record.id
+                    name = (Normalize-BridgeName ([string]$record.name))
+                }) -Compress))
+            }
+            foreach ($record in $Inventory.userGroup) {
+                $records.Add((ConvertTo-Json -InputObject ([ordered]@{
+                    category = 'security'; kind = 'userGroup'; vaultId = $record.id
+                    name = (Normalize-BridgeName ([string]$record.name)); memberIds = @($record.memberIds)
+                }) -Compress))
+            }
+        }
     }
     $lines = [string[]]@($records | Select-Object -Unique)
     [Array]::Sort($lines, [StringComparer]::Ordinal)
     $json = if ($lines.Count -eq 0) { '[]' } else { $lines | ConvertTo-Json -Compress }
     $bytes = [Text.Encoding]::UTF8.GetBytes($json)
     return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+}
+
+function Add-SecurityChanges($Declarations, $Inventory) {
+    $securityItems = [System.Collections.Generic.List[object]]::new()
+    $unresolvedMembers = [System.Collections.Generic.List[string]]::new()
+    foreach ($declaration in $Declarations) {
+        $groupName = Normalize-BridgeName ([string]$declaration.group)
+        $groupCandidates = @($Inventory.userGroup | Where-Object {
+            Test-BridgeNameEqual ([string]$_.name) $groupName -IgnoreCase
+        })
+        $groupRecord = $null
+        $groupAction = ''
+        $groupReason = ''
+        if ($groupCandidates.Count -gt 1) {
+            $groupAction = 'refuse'
+            $groupReason = "More than one existing group matches '$groupName'."
+            Add-Error 'E_USER_GROUP_AMBIGUOUS' $groupReason "usersAndGroups.$groupName"
+        } elseif ($groupCandidates.Count -eq 1) {
+            $groupRecord = $groupCandidates[0]
+            if (-not (Test-BridgeNameEqual ([string]$groupRecord.name) $groupName)) {
+                $groupAction = 'refuse'
+                $groupReason = "Existing group '$($groupRecord.name)' differs only in case from '$groupName'."
+                Add-Error 'E_DIFFERS' $groupReason "usersAndGroups.$groupName"
+            } else {
+                $groupAction = 'reuse'
+                $groupReason = 'Exact group name match.'
+            }
+        } else {
+            $groupAction = 'create'
+            $groupReason = 'No existing group name match.'
+        }
+        $groupItem = [ordered]@{
+            kind = 'userGroup'; key = $groupName; name = $groupName
+            action = $groupAction; reason = $groupReason
+        }
+        if ($null -ne $groupRecord) { $groupItem.vaultId = [int]$groupRecord.id }
+        $result.items.Add($groupItem)
+        $securityItems.Add($groupItem)
+
+        foreach ($memberNameValue in $declaration.members) {
+            $memberName = Normalize-BridgeName ([string]$memberNameValue)
+            $memberCandidates = @($Inventory.user | Where-Object {
+                Test-BridgeNameEqual ([string]$_.name) $memberName
+            })
+            if ($memberCandidates.Count -ne 1) {
+                $reason = if ($memberCandidates.Count -eq 0) { 'no exact name match' } else { 'ambiguous exact name match' }
+                $unresolvedMembers.Add("'$memberName' ($reason)")
+                continue
+            }
+            $memberRecord = $memberCandidates[0]
+            $alreadyMember = $null -ne $groupRecord -and [int]$memberRecord.id -in @($groupRecord.memberIds)
+            $memberAction = if ($groupAction -ceq 'refuse') { 'refuse' } elseif ($alreadyMember) { 'reuse' } else { 'create' }
+            $memberReason = if ($groupAction -ceq 'refuse') {
+                'Group resolution failed.'
+            } elseif ($alreadyMember) {
+                'User is already a member of this group.'
+            } else {
+                'Existing vault user is not yet a member of this group.'
+            }
+            $memberItem = [ordered]@{
+                kind = 'userGroupMember'; key = "$groupName/$memberName"; name = $memberName
+                group = $groupName; action = $memberAction; reason = $memberReason
+                memberVaultId = [int]$memberRecord.id
+            }
+            if ($null -ne $groupRecord) { $memberItem.groupVaultId = [int]$groupRecord.id }
+            $result.items.Add($memberItem)
+            $securityItems.Add($memberItem)
+        }
+    }
+    if ($unresolvedMembers.Count -gt 0) {
+        Add-Error 'E_MEMBER_NOT_FOUND' ("Could not resolve every declared member: {0}." -f ($unresolvedMembers -join '; ')) 'usersAndGroups.members'
+    }
+    $groups = @($securityItems | Where-Object { $_.kind -ceq 'userGroup' })
+    $memberships = @($securityItems | Where-Object { $_.kind -ceq 'userGroupMember' })
+    return [ordered]@{
+        title = 'SECURITY CHANGES'
+        summary = [ordered]@{
+            loginAccounts = [ordered]@{ reuse = 0; create = 0 }
+            vaultUsers = [ordered]@{ reuse = 0; create = 0 }
+            groups = [ordered]@{
+                reuse = @($groups | Where-Object { $_.action -ceq 'reuse' }).Count
+                create = @($groups | Where-Object { $_.action -ceq 'create' }).Count
+            }
+            memberships = [ordered]@{
+                reuse = @($memberships | Where-Object { $_.action -ceq 'reuse' }).Count
+                create = @($memberships | Where-Object { $_.action -ceq 'create' }).Count
+            }
+        }
+        items = @($securityItems)
+    }
 }
 
 try {
@@ -549,6 +698,7 @@ try {
     $blueprint = Normalize-BridgeBlueprintNames $blueprint
     $result.blueprintVersion = $blueprint.version
     $result.vault = $blueprint.target.vaultName
+    $hasSecurityChanges = $blueprint -is [System.Collections.IDictionary] -and $blueprint.Contains('usersAndGroups')
     $connection = Connect-BridgeVault
     $vault = $connection.Vault
     if ($storedPlan -and ($storedPlan.target.vaultName -cne $vault.Name -or
@@ -556,7 +706,7 @@ try {
         Add-Error 'E_PLAN_STALE' 'Target vault changed.' 'target'
         Finish-Result
     }
-    $inventory = Get-Inventory $vault
+    $inventory = Get-Inventory $vault $hasSecurityChanges
     $resolved = @{}
     $decisions = [System.Collections.Generic.List[object]]::new()
     $declared = @{}
@@ -596,7 +746,10 @@ try {
                 }
                 foreach ($state in $entry.states) { $decisions.Add((Add-Decision 'state' $state $states $vault $resolved $entry.name $decision.item.action)) }
                 foreach ($transition in $entry.transitions) {
-                    $decisions.Add((Add-WorkflowTransitionDecision $transition $transitions $vault $resolved $entry.name $decision.item.action))
+                    $decisions.Add((Add-Decision 'transition' $transition $transitions $vault $resolved $entry.name $decision.item.action))
+                }
+                if ($entry -is [System.Collections.IDictionary] -and $entry.Contains('entryTransition')) {
+                    $decisions.Add((Add-EntryTransitionDecision $entry.entryTransition $states $transitions $vault $resolved $entry.name $decision.item.action))
                 }
             }
         }
@@ -607,6 +760,14 @@ try {
         if ($typeDecision.Count -ne 1) { continue }
         foreach ($association in (Add-ImplicitClassAssociationDecisions $entry $typeDecision[0] $resolved)) {
             $decisions.Add($association)
+        }
+    }
+    $securityChanges = $null
+    if ($hasSecurityChanges) {
+        $securityChanges = Add-SecurityChanges $blueprint.usersAndGroups $inventory
+        $result.securityChanges = $securityChanges
+        if (@($result.errors | Where-Object { $_.code -in @('E_MEMBER_NOT_FOUND', 'E_USER_GROUP_AMBIGUOUS') }).Count -gt 0) {
+            Finish-Result
         }
     }
     $fingerprint = Get-Fingerprint $vault $inventory $decisions
@@ -630,6 +791,15 @@ try {
         if ($fingerprint -cne $storedPlan.fingerprint) { Add-Error 'E_PLAN_STALE' 'Vault fingerprint changed.' 'fingerprint' }
         $currentItems = ConvertTo-Json -InputObject @($result.items) -Depth 100 -Compress
         $storedItems = ConvertTo-Json -InputObject @($storedPlan.items) -Depth 100 -Compress
+        if ($null -ne $securityChanges) {
+            $currentSecurityChanges = ConvertTo-Json -InputObject $securityChanges -Depth 100 -Compress
+            $storedSecurityChanges = if ($storedPlan.Contains('securityChanges')) {
+                ConvertTo-Json -InputObject $storedPlan.securityChanges -Depth 100 -Compress
+            } else { '' }
+            if ($currentSecurityChanges -cne $storedSecurityChanges) {
+                Add-Error 'E_PLAN_STALE' 'SECURITY CHANGES decisions changed.' 'securityChanges'
+            }
+        }
         if ($currentItems -cne $storedItems -or [bool]$storedPlan.designApproved -ne [bool]$blueprint.approval.design -or
             $storedPlan.summary.create -ne $summary.create -or $storedPlan.summary.reuse -ne $summary.reuse -or
             $storedPlan.summary.implicit -ne $summary.implicit -or $storedPlan.summary.conflict -ne $summary.conflict) {
@@ -646,6 +816,7 @@ try {
         summary = $summary; items = @($result.items); designApproved = [bool]$blueprint.approval.design
         planApproval = [ordered]@{ status = 'pending' }
     }
+    if ($null -ne $securityChanges) { $plan.securityChanges = $securityChanges }
     [void](New-Item -ItemType Directory -Path $planDirectory -Force)
     $planPath = [IO.Path]::GetFullPath((Join-Path $planDirectory "$planId.json"))
     $plan | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $planPath -Encoding utf8NoBOM
@@ -653,6 +824,7 @@ try {
     $result.summary = $summary
     $result.fingerprint = $fingerprint
     $result.planPath = $planPath
+    if ($null -ne $securityChanges) { $result.securityChanges = $securityChanges }
 } catch {
     $code = $_.Exception.Data['Code']
     if (-not $code) { $code = 'E_API' }

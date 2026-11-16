@@ -33,10 +33,19 @@
     "objectTypes": { "type": "array", "items": { "$ref": "#/definitions/objectType" } },
     "propertyDefs": { "type": "array", "items": { "$ref": "#/definitions/propertyDef" } },
     "workflows": { "type": "array", "items": { "$ref": "#/definitions/workflow" } },
-    "classes": { "type": "array", "items": { "$ref": "#/definitions/class" } }
+    "classes": { "type": "array", "items": { "$ref": "#/definitions/class" } },
+    "usersAndGroups": { "type": "array", "items": { "$ref": "#/definitions/userAndGroup" } }
   },
   "definitions": {
     "nonempty": { "type": "string", "pattern": "\\S" },
+    "userAndGroup": {
+      "type": "object", "additionalProperties": false,
+      "required": ["group", "members"],
+      "properties": {
+        "group": { "$ref": "#/definitions/nonempty" },
+        "members": { "type": "array", "items": { "$ref": "#/definitions/nonempty" } }
+      }
+    },
     "mode": { "enum": ["reuse", "create", "reuse-or-create"], "default": "reuse-or-create" },
     "source": { "enum": ["Extracted", "Derived", "Designed"] },
     "evidence": { "type": "string" },
@@ -142,12 +151,7 @@
       "type": "object", "additionalProperties": false,
       "required": ["from", "to", "name", "source"],
       "properties": {
-        "from": {
-          "oneOf": [
-            { "$ref": "#/definitions/nonempty" },
-            { "type": "null" }
-          ]
-        },
+        "from": { "$ref": "#/definitions/nonempty" },
         "to": { "$ref": "#/definitions/nonempty" },
         "name": { "$ref": "#/definitions/nonempty" },
         "mode": { "$ref": "#/definitions/mode" },
@@ -176,6 +180,14 @@
         "mode": { "$ref": "#/definitions/mode" },
         "states": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/state" } },
         "transitions": { "type": "array", "items": { "$ref": "#/definitions/transition" } },
+        "entryTransition": {
+          "type": "object", "additionalProperties": false,
+          "required": ["name", "to"],
+          "properties": {
+            "name": { "$ref": "#/definitions/nonempty" },
+            "to": { "$ref": "#/definitions/nonempty" }
+          }
+        },
         "source": { "$ref": "#/definitions/source" },
         "evidence": { "$ref": "#/definitions/evidence" }
       },

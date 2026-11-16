@@ -1,0 +1,814 @@
+diff --git a/blueprints/spikes/entry-transition.json b/blueprints/spikes/entry-transition.json
+index a7ba13b..b4dfc43 100644
+--- a/blueprints/spikes/entry-transition.json
++++ b/blueprints/spikes/entry-transition.json
+@@ -32,15 +32,11 @@
+           "source": "Designed"
+         }
+       ],
+-      "transitions": [
+-        {
+-          "from": null,
+-          "to": "draft",
+-          "name": "ZZ_SPIKE_Entry",
+-          "automatic": false,
+-          "source": "Designed"
+-        }
+-      ]
++      "transitions": [],
++      "entryTransition": {
++        "name": "ZZ_SPIKE_Entry",
++        "to": "ZZ_SPIKE_Draft"
++      }
+     }
+   ],
+   "classes": []
+diff --git a/schema/blueprint-1.0.schema.json b/schema/blueprint-1.0.schema.json
+index afe21c1..ebe40b3 100644
+--- a/schema/blueprint-1.0.schema.json
++++ b/schema/blueprint-1.0.schema.json
+@@ -33,10 +33,19 @@
+     "objectTypes": { "type": "array", "items": { "$ref": "#/definitions/objectType" } },
+     "propertyDefs": { "type": "array", "items": { "$ref": "#/definitions/propertyDef" } },
+     "workflows": { "type": "array", "items": { "$ref": "#/definitions/workflow" } },
+-    "classes": { "type": "array", "items": { "$ref": "#/definitions/class" } }
++    "classes": { "type": "array", "items": { "$ref": "#/definitions/class" } },
++    "usersAndGroups": { "type": "array", "items": { "$ref": "#/definitions/userAndGroup" } }
+   },
+   "definitions": {
+     "nonempty": { "type": "string", "pattern": "\\S" },
++    "userAndGroup": {
++      "type": "object", "additionalProperties": false,
++      "required": ["group", "members"],
++      "properties": {
++        "group": { "$ref": "#/definitions/nonempty" },
++        "members": { "type": "array", "items": { "$ref": "#/definitions/nonempty" } }
++      }
++    },
+     "mode": { "enum": ["reuse", "create", "reuse-or-create"], "default": "reuse-or-create" },
+     "source": { "enum": ["Extracted", "Derived", "Designed"] },
+     "evidence": { "type": "string" },
+@@ -142,12 +151,7 @@
+       "type": "object", "additionalProperties": false,
+       "required": ["from", "to", "name", "source"],
+       "properties": {
+-        "from": {
+-          "oneOf": [
+-            { "$ref": "#/definitions/nonempty" },
+-            { "type": "null" }
+-          ]
+-        },
++        "from": { "$ref": "#/definitions/nonempty" },
+         "to": { "$ref": "#/definitions/nonempty" },
+         "name": { "$ref": "#/definitions/nonempty" },
+         "mode": { "$ref": "#/definitions/mode" },
+@@ -176,6 +180,14 @@
+         "mode": { "$ref": "#/definitions/mode" },
+         "states": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/state" } },
+         "transitions": { "type": "array", "items": { "$ref": "#/definitions/transition" } },
++        "entryTransition": {
++          "type": "object", "additionalProperties": false,
++          "required": ["name", "to"],
++          "properties": {
++            "name": { "$ref": "#/definitions/nonempty" },
++            "to": { "$ref": "#/definitions/nonempty" }
++          }
++        },
+         "source": { "$ref": "#/definitions/source" },
+         "evidence": { "$ref": "#/definitions/evidence" }
+       },
+diff --git a/scripts/bridge-apply.ps1 b/scripts/bridge-apply.ps1
+index 0a67c98..352e5f2 100644
+--- a/scripts/bridge-apply.ps1
++++ b/scripts/bridge-apply.ps1
+@@ -64,20 +64,19 @@ function New-BridgeError([string]$Code, [string]$Message) {
+ 
+ function Assert-EntryTransitionApplyGuard($Blueprint) {
+     foreach ($workflow in @($Blueprint.workflows)) {
+-        if ($workflow -isnot [System.Collections.IDictionary] -or -not $workflow.Contains('transitions')) { continue }
+-        $transitions = $workflow['transitions']
+-        if ($transitions -isnot [array]) {
+-            throw (New-BridgeError 'E_SCHEMA' 'Workflow transitions must be an array.')
+-        }
+-        foreach ($transition in $transitions) {
+-            if ($transition -is [System.Collections.IDictionary] -and $transition.Contains('from') -and
+-                $null -eq $transition['from']) {
+-                throw (New-BridgeError 'E_ENTRY_TRANSITION_GUARD_CLOSED' 'Entry-transition apply is disabled until a separately approved live spike verifies the API marker.')
+-            }
++        if ($workflow -is [System.Collections.IDictionary] -and $workflow.Contains('entryTransition')) {
++            throw (New-BridgeError 'E_ENTRY_TRANSITION_GUARD_CLOSED' 'Entry-transition apply is disabled until a separately approved live spike verifies the API marker.')
+         }
+     }
+ }
+ 
++function Assert-UserGroupApplyGuard($Plan) {
++    $securityItems = @($Plan.items | Where-Object { $_.kind -in @('userGroup', 'userGroupMember') })
++    if ($securityItems.Count -gt 0) {
++        throw (New-BridgeError 'E_USER_GROUP_APPLY_GUARD_CLOSED' 'User-group apply is disabled pending a separately approved live spike.')
++    }
++}
++
+ function Finish-Result {
+     $result.ok = $result.errors.Count -eq 0
+     if ($Json) {
+@@ -435,7 +434,7 @@ function Test-ImplicitClassScope($Plan, $Blueprint) {
+ # criteria, triggers, notifications and descriptions are not proven and are refused.
+ function Test-WorkflowScope($Plan, $Blueprint) {
+     $allowed = @{
+-        workflow = @('name', 'mode', 'states', 'transitions', 'source', 'evidence')
++        workflow = @('name', 'mode', 'states', 'transitions', 'entryTransition', 'source', 'evidence')
+         state = @('id', 'name', 'mode', 'x', 'y', 'source', 'evidence')
+         transition = @('from', 'to', 'name', 'mode', 'source', 'evidence', 'automatic')
+     }
+@@ -445,6 +444,9 @@ function Test-WorkflowScope($Plan, $Blueprint) {
+         $wfCreated = $wfItem.Count -eq 1 -and $wfItem[0].action -ceq 'create'
+         $children = @(@($workflow.states | ForEach-Object { [pscustomobject]@{ kind = 'state'; entry = $_ } }) +
+             @($workflow.transitions | ForEach-Object { [pscustomobject]@{ kind = 'transition'; entry = $_ } }))
++        if ($workflow -is [System.Collections.IDictionary] -and $workflow.Contains('entryTransition')) {
++            $children += [pscustomobject]@{ kind = 'transition'; entry = $workflow.entryTransition }
++        }
+         $anyCreate = $wfCreated
+         foreach ($child in $children) {
+             $key = "$wfName/$($child.entry.name)"
+@@ -477,8 +479,8 @@ function Get-PlanItem($Plan, [string]$Kind, [string]$Key) {
+     return $found[0]
+ }
+ 
+-function New-Work([int]$Order, [string]$Kind, [string]$Key, $Entry, $PlanItem, [string]$Parent = '') {
+-    return [pscustomobject]@{ order = $Order; kind = $Kind; key = $Key; name = ([string]$Entry.name).Trim(); entry = $Entry; planItem = $PlanItem; parent = $Parent }
++function New-Work([int]$Order, [string]$Kind, [string]$Key, $Entry, $PlanItem, [string]$Parent = '', [bool]$IsEntryTransition = $false) {
++    return [pscustomobject]@{ order = $Order; kind = $Kind; key = $Key; name = ([string]$Entry.name).Trim(); entry = $Entry; planItem = $PlanItem; parent = $Parent; entryTransition = $IsEntryTransition }
+ }
+ 
+ # Apply order: value lists, values, object types, property definitions, workflows, states, transitions, classes.
+@@ -528,6 +530,24 @@ function Get-WorkList($Plan, $Blueprint) {
+             $key = "$($workflow.name)/$($transition.name)"
+             $work.Add((New-Work 8 'transition' $key $transition (Get-PlanItem $Plan 'transition' $key) $workflow.name.Trim()))
+         }
++        if ($workflow -is [System.Collections.IDictionary] -and $workflow.Contains('entryTransition')) {
++            $entry = $workflow.entryTransition
++            if ($entry -isnot [System.Collections.IDictionary]) {
++                throw (New-BridgeError 'E_ENTRY_TRANSITION_INVALID' 'entryTransition must be an object with name and to fields.')
++            }
++            $targetKey = Get-BridgeNameKey ([string]$entry.to)
++            $targets = @($workflow.states | Where-Object { (Get-BridgeNameKey ([string]$_.name)) -ceq $targetKey })
++            if ($targets.Count -ne 1) {
++                throw (New-BridgeError 'E_ENTRY_TRANSITION_INVALID' "Entry transition target '$($entry.to)' is not a unique state in workflow '$($workflow.name)'.")
++            }
++            $entryWork = [ordered]@{
++                name = [string]$entry.name
++                from = [int]$EntryTransitionNoStateIdUnverified
++                to = [string]$targets[0].id
++            }
++            $key = "$($workflow.name)/$($entry.name)"
++            $work.Add((New-Work 8 'transition' $key $entryWork (Get-PlanItem $Plan 'transition' $key) $workflow.name.Trim() $true))
++        }
+     }
+     foreach ($class in $Blueprint.classes) {
+         $work.Add((New-Work 9 'class' ([string]$class.name) $class (Get-PlanItem $Plan 'class' ([string]$class.name))))
+@@ -677,7 +697,7 @@ function Invoke-Create($Vault, $Work, [int]$ParentId, [int]$TargetId, [int]$Seco
+             return [int]$new[0].id
+         }
+         'transition' {
+-            if ($null -eq $entry.from) {
++            if ($Work.entryTransition) {
+                 throw (New-BridgeError 'E_ENTRY_TRANSITION_GUARD_CLOSED' 'Entry-transition apply is disabled until a separately approved live spike verifies the API marker.')
+             }
+             $admin = $Vault.WorkflowOperations.GetWorkflowAdmin($ParentId)
+@@ -1115,6 +1135,7 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
+     $plan = Get-StoredPlan $Id
+     $result.vault = [string]$plan.target.vaultName
+     if (-not (Test-PlanTarget $plan)) { return }
++    Assert-UserGroupApplyGuard $plan
+     if ($null -ne (Get-Journal $Id)) {
+         Add-Error 'E_PLAN_STALE' 'This plan was already applied (journal exists); nothing written. Make a fresh plan.' 'journal'
+         return
+@@ -1203,11 +1224,20 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
+                 $parentId = [int]$ids[$parentKey]
+             }
+             if ($w.kind -ceq 'transition') {
+-                foreach ($ref in @([string]$w.entry.from, [string]$w.entry.to)) {
+-                    if (-not $stateIds.ContainsKey("$($w.parent)|$ref")) { throw (New-BridgeError 'E_MISSING_DEPENDENCY' "State '$ref' of workflow '$($w.parent)' has no ID.") }
++                if ($w.entryTransition) {
++                    $targetId = [int]$EntryTransitionNoStateIdUnverified
++                    $stateRef = [string]$w.entry.to
++                    if (-not $stateIds.ContainsKey("$($w.parent)|$stateRef")) {
++                        throw (New-BridgeError 'E_MISSING_DEPENDENCY' "Entry target state '$stateRef' of workflow '$($w.parent)' has no ID.")
++                    }
++                    $secondId = [int]$stateIds["$($w.parent)|$stateRef"]
++                } else {
++                    foreach ($ref in @([string]$w.entry.from, [string]$w.entry.to)) {
++                        if (-not $stateIds.ContainsKey("$($w.parent)|$ref")) { throw (New-BridgeError 'E_MISSING_DEPENDENCY' "State '$ref' of workflow '$($w.parent)' has no ID.") }
++                    }
++                    $targetId = [int]$stateIds["$($w.parent)|$($w.entry.from)"]
++                    $secondId = [int]$stateIds["$($w.parent)|$($w.entry.to)"]
+                 }
+-                $targetId = [int]$stateIds["$($w.parent)|$($w.entry.from)"]
+-                $secondId = [int]$stateIds["$($w.parent)|$($w.entry.to)"]
+             }
+             if ($w.kind -ceq 'propertyDef' -and $w.entry.Contains('lookupTarget')) {
+                 $targetKey = "$($w.entry.lookupTarget.kind):$($w.entry.lookupTarget.name.Trim())"
+diff --git a/scripts/bridge-check.ps1 b/scripts/bridge-check.ps1
+index 7209076..4ed44f7 100644
+--- a/scripts/bridge-check.ps1
++++ b/scripts/bridge-check.ps1
+@@ -114,6 +114,21 @@ if ($blueprint['objectTypes'] -is [array]) {
+     }
+ }
+ 
++if ($blueprint['workflows'] -is [array]) {
++    foreach ($workflow in $blueprint['workflows']) {
++        if ($workflow -isnot [System.Collections.IDictionary] -or -not $workflow.Contains('entryTransition')) { continue }
++        $entryTransition = $workflow['entryTransition']
++        $validEntryTransition = $entryTransition -is [System.Collections.IDictionary] -and
++            $entryTransition.Count -eq 2 -and $entryTransition.Contains('name') -and $entryTransition.Contains('to') -and
++            $entryTransition['name'] -is [string] -and -not [string]::IsNullOrWhiteSpace($entryTransition['name']) -and
++            $entryTransition['to'] -is [string] -and -not [string]::IsNullOrWhiteSpace($entryTransition['to'])
++        if (-not $validEntryTransition) {
++            Add-Error 'E_ENTRY_TRANSITION_INVALID' 'entryTransition must be an object with exactly non-empty string name and to fields.' "workflows.$($workflow['name']).entryTransition"
++        }
++    }
++    if (@($result.errors | Where-Object { $_.code -ceq 'E_ENTRY_TRANSITION_INVALID' }).Count -gt 0) { Finish-Result }
++}
++
+ try {
+     $schemaPath = Join-Path $PSScriptRoot '..\schema\blueprint-1.0.schema.json'
+     $valid = Test-Json -Json $raw -SchemaFile $schemaPath -ErrorAction Stop
+@@ -214,22 +229,13 @@ foreach ($workflow in $blueprint['workflows']) {
+             $stateIds[$state['id']] = $true
+         }
+     }
+-    $entryTransitionCount = 0
+     foreach ($transition in $workflow['transitions']) {
+         Add-Item 'transitions' $transition "workflows.$($workflow['name']).transitions.$($transition['name'])"
+         foreach ($endpoint in @('from', 'to')) {
+-            if ($endpoint -ceq 'from' -and $null -eq $transition[$endpoint]) { continue }
+             if ($null -eq $transition[$endpoint] -or -not $stateIds.ContainsKey($transition[$endpoint])) {
+                 Add-Error 'E_MISSING_DEPENDENCY' "Unknown transition state '$($transition[$endpoint])'." "workflows.$($workflow['name']).transitions.$($transition['name']).$endpoint"
+             }
+         }
+-        if ($null -eq $transition['from']) {
+-            $entryTransitionCount++
+-            if ($entryTransitionCount -gt 1 -or $workflow['states'].Count -eq 0 -or
+-                $transition['to'] -cne $workflow['states'][0]['id'] -or $transition['automatic']) {
+-                Add-Error 'E_ENTRY_TRANSITION_INVALID' 'An entry transition must be the only entry transition, target the first declared state, and be manual.' "workflows.$($workflow['name']).transitions.$($transition['name'])"
+-            }
+-        }
+         $condition = $transition['condition']
+         if ($transition['automatic'] -and -not $condition) {
+             Add-Error 'E_SCHEMA' 'Automatic transition requires a condition.' "workflows.$($workflow['name']).transitions.$($transition['name'])"
+@@ -239,6 +245,55 @@ foreach ($workflow in $blueprint['workflows']) {
+     }
+ }
+ 
++foreach ($workflow in $blueprint['workflows']) {
++    if ($workflow -isnot [System.Collections.IDictionary] -or -not $workflow.Contains('entryTransition')) { continue }
++    $entryTransition = $workflow['entryTransition']
++    $entryName = Normalize-BridgeName ([string]$entryTransition['name'])
++    $entryKey = Get-BridgeNameKey $entryName
++    $where = "workflows.$($workflow['name']).entryTransition"
++    $targetKey = Get-BridgeNameKey ([string]$entryTransition['to'])
++    $targetStates = @($workflow['states'] | Where-Object { (Get-BridgeNameKey ([string]$_.name)) -ceq $targetKey })
++    if ($targetStates.Count -ne 1) {
++        Add-Error 'E_ENTRY_TRANSITION_INVALID' "Entry transition target '$($entryTransition['to'])' is not a state in workflow '$($workflow['name'])'." "$where.to"
++    }
++    if ($names['transitions'].ContainsKey($entryKey)) {
++        Add-Error 'E_ENTRY_TRANSITION_INVALID' "Entry transition name '$entryName' conflicts with another transition name." "$where.name"
++    } else {
++        Add-Item 'transitions' $entryTransition $where
++    }
++}
++
++if ($blueprint.Contains('usersAndGroups')) {
++    $seenGroups = @{}
++    foreach ($declaration in $blueprint['usersAndGroups']) {
++        $groupName = Normalize-BridgeName ([string]$declaration['group'])
++        $groupKey = Get-BridgeNameKey $groupName
++        $where = "usersAndGroups.$groupName"
++        if ($seenGroups.ContainsKey($groupKey)) {
++            Add-Error 'E_DUPLICATE' "Duplicate user group '$groupName'." 'usersAndGroups'
++        } else {
++            $seenGroups[$groupKey] = $true
++        }
++        $result.items.Add([ordered]@{
++            kind = 'userGroup'; key = $groupName; name = $groupName; action = 'none'; reason = 'offline check'
++        })
++        $seenMembers = @{}
++        foreach ($memberNameValue in $declaration['members']) {
++            $memberName = Normalize-BridgeName ([string]$memberNameValue)
++            $memberKey = Get-BridgeNameKey $memberName
++            if ($seenMembers.ContainsKey($memberKey)) {
++                Add-Error 'E_DUPLICATE' "Duplicate member '$memberName' in user group '$groupName'." "$where.members"
++            } else {
++                $seenMembers[$memberKey] = $true
++            }
++            $result.items.Add([ordered]@{
++                kind = 'userGroupMember'; key = "$groupName/$memberName"; name = $memberName
++                action = 'none'; reason = "offline check; group=$groupName"
++            })
++        }
++    }
++}
++
+ foreach ($class in $blueprint['classes']) {
+     $where = "classes.$($class['name'])"
+     if (-not $references['objectTypes'].ContainsKey((Get-BridgeNameKey ([string]$class['objectType'])))) {
+diff --git a/scripts/bridge-plan.ps1 b/scripts/bridge-plan.ps1
+index e0a45a6..6538a1a 100644
+--- a/scripts/bridge-plan.ps1
++++ b/scripts/bridge-plan.ps1
+@@ -36,6 +36,13 @@ function Finish-Result {
+         if ($result.Contains('summary')) {
+             Write-Output ("summary: create={0}, reuse={1}, implicit={2}, conflict={3}" -f $result.summary.create, $result.summary.reuse, $result.summary.implicit, $result.summary.conflict)
+         }
++        if ($result.Contains('securityChanges')) {
++            Write-Output 'SECURITY CHANGES'
++            Write-Output ("Groups: REUSE {0}, CREATE {1}" -f $result.securityChanges.summary.groups.reuse, $result.securityChanges.summary.groups.create)
++            Write-Output ("Memberships: REUSE {0}, CREATE {1}" -f $result.securityChanges.summary.memberships.reuse, $result.securityChanges.summary.memberships.create)
++            Write-Output ("Login accounts: REUSE {0}, CREATE {1}" -f $result.securityChanges.summary.loginAccounts.reuse, $result.securityChanges.summary.loginAccounts.create)
++            Write-Output ("Vault users: REUSE {0}, CREATE {1}" -f $result.securityChanges.summary.vaultUsers.reuse, $result.securityChanges.summary.vaultUsers.create)
++        }
+         foreach ($item in $result.items) {
+             $id = if ($item.Contains('vaultId')) { $item.vaultId } else { '' }
+             Write-Output ("item: kind={0}; key={1}; name={2}; alias={3}; action={4}; reason={5}; vaultId={6}" -f
+@@ -61,7 +68,7 @@ function New-Record([string]$Kind, [int]$Id, [string]$Name, $Aliases, $Admin, [b
+     return [pscustomobject]@{ kind = $Kind; id = $Id; name = (Normalize-BridgeName $Name); aliases = @($Aliases | ForEach-Object { Normalize-BridgeName ([string]$_) }); admin = $Admin; builtIn = $BuiltIn }
+ }
+ 
+-function Get-Inventory($Vault) {
++function Get-Inventory($Vault, [bool]$IncludeSecurity = $false) {
+     $assembly = [Reflection.Assembly]::LoadFrom((Resolve-Path (Join-Path $PSScriptRoot '..\IngestionPropertyDeploy\Interop.MFilesAPI.dll')).ProviderPath)
+     $builtInType = $assembly.GetType('MFilesAPI.MFBuiltInValueList', $true)
+     $builtInIds = [System.Collections.Generic.HashSet[int]]::new()
+@@ -73,6 +80,25 @@ function Get-Inventory($Vault) {
+         workflow = [System.Collections.Generic.List[object]]::new()
+         class = [System.Collections.Generic.List[object]]::new()
+     }
++    if ($IncludeSecurity) {
++        $inventory.user = [System.Collections.Generic.List[object]]::new()
++        $inventory.userGroup = [System.Collections.Generic.List[object]]::new()
++        foreach ($pair in $Vault.UserOperations.GetUserList()) {
++            $inventory.user.Add((New-Record 'user' ([int]$pair.Key) ([string]$pair.Name) @() $null))
++        }
++        foreach ($pair in $Vault.UserGroupOperations.GetUserGroupList()) {
++            $groupId = [int]$pair.Key
++            $groupAdmin = $Vault.UserGroupOperations.GetUserGroupAdmin($groupId)
++            $memberIds = [System.Collections.Generic.List[int]]::new()
++            foreach ($memberId in $groupAdmin.UserGroup.Members) {
++                $memberIds.Add([int]$memberId)
++            }
++            $inventory.userGroup.Add([pscustomobject]@{
++                kind = 'userGroup'; id = $groupId; name = (Normalize-BridgeName ([string]$pair.Name))
++                aliases = @(); admin = $groupAdmin; memberIds = @($memberIds | Sort-Object -Unique)
++            })
++        }
++    }
+     foreach ($admin in $Vault.ValueListOperations.GetValueListsAdmin()) {
+         if (-not $admin.ObjectType.RealObjectType) {
+             $inventory.valueList.Add((New-Record 'valueList' $admin.ObjectType.ID $admin.ObjectType.NameSingular (Get-Aliases $admin) $admin ($builtInIds.Contains([int]$admin.ObjectType.ID))))
+@@ -215,7 +241,9 @@ function Get-ComparisonReason($Vault, $Record, $Entry, $Resolved) {
+         }
+         'workflow' {
+             if (-not (Test-NameSet @($Entry.states | ForEach-Object { $_.name }) @($definition.states | ForEach-Object { $_.name }))) { return 'Workflow states differ.' }
+-            if (-not (Test-NameSet @($Entry.transitions | ForEach-Object { $_.name }) @($definition.transitions | ForEach-Object { $_.name }))) { return 'Workflow transitions differ.' }
++            $expectedTransitionNames = @($Entry.transitions | ForEach-Object { $_.name })
++            if ($Entry.Contains('entryTransition')) { $expectedTransitionNames += [string]$Entry.entryTransition.name }
++            if (-not (Test-NameSet $expectedTransitionNames @($definition.transitions | ForEach-Object { $_.name }))) { return 'Workflow transitions differ.' }
+             # Each transition must link the same states (by name) and keep its manual or automatic mode.
+             $blueprintStates = @{}
+             foreach ($state in $Entry.states) { $blueprintStates[[string]$state.id] = ([string]$state.name).Trim() }
+@@ -224,18 +252,24 @@ function Get-ComparisonReason($Vault, $Record, $Entry, $Resolved) {
+             foreach ($transition in $Entry.transitions) {
+                 $found = @($definition.transitions | Where-Object { Test-BridgeNameEqual ([string]$_.name) ([string]$transition.name) })
+                 if ($found.Count -ne 1) { return "Workflow transition '$($transition.name)' differs." }
+-                $fromMatches = if ($null -eq $transition.from) {
+-                    [int]$found[0].from -eq [int]$EntryTransitionNoStateIdUnverified
+-                } else {
+-                    Test-BridgeNameEqual $vaultStates[[int]$found[0].from] $blueprintStates[[string]$transition.from]
+-                }
+-                if (-not $fromMatches -or
++                if (-not (Test-BridgeNameEqual $vaultStates[[int]$found[0].from] $blueprintStates[[string]$transition.from]) -or
+                     -not (Test-BridgeNameEqual $vaultStates[[int]$found[0].to] $blueprintStates[[string]$transition.to])) {
+                     return "Workflow transition '$($transition.name)' differs (from or to state)."
+                 }
+                 $automatic = $transition.Contains('automatic') -and [bool]$transition.automatic
+                 if (($found[0].triggerMode -ne 0) -ne $automatic) { return "Workflow transition '$($transition.name)' differs (manual or automatic)." }
+             }
++            if ($Entry.Contains('entryTransition')) {
++                $entry = $Entry.entryTransition
++                $found = @($definition.transitions | Where-Object { Test-BridgeNameEqual ([string]$_.name) ([string]$entry.name) })
++                if ($found.Count -ne 1) { return "Workflow entry transition '$($entry.name)' differs." }
++                $fromMatches = [int]$found[0].from -eq [int]$EntryTransitionNoStateIdUnverified
++                $targetName = $vaultStates[[int]$found[0].to]
++                if (-not $fromMatches -or -not (Test-BridgeNameEqual ([string]$targetName) ([string]$entry.to) -IgnoreCase) -or
++                    $found[0].triggerMode -ne 0) {
++                    return "Workflow entry transition '$($entry.name)' differs (no-state marker, target, or manual mode)."
++                }
++            }
+         }
+         'class' {
+             $type = $Resolved["objectType:$($Entry.objectType.Trim())"]
+@@ -333,11 +367,22 @@ function Add-Decision([string]$Kind, $Entry, $Records, $Vault, $Resolved, [strin
+     return [pscustomobject]@{ item = $item; record = $record; candidates = $candidateRecords }
+ }
+ 
+-function Add-WorkflowTransitionDecision($Transition, $Candidates, $Vault, $Resolved, [string]$WorkflowName, [string]$WorkflowAction) {
+-    $decision = Add-Decision 'transition' $Transition $Candidates $Vault $Resolved $WorkflowName $WorkflowAction
+-    if ($null -eq $Transition.from) {
++function Add-EntryTransitionDecision($EntryTransition, $States, $Candidates, $Vault, $Resolved, [string]$WorkflowName, [string]$WorkflowAction) {
++    $decision = Add-Decision 'transition' $EntryTransition $Candidates $Vault $Resolved $WorkflowName $WorkflowAction
++    $targetKey = Get-BridgeNameKey ([string]$EntryTransition.to)
++    $targets = @($States | Where-Object { (Get-BridgeNameKey ([string]$_.name)) -ceq $targetKey })
++    if ($targets.Count -ne 1) {
++        $reason = "Entry transition target '$($EntryTransition.to)' is not a unique state in workflow '$WorkflowName'."
++        $decision.item.action = 'refuse'
++        $decision.item.reason = $reason
++        Add-Error 'E_ENTRY_TRANSITION_INVALID' $reason "workflows.$WorkflowName.entryTransition.to"
++        return $decision
++    }
++    if ($null -ne $decision.item) {
+         $decision.item.fromRef = $null
+         $decision.item.entryTransition = $true
++        $decision.item.toRef = [string]$targets[0].name
++        $decision.item.reason = "(no state) -> $($targets[0].name)"
+     }
+     return $decision
+ }
+@@ -504,6 +549,20 @@ function Get-Fingerprint($Vault, $Inventory, $Decisions) {
+                 $records.Add(($record | ConvertTo-Json -Depth 10 -Compress))
+             }
+         }
++        if ($Inventory.ContainsKey('user')) {
++            foreach ($record in $Inventory.user) {
++                $records.Add((ConvertTo-Json -InputObject ([ordered]@{
++                    category = 'security'; kind = 'user'; vaultId = $record.id
++                    name = (Normalize-BridgeName ([string]$record.name))
++                }) -Compress))
++            }
++            foreach ($record in $Inventory.userGroup) {
++                $records.Add((ConvertTo-Json -InputObject ([ordered]@{
++                    category = 'security'; kind = 'userGroup'; vaultId = $record.id
++                    name = (Normalize-BridgeName ([string]$record.name)); memberIds = @($record.memberIds)
++                }) -Compress))
++            }
++        }
+     }
+     $lines = [string[]]@($records | Select-Object -Unique)
+     [Array]::Sort($lines, [StringComparer]::Ordinal)
+@@ -512,6 +571,96 @@ function Get-Fingerprint($Vault, $Inventory, $Decisions) {
+     return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+ }
+ 
++function Add-SecurityChanges($Declarations, $Inventory) {
++    $securityItems = [System.Collections.Generic.List[object]]::new()
++    $unresolvedMembers = [System.Collections.Generic.List[string]]::new()
++    foreach ($declaration in $Declarations) {
++        $groupName = Normalize-BridgeName ([string]$declaration.group)
++        $groupCandidates = @($Inventory.userGroup | Where-Object {
++            Test-BridgeNameEqual ([string]$_.name) $groupName -IgnoreCase
++        })
++        $groupRecord = $null
++        $groupAction = ''
++        $groupReason = ''
++        if ($groupCandidates.Count -gt 1) {
++            $groupAction = 'refuse'
++            $groupReason = "More than one existing group matches '$groupName'."
++            Add-Error 'E_USER_GROUP_AMBIGUOUS' $groupReason "usersAndGroups.$groupName"
++        } elseif ($groupCandidates.Count -eq 1) {
++            $groupRecord = $groupCandidates[0]
++            if (-not (Test-BridgeNameEqual ([string]$groupRecord.name) $groupName)) {
++                $groupAction = 'refuse'
++                $groupReason = "Existing group '$($groupRecord.name)' differs only in case from '$groupName'."
++                Add-Error 'E_DIFFERS' $groupReason "usersAndGroups.$groupName"
++            } else {
++                $groupAction = 'reuse'
++                $groupReason = 'Exact group name match.'
++            }
++        } else {
++            $groupAction = 'create'
++            $groupReason = 'No existing group name match.'
++        }
++        $groupItem = [ordered]@{
++            kind = 'userGroup'; key = $groupName; name = $groupName
++            action = $groupAction; reason = $groupReason
++        }
++        if ($null -ne $groupRecord) { $groupItem.vaultId = [int]$groupRecord.id }
++        $result.items.Add($groupItem)
++        $securityItems.Add($groupItem)
++
++        foreach ($memberNameValue in $declaration.members) {
++            $memberName = Normalize-BridgeName ([string]$memberNameValue)
++            $memberCandidates = @($Inventory.user | Where-Object {
++                Test-BridgeNameEqual ([string]$_.name) $memberName
++            })
++            if ($memberCandidates.Count -ne 1) {
++                $reason = if ($memberCandidates.Count -eq 0) { 'no exact name match' } else { 'ambiguous exact name match' }
++                $unresolvedMembers.Add("'$memberName' ($reason)")
++                continue
++            }
++            $memberRecord = $memberCandidates[0]
++            $alreadyMember = $null -ne $groupRecord -and [int]$memberRecord.id -in @($groupRecord.memberIds)
++            $memberAction = if ($groupAction -ceq 'refuse') { 'refuse' } elseif ($alreadyMember) { 'reuse' } else { 'create' }
++            $memberReason = if ($groupAction -ceq 'refuse') {
++                'Group resolution failed.'
++            } elseif ($alreadyMember) {
++                'User is already a member of this group.'
++            } else {
++                'Existing vault user is not yet a member of this group.'
++            }
++            $memberItem = [ordered]@{
++                kind = 'userGroupMember'; key = "$groupName/$memberName"; name = $memberName
++                group = $groupName; action = $memberAction; reason = $memberReason
++                memberVaultId = [int]$memberRecord.id
++            }
++            if ($null -ne $groupRecord) { $memberItem.groupVaultId = [int]$groupRecord.id }
++            $result.items.Add($memberItem)
++            $securityItems.Add($memberItem)
++        }
++    }
++    if ($unresolvedMembers.Count -gt 0) {
++        Add-Error 'E_MEMBER_NOT_FOUND' ("Could not resolve every declared member: {0}." -f ($unresolvedMembers -join '; ')) 'usersAndGroups.members'
++    }
++    $groups = @($securityItems | Where-Object { $_.kind -ceq 'userGroup' })
++    $memberships = @($securityItems | Where-Object { $_.kind -ceq 'userGroupMember' })
++    return [ordered]@{
++        title = 'SECURITY CHANGES'
++        summary = [ordered]@{
++            loginAccounts = [ordered]@{ reuse = 0; create = 0 }
++            vaultUsers = [ordered]@{ reuse = 0; create = 0 }
++            groups = [ordered]@{
++                reuse = @($groups | Where-Object { $_.action -ceq 'reuse' }).Count
++                create = @($groups | Where-Object { $_.action -ceq 'create' }).Count
++            }
++            memberships = [ordered]@{
++                reuse = @($memberships | Where-Object { $_.action -ceq 'reuse' }).Count
++                create = @($memberships | Where-Object { $_.action -ceq 'create' }).Count
++            }
++        }
++        items = @($securityItems)
++    }
++}
++
+ try {
+     if ($PSVersionTable.PSVersion.Major -lt 7) { throw 'PowerShell 7 is required.' }
+     $planDirectory = Join-Path $PSScriptRoot '..\local\plans'
+@@ -549,6 +698,7 @@ try {
+     $blueprint = Normalize-BridgeBlueprintNames $blueprint
+     $result.blueprintVersion = $blueprint.version
+     $result.vault = $blueprint.target.vaultName
++    $hasSecurityChanges = $blueprint -is [System.Collections.IDictionary] -and $blueprint.Contains('usersAndGroups')
+     $connection = Connect-BridgeVault
+     $vault = $connection.Vault
+     if ($storedPlan -and ($storedPlan.target.vaultName -cne $vault.Name -or
+@@ -556,7 +706,7 @@ try {
+         Add-Error 'E_PLAN_STALE' 'Target vault changed.' 'target'
+         Finish-Result
+     }
+-    $inventory = Get-Inventory $vault
++    $inventory = Get-Inventory $vault $hasSecurityChanges
+     $resolved = @{}
+     $decisions = [System.Collections.Generic.List[object]]::new()
+     $declared = @{}
+@@ -596,7 +746,10 @@ try {
+                 }
+                 foreach ($state in $entry.states) { $decisions.Add((Add-Decision 'state' $state $states $vault $resolved $entry.name $decision.item.action)) }
+                 foreach ($transition in $entry.transitions) {
+-                    $decisions.Add((Add-WorkflowTransitionDecision $transition $transitions $vault $resolved $entry.name $decision.item.action))
++                    $decisions.Add((Add-Decision 'transition' $transition $transitions $vault $resolved $entry.name $decision.item.action))
++                }
++                if ($entry -is [System.Collections.IDictionary] -and $entry.Contains('entryTransition')) {
++                    $decisions.Add((Add-EntryTransitionDecision $entry.entryTransition $states $transitions $vault $resolved $entry.name $decision.item.action))
+                 }
+             }
+         }
+@@ -609,6 +762,14 @@ try {
+             $decisions.Add($association)
+         }
+     }
++    $securityChanges = $null
++    if ($hasSecurityChanges) {
++        $securityChanges = Add-SecurityChanges $blueprint.usersAndGroups $inventory
++        $result.securityChanges = $securityChanges
++        if (@($result.errors | Where-Object { $_.code -in @('E_MEMBER_NOT_FOUND', 'E_USER_GROUP_AMBIGUOUS') }).Count -gt 0) {
++            Finish-Result
++        }
++    }
+     $fingerprint = Get-Fingerprint $vault $inventory $decisions
+     $summary = [ordered]@{
+         create = @($result.items | Where-Object { $_.action -ceq 'create' }).Count
+@@ -630,6 +791,15 @@ try {
+         if ($fingerprint -cne $storedPlan.fingerprint) { Add-Error 'E_PLAN_STALE' 'Vault fingerprint changed.' 'fingerprint' }
+         $currentItems = ConvertTo-Json -InputObject @($result.items) -Depth 100 -Compress
+         $storedItems = ConvertTo-Json -InputObject @($storedPlan.items) -Depth 100 -Compress
++        if ($null -ne $securityChanges) {
++            $currentSecurityChanges = ConvertTo-Json -InputObject $securityChanges -Depth 100 -Compress
++            $storedSecurityChanges = if ($storedPlan.Contains('securityChanges')) {
++                ConvertTo-Json -InputObject $storedPlan.securityChanges -Depth 100 -Compress
++            } else { '' }
++            if ($currentSecurityChanges -cne $storedSecurityChanges) {
++                Add-Error 'E_PLAN_STALE' 'SECURITY CHANGES decisions changed.' 'securityChanges'
++            }
++        }
+         if ($currentItems -cne $storedItems -or [bool]$storedPlan.designApproved -ne [bool]$blueprint.approval.design -or
+             $storedPlan.summary.create -ne $summary.create -or $storedPlan.summary.reuse -ne $summary.reuse -or
+             $storedPlan.summary.implicit -ne $summary.implicit -or $storedPlan.summary.conflict -ne $summary.conflict) {
+@@ -646,6 +816,7 @@ try {
+         summary = $summary; items = @($result.items); designApproved = [bool]$blueprint.approval.design
+         planApproval = [ordered]@{ status = 'pending' }
+     }
++    if ($null -ne $securityChanges) { $plan.securityChanges = $securityChanges }
+     [void](New-Item -ItemType Directory -Path $planDirectory -Force)
+     $planPath = [IO.Path]::GetFullPath((Join-Path $planDirectory "$planId.json"))
+     $plan | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $planPath -Encoding utf8NoBOM
+@@ -653,6 +824,7 @@ try {
+     $result.summary = $summary
+     $result.fingerprint = $fingerprint
+     $result.planPath = $planPath
++    if ($null -ne $securityChanges) { $result.securityChanges = $securityChanges }
+ } catch {
+     $code = $_.Exception.Data['Code']
+     if (-not $code) { $code = 'E_API' }
+diff --git a/scripts/spikes/test-entry-transition.ps1 b/scripts/spikes/test-entry-transition.ps1
+index 78318a7..a639e03 100644
+--- a/scripts/spikes/test-entry-transition.ps1
++++ b/scripts/spikes/test-entry-transition.ps1
+@@ -8,10 +8,15 @@ $apply = Join-Path $repoRoot 'scripts\bridge-apply.ps1'
+ $pwsh = (Get-Command pwsh -ErrorAction Stop).Source
+ $fixturePath = Join-Path $repoRoot 'blueprints\spikes\entry-transition.json'
+ $demoPath = Join-Path $repoRoot 'blueprints\demo-acme\acme-demo-1.0.json'
++$nullFromBaselinePath = Join-Path $repoRoot 'scripts\spikes\baselines\wp0-run-2\canonical\negative__transition-null-from.json'
+ $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ("bridge-entry-transition-" + [guid]::NewGuid().ToString('N'))
+ [void](New-Item -ItemType Directory -Path $tempRoot -Force)
+ $failures = [System.Collections.Generic.List[string]]::new()
+ 
++function Copy-Blueprint($Blueprint) {
++    return (ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $Blueprint -Depth 100) -AsHashtable)
++}
++
+ function Invoke-Checker($Blueprint, [string]$Label) {
+     $path = Join-Path $tempRoot ($Label + '.json')
+     $json = ConvertTo-Json -InputObject $Blueprint -Depth 100
+@@ -36,39 +41,69 @@ function Assert-Check([string]$Label, $Blueprint, [bool]$ExpectedOk, [string]$Ex
+ 
+ try {
+     $fixture = Get-Content -LiteralPath $fixturePath -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+-    Assert-Check 'semantic entry marker to first state' $fixture $true
+-
+-    $notFirst = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $fixture -Depth 100) -AsHashtable
+-    $notFirst.workflows[0].transitions[0].to = 'done'
+-    Assert-Check 'entry marker cannot target a later state' $notFirst $false 'E_ENTRY_TRANSITION_INVALID'
+-
+-    $multiple = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $fixture -Depth 100) -AsHashtable
+-    $multiple.workflows[0].transitions += [ordered]@{
+-        from = $null; to = 'draft'; name = 'ZZ_SPIKE_SecondEntry'; automatic = $false; source = 'Designed'
+-    }
+-    Assert-Check 'only one entry transition is accepted' $multiple $false 'E_ENTRY_TRANSITION_INVALID'
+-
+-    $automatic = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $fixture -Depth 100) -AsHashtable
+-    $automatic.workflows[0].transitions[0].automatic = $true
+-    $automatic.workflows[0].transitions[0].condition = [ordered]@{ property = 'unused' }
+-    Assert-Check 'entry transition must be manual' $automatic $false 'E_ENTRY_TRANSITION_INVALID'
+-
+-    $numericFrom = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $fixture -Depth 100) -AsHashtable
+-    $numericFrom.workflows[0].transitions[0].from = 0
+-    Assert-Check 'numeric state identifiers are rejected by schema' $numericFrom $false 'E_SCHEMA'
+-
+-    $unresolved = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $fixture -Depth 100) -AsHashtable
+-    $unresolved.workflows[0].transitions[0].to = 'missing'
+-    Assert-Check 'entry transition target must resolve' $unresolved $false 'E_MISSING_DEPENDENCY'
++    Assert-Check 'workflow-level entry transition to declared state name' $fixture $true
++
++    $badTarget = Copy-Blueprint $fixture
++    $badTarget.workflows[0].entryTransition.to = 'Missing State'
++    Assert-Check 'entry target must be a state in its workflow' $badTarget $false 'E_ENTRY_TRANSITION_INVALID'
++
++    $malformed = Copy-Blueprint $fixture
++    $malformed.workflows[0].entryTransition = @(
++        [ordered]@{ name = 'ZZ_SPIKE_FirstEntry'; to = 'ZZ_SPIKE_Draft' },
++        [ordered]@{ name = 'ZZ_SPIKE_SecondEntry'; to = 'ZZ_SPIKE_Draft' }
++    )
++    Assert-Check 'entryTransition must be a single object' $malformed $false 'E_ENTRY_TRANSITION_INVALID'
++
++    $missingTo = Copy-Blueprint $fixture
++    $missingTo.workflows[0].entryTransition = [ordered]@{ name = 'ZZ_SPIKE_Entry' }
++    Assert-Check 'entryTransition requires name and to' $missingTo $false 'E_ENTRY_TRANSITION_INVALID'
++
++    $automatic = Copy-Blueprint $fixture
++    $automatic.workflows[0].entryTransition.automatic = $true
++    Assert-Check 'entryTransition rejects automatic mode' $automatic $false 'E_ENTRY_TRANSITION_INVALID'
++
++    $alias = Copy-Blueprint $fixture
++    $alias.workflows[0].entryTransition.alias = 'ZZ_SPIKE.Entry'
++    Assert-Check 'entryTransition rejects unsupported alias' $alias $false 'E_ENTRY_TRANSITION_INVALID'
++
++    $duplicateLocal = Copy-Blueprint $fixture
++    $duplicateLocal.workflows[0].transitions = @([ordered]@{
++        from = 'draft'; to = 'done'; name = 'ZZ_SPIKE_Entry'; automatic = $false; source = 'Designed'
++    })
++    Assert-Check 'entry name must be unique against transitions in its workflow' $duplicateLocal $false 'E_ENTRY_TRANSITION_INVALID'
++
++    $duplicateGlobal = Copy-Blueprint $fixture
++    $secondWorkflow = Copy-Blueprint $duplicateGlobal.workflows[0]
++    $secondWorkflow.name = 'ZZ_SPIKE_EntryWorkflow_Second'
++    $secondWorkflow.states[0].id = 'draft2'
++    $secondWorkflow.states[0].name = 'ZZ_SPIKE_Draft_Second'
++    $secondWorkflow.states[1].id = 'done2'
++    $secondWorkflow.states[1].name = 'ZZ_SPIKE_Done_Second'
++    $secondWorkflow.entryTransition.to = 'ZZ_SPIKE_Draft_Second'
++    $duplicateGlobal.workflows += $secondWorkflow
++    Assert-Check 'entry name is unique across the whole blueprint' $duplicateGlobal $false 'E_ENTRY_TRANSITION_INVALID'
++
++    $nullFrom = Copy-Blueprint $fixture
++    [void]$nullFrom.workflows[0].Remove('entryTransition')
++    $nullFrom.workflows[0].transitions = @([ordered]@{
++        from = $null; to = 'draft'; name = 'ZZ_SPIKE_NullFrom'; source = 'Designed'
++    })
++    $nullCheck = Invoke-Checker $nullFrom 'null-from-remains-schema-error'
++    $nullBaseline = Get-Content -LiteralPath $nullFromBaselinePath -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
++    if ($nullCheck.exitCode -ne 1 -or $nullCheck.result.ok -or $nullCheck.result.errors.Count -ne 1 -or
++        $nullCheck.result.errors[0].code -cne 'E_SCHEMA' -or
++        $nullCheck.result.errors[0].message -cne $nullBaseline.errors[0].message) {
++        $failures.Add("null from expected exit=1, ok=false, E_SCHEMA with baseline message '$($nullBaseline.errors[0].message)'; got exit=$($nullCheck.exitCode) ok=$($nullCheck.result.ok) errors=$(@($nullCheck.result.errors | ForEach-Object { $_.code }) -join ',')")
++    } else { Write-Output 'PASS: null from remains E_SCHEMA with the WP0 baseline message' }
+ 
+     $demo = Get-Content -LiteralPath $demoPath -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+-    Assert-Check 'existing Acme blueprint without entry marker' $demo $true
++    Assert-Check 'existing Acme blueprint without entryTransition' $demo $true
+ 
+     $plannerTokens = $null
+     $plannerErrors = $null
+     $plannerAst = [System.Management.Automation.Language.Parser]::ParseFile($planner, [ref]$plannerTokens, [ref]$plannerErrors)
+     if ($plannerErrors.Count -gt 0) { throw 'Planner has syntax errors.' }
+-    foreach ($name in @('Test-NameSet', 'Get-ComparisonReason', 'Add-WorkflowTransitionDecision')) {
++    foreach ($name in @('Test-NameSet', 'Get-ComparisonReason', 'Add-EntryTransitionDecision')) {
+         $functions = @($plannerAst.FindAll({
+             param($node)
+             $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
+@@ -79,12 +114,13 @@ try {
+ 
+     function Get-RecordDefinition($Vault, $Record) { return $script:mockWorkflowDefinition }
+     function Add-Decision($Kind, $Entry, $Candidates, $Vault, $Resolved, [string]$Parent, [string]$ParentAction) {
+-        return [pscustomobject]@{ item = [ordered]@{ kind = $Kind; key = "$Parent/$($Entry.name)"; name = $Entry.name; action = 'create' } }
++        return [pscustomobject]@{ item = [ordered]@{ kind = $Kind; key = "$Parent/$($Entry.name)"; name = $Entry.name; action = 'create'; reason = 'No name or alias match.' } }
+     }
+ 
+     $workflowEntry = [ordered]@{
+         states = @([ordered]@{ id = 'draft'; name = 'Draft' }, [ordered]@{ id = 'done'; name = 'Done' })
+-        transitions = @([ordered]@{ from = $null; to = 'draft'; name = 'Entry'; automatic = $false })
++        transitions = @()
++        entryTransition = [ordered]@{ name = 'Entry'; to = 'Draft' }
+     }
+     $script:mockWorkflowDefinition = [ordered]@{
+         states = @([ordered]@{ id = 1; name = 'Draft' }, [ordered]@{ id = 2; name = 'Done' })
+@@ -92,13 +128,15 @@ try {
+     }
+     $reason = Get-ComparisonReason $null ([pscustomobject]@{ kind = 'workflow' }) $workflowEntry @{}
+     if ($reason) { $failures.Add("offline entry comparison expected match, got '$reason'") }
+-    else { Write-Output 'PASS: offline comparison recognizes the named, unverified entry-marker candidate' }
++    else { Write-Output 'PASS: planner compares the candidate marker and target state by name' }
+ 
+-    $decision = Add-WorkflowTransitionDecision $workflowEntry.transitions[0] @() $null @{} 'Flow' 'create'
++    $decision = Add-EntryTransitionDecision $workflowEntry.entryTransition @(
++        [pscustomobject]@{ id = 'draft'; name = 'Draft' }, [pscustomobject]@{ id = 'done'; name = 'Done' }
++    ) @() $null @{} 'Flow' 'create'
+     if (-not $decision.item.Contains('fromRef') -or $null -ne $decision.item.fromRef -or
+-        -not $decision.item.entryTransition) {
+-        $failures.Add('entry transition plan decision did not preserve the semantic null marker')
+-    } else { Write-Output 'PASS: planner preserves fromRef=null and entryTransition=true' }
++        -not $decision.item.entryTransition -or $decision.item.reason -cne '(no state) -> Draft') {
++        $failures.Add("plan item did not show the entry transition: $($decision.item | ConvertTo-Json -Compress)")
++    } else { Write-Output 'PASS: plan item shows (no state) -> Draft' }
+ 
+     $applyTokens = $null
+     $applyErrors = $null
+@@ -116,20 +154,24 @@ try {
+     Assert-EntryTransitionApplyGuard $demo
+     try {
+         Assert-EntryTransitionApplyGuard $fixture
+-        $failures.Add('apply guard accepted an entry transition')
++        $failures.Add('apply guard accepted an entryTransition workflow')
+     } catch {
+         if ($_.Exception.Data['Code'] -cne 'E_ENTRY_TRANSITION_GUARD_CLOSED') {
+             $failures.Add("apply guard returned unexpected code '$($_.Exception.Data['Code'])'")
+-        } else { Write-Output 'PASS: apply guard refuses entry transitions before vault connection' }
++        } else { Write-Output 'PASS: apply guard refuses entryTransition before vault connection' }
+     }
+     try {
+-        $work = [pscustomobject]@{ kind = 'transition'; name = 'Entry'; entry = $fixture.workflows[0].transitions[0] }
+-        [void](Invoke-Create $null $work 1 0 1)
+-        $failures.Add('transition writer accepted an entry transition')
++        $work = [pscustomobject]@{
++            kind = 'transition'; name = 'Entry'
++            entry = [ordered]@{ name = 'Entry'; from = $EntryTransitionNoStateIdUnverified; to = 'draft' }
++            entryTransition = $true
++        }
++        [void](Invoke-Create $null $work 1 $EntryTransitionNoStateIdUnverified 1)
++        $failures.Add('transition writer accepted an entryTransition work item')
+     } catch {
+         if ($_.Exception.Data['Code'] -cne 'E_ENTRY_TRANSITION_GUARD_CLOSED') {
+             $failures.Add("transition writer returned unexpected code '$($_.Exception.Data['Code'])'")
+-        } else { Write-Output 'PASS: transition writer independently refuses the unverified entry marker' }
++        } else { Write-Output 'PASS: transition writer independently refuses entryTransition' }
+     }
+ } finally {
+     Remove-Item -LiteralPath $tempRoot -Recurse -Force

@@ -311,8 +311,8 @@ Levels: 0 discovered only; 1 blueprint and bridge_check; 2 plan builder (offline
 | Green | Metadata | Classes: associations, required flags, forced workflow | 4 | Same run; readback 56 of 56 | Admin visual check of class pages | Harry |
 | Green | Workflow | Workflow shells, states, manual transitions | 4 | Same run (2 workflows) | None | |
 | Yellow | Metadata | Properties on an object type's implicit class | 2 (offline fixtures only; live plan unverified) | WP2 done 2026-11-15 20:26: schema field `objectTypes[].implicitClassProperties[]`, check, plan, apply, journal, readback, rollback in code; offline tests pass; baseline 22 of 22 and 20 of 20 identical | Regression plan on the Acme blueprint, then approved ZZ_SPIKE_ run (`blueprints\spikes\implicit-class-properties.json`) | Harry |
-| Yellow | Workflow | Entry transition from (no state) | 0 | Design; "no state" value unproven | Offline build (WP3), guard closed until spike | Copilot, then Harry |
-| Yellow | Organization | User groups with members that already exist | 0 | Design; fail whole plan on a missing user | Offline build (WP4), then spike | Copilot, then Harry |
+| Yellow | Workflow | Entry transition from (no state) | 2 (offline fixtures only; live plan unverified) | WP3 done 2026-11-15 23:23: optional workflow field `entryTransition { name, to }`; check and plan in code; `from: null` stays `E_SCHEMA` (Harry's decision); apply refuses with `E_ENTRY_TRANSITION_GUARD_CLOSED`; the "no state" value 0 is unproven | Read-only look at an existing workflow to learn the real value, then approved spike; apply write still to be enabled | Harry, then Copilot |
+| Yellow | Organization | User groups with members that already exist | 2 (offline fixtures only; live plan unverified) | WP4 done 2026-11-15 23:36: `usersAndGroups` in schema, check and plan with SECURITY CHANGES section, `E_MEMBER_NOT_FOUND`, `E_USER_GROUP_AMBIGUOUS`; apply, journal, readback and rollback are NOT implemented (`E_USER_GROUP_APPLY_GUARD_CLOSED`) | Live read-only plan to test member resolution; then build apply, readback, rollback and the security approval wording | Harry, then Copilot |
 | Yellow | Workflow | EUR 50,000 rule: condition plus group permission on manual transitions | 0 | Platform question open; fails closed | Not in the current build block; spike design | Later |
 | Yellow | Workflow | State icons | 0 | Icon is byte data on the value-list item; cleanup unverified | Not in the current build block | Later |
 | Red | Security | Login and vault user creation (PRD D55, demo track only) | 0 | Design only; design approval pending | Credential method (WP5); server and license check | Copilot design; Harry decides |
@@ -361,3 +361,23 @@ Long-term vision (full coverage of a vault, by layer, with the PRD position of e
 | Stop at 20:26 | `git diff --check` reported "trailing whitespace" in `test-apply.ps1`. False positive: the files use Windows line endings (CRLF on every line) and contain no trailing spaces or tabs. |
 | Not verified | Anything live. Level 2 is the ceiling for this build block. |
 | Next | WP3 (entry transition), WP4 (groups with existing members), then tomorrow: WP5, Harry's regression plan on the Acme blueprint, approved spikes, rehearsal 2. |
+
+## Status update and handover (Claude, 2026-11-15 23:50)
+
+| Item | Result |
+|---|---|
+| WP2 implicit-class properties | Level 2. Check, plan, apply, journal, readback and rollback in code, tested with mocks. Spike blueprint `blueprints\spikes\implicit-class-properties.json`. |
+| WP3 entry transition | Level 2. Check and plan only; apply guard closed. Field is `entryTransition { name, to }` on the workflow. A null `from` is still `E_SCHEMA`. Spike blueprint `blueprints\spikes\entry-transition.json`. |
+| WP4 user groups with existing members | Level 2. Check and plan only, with the SECURITY CHANGES section; apply guard closed; no group write, journal, readback or rollback yet. Spike blueprint `blueprints\spikes\user-groups.json`. |
+| Gates | All three passed. Independent byte comparison by Claude of `wp4-gate` against `wp0-run-2`: 22 of 22 and 20 of 20 identical. 7 PowerShell suites pass; MCP 21 tests, OK, 1 skipped. |
+| Commit state | `d21e289` was made while WP3 was already drafted, so it contains the rejected `from: null` code. The working tree holds the corrected WP3 and WP4, uncommitted. Commit before any further work. |
+| Not verified | Anything live. The live plan of the Acme blueprint has not been run since the code changed (about 900 lines added to the bridge scripts today). |
+
+Order for the morning:
+1. Commit (if not done tonight).
+2. Regression: read-only `bridge_plan` on `blueprints\demo-acme\acme-demo-1.0.json`, Admin online first. Must match the earlier plan in items and counts. Do this before any rehearsal.
+3. Rehearsal 2 of the green path (Master Prompt v3.5, new chat).
+4. Spike 1 (needs Harry's approval; D50 to D53 do not cover it): implicit-class properties on ZZ_SPIKE_ names, full cycle. This is the only new capability that can reach level 4 without more code.
+5. Read-only checks: the real "no state" value on an existing workflow; a live plan of the groups spike blueprint to test member resolution (needs existing users).
+6. Copilot: WP5 (credential method, design only); then, if Harry wants groups in the demo, the group apply, readback and rollback.
+7. Writes off at end of day; resume OneDrive sync.

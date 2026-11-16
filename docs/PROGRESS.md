@@ -5502,3 +5502,264 @@ This is a behavior change in an existing WP0 negative fixture, not a defect in t
 Harry must decide whether to authorize a specific resolution to the conflict between the approved `from: null` capability and the unchanged WP0 negative fixture expectation. Until that decision, do not edit the existing fixture, capture scripts, baseline outputs, or WP3 code to bypass the gate; do not start WP4.
 
 Commands Harry must run now: none. Awaiting direction.
+
+### Report: WP3 paused on commit-reference conflict, 2026-11-15 20:54 -05:00
+
+# Step WP3: Entry transition
+
+| # | Check | Result (PASS / FAIL / REFUSED / NOT RUN) | Evidence |
+|---|---|---|---|
+| 1 | Repository rules and PRD review | PASS | Read `CLAUDE.md`, PRD sections 4, 8, 10 and 13, and `PHASES-CHECKLIST.md`. |
+| 2 | Current Git state | CONFIRMED | `HEAD` is `d21e289cccbf63241a2da1dc9b0c884f7fca3ee6`; `git status --short` showed only untracked paths, and the targeted `git diff` was empty. |
+| 3 | Requested commit behavior | CONFLICT | `git show d21e289:scripts/bridge-check.ps1` contains the null-`from` acceptance and `E_ENTRY_TRANSITION_INVALID` logic. `git show d21e289:schema/blueprint-1.0.schema.json` permits both non-empty strings and null. |
+| 4 | New workflow-level `entryTransition` implementation | NOT RUN | Paused before editing due to the commit-reference conflict. |
+| 5 | WP3 gate and WP4 | NOT RUN | No further test, baseline, restore-point, or WP4 work was performed. |
+
+## Changes made
+
+- No implementation or test files were changed in this resumed step.
+- The previous WP3 implementation remains present in the current `HEAD`; this step did not revert or alter it.
+- The preceding WP3 stop report remains in this file. No vault/server connection, bridge command, approval-file use, `local\` write, commit, push, or `git add` occurred.
+
+## Reflection results
+
+- No API reflection was performed. The prior candidate value remains unverified.
+
+## Blockers
+
+Harry directed the code to return to the behavior at `d21e289`, but that commit itself contains the null-`from` acceptance:
+
+```text
+HEAD: d21e289cccbf63241a2da1dc9b0c884f7fca3ee6
+bridge-check.ps1 at d21e289: skips dependency validation for null from and accepts an entry transition
+blueprint-1.0.schema.json at d21e289: from is oneOf nonempty string or null
+targeted working-tree diff: empty
+```
+
+This conflicts with the instruction that `d21e289` is the pre-entry-transition behavior. Per the stop-on-unexpected-result rule, I did not guess a different base commit or continue by silently disregarding the requested commit reference.
+
+## Not verified
+
+- No workflow-level `entryTransition` field, validation, planning, or apply-guard implementation was added.
+- `from: null` behavior has not been restored to the WP0 expected result.
+- No baseline capture/comparison or WP3 gate was run after Harry's new decision.
+- No WP3 restore-point patch or final WP3 report was produced.
+- WP4 was not started.
+
+## Needs approval
+
+Harry must either provide the correct pre-entry-transition commit hash or authorize proceeding from the current `HEAD` using the explicit behavioral requirements (string-only transition `from`, `E_SCHEMA` for null, and optional workflow-level `entryTransition`) without treating `d21e289` as the behavioral reference.
+
+Commands Harry must run now: none. Awaiting direction.
+
+
+### Report: WP3 package gate, 2026-11-15 23:23 -05:00
+
+# Step WP3: Entry transition
+
+| # | Gate check | Result | Evidence |
+|---|---|---|---|
+| 1 | ASCII check | PASS | `scripts\check-ascii.ps1` returned `OK`. |
+| 2 | PowerShell parsing | PASS | `Parser::ParseFile` reported zero errors for the implementation scripts and every `.ps1` file under `scripts\spikes\`, including `run-gate.ps1` and `test-entry-transition.ps1`. |
+| 3 | Checker baseline | PASS | `wp0-run-2` versus `wp3-gate-2`: 22 baseline, 22 current, 22 identical, 0 different. |
+| 4 | Offline planner baseline | PASS | `wp0-run-2` versus `wp3-gate-2`: 20 baseline, 20 current, 20 identical, 0 different. |
+| 5 | Seven existing PowerShell suites | PASS | All seven WP0 suites completed successfully. The apply suite reported all apply tests passed; the cycle6 suite reported 25 passed, 0 failed. |
+| 6 | MCP suite | PASS | Exit code 0; `Ran 21 tests in 0.267s`; `OK (skipped=1)`. |
+| 7 | WP3 focused tests | PASS | All entry-transition validation, plan display, null-`from`, unchanged Acme-blueprint, and closed-guard tests passed. |
+| 8 | WP3 gate | PASS | `PASS: WP3 gate completed.` |
+
+## Changes made
+
+- Added the optional workflow-level `entryTransition` shape with required `name` and `to` fields. `to` must identify a state in that workflow; its name shares the existing whole-blueprint transition-name namespace. Alias and automatic-mode fields are not supported.
+- Restored ordinary transition `from` to string-only validation. `from: null` again returns `E_SCHEMA`; the focused regression test compared the message with the unchanged WP0 canonical result.
+- Added `E_ENTRY_TRANSITION_INVALID` checks for malformed entry objects, a target not declared by that workflow, and a duplicate name.
+- Planner output represents the candidate as `(no state) -> Draft`. The candidate value remains in the single named constant `EntryTransitionNoStateIdUnverified`, marked unverified.
+- `E_ENTRY_TRANSITION_GUARD_CLOSED` remains in force. Both the apply path and transition writer refuse the entry item before any vault connection or write.
+- Updated the synthetic fixture, focused tests, `docs\BLUEPRINT.md`, `docs\ACME-FEATURES-DESIGN.md`, and `docs\DEMO-RUNBOOK.md`. The design record now states that `from: null` was rejected because it changed the existing WP0 negative-fixture result; entry transition is represented by the optional workflow field instead.
+- Saved the required restore point at `scripts\spikes\baselines\wp3.patch` with:
+
+```powershell
+git diff HEAD -- scripts schema blueprints mcp | Out-File -LiteralPath scripts\spikes\baselines\wp3.patch -Encoding utf8NoBOM
+```
+
+The restore point was verified present (32,144 bytes). No staging, commit, or push was performed.
+
+WP3-specific files changed:
+
+| File | Change |
+|---|---|
+| `schema\blueprint-1.0.schema.json` | String-only normal transition `from`; optional workflow `entryTransition`. |
+| `scripts\bridge-check.ps1` | Entry-object, target, and duplicate-name validation. |
+| `scripts\bridge-plan.ps1` | Entry-transition compare and `(no state) -> <state>` plan item. |
+| `scripts\bridge-apply.ps1` | Entry item recognition with the apply guard closed. |
+| `blueprints\spikes\entry-transition.json` | Synthetic workflow-level entry-transition example. |
+| `scripts\spikes\test-entry-transition.ps1` | Offline positive, negative, baseline-regression, plan, and guard tests. |
+| `docs\BLUEPRINT.md` | Schema and example documentation. |
+| `docs\ACME-FEATURES-DESIGN.md` | Capability design and maturity row. |
+| `docs\DEMO-RUNBOOK.md` | Offline preparation and future live-spike precautions. |
+
+## Reflection results
+
+- The prior WP1 reflection confirms the signatures used by the design (`IStateTransition.FromState:Int32` and `IStateTransitions.Add(Int32, StateTransition)`). This WP3 run created no COM object and made no API call; signature confirmation does not verify runtime behavior.
+- Offline tests confirmed the named no-state candidate is used only for planning and the apply guard stays closed. The actual sentinel, persistence, readback, rollback, and Admin rendering remain unverified.
+
+## Blockers
+
+- No active offline blocker remains. The two earlier WP3 stop reports remain unchanged. The first gate exposed the pre-existing null-`from` baseline conflict; Harry resolved it by rejecting null `from` and specifying the workflow-level field. A separate commit-reference mismatch was also resolved by Harry's subsequent authorization to proceed using the explicit behavior requirements.
+- The approval-file link suite could not create a symbolic link because the machine reported `Administrator privilege required for this operation`. Its mocked `SymbolicLink` metadata check passed, and the real junction refusal test passed. This is a test-environment skip, not a WP3 gate failure.
+- The gate chose the new run directory `scripts\spikes\baselines\wp3-gate-2`; the earlier partial `wp3-gate` directory was left untouched.
+
+## Not verified
+
+- Maturity is Level 2: code written and tested with offline fixtures only; live plan unverified; live behavior unverified.
+- No vault/server connection, bridge command, live spike, approval-file use, or `local\` write occurred.
+- No-state API value `0`, transition persistence, journal/readback shape, rollback, or Admin visual result were not verified.
+- Existing Acme blueprint behavior without `entryTransition` was confirmed by the focused check, and baseline capture confirmed 22 checker plus 20 planner outputs byte-identical to WP0.
+- No new B-case defect required an automatic fix during this gate. No existing test, schema, blueprint, baseline, or capture script was changed to obtain the passing comparison.
+
+## Needs approval
+
+- Any future vault-connected entry-transition spike requires separate approval. Before each vault-connected command, Harry must first confirm that M-Files Admin tools are online. Keep the apply guard closed until a separately approved spike establishes apply, readback, rollback, and the target M-Files version.
+- Exact gate command used:
+
+```powershell
+pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package wp3
+```
+
+Commands Harry must run now: none. WP3 gate and restore point are complete; proceed to WP4 under the standing authorization.
+
+### Report: WP4 package gate, 2026-11-15 23:36 -05:00
+
+# Step WP4: User groups with existing members
+
+| # | Gate check | Result | Evidence |
+|---|---|---|---|
+| 1 | ASCII check | PASS | `scripts\check-ascii.ps1` returned `OK`. |
+| 2 | PowerShell parsing | PASS | `Parser::ParseFile` reported zero errors for all 25 implementation/spike `.ps1` targets, including `test-user-groups.ps1`. |
+| 3 | Checker baseline | PASS | `wp0-run-2` versus `wp4-gate`: 22 baseline, 22 current, 22 identical, 0 different. |
+| 4 | Offline planner baseline | PASS | `wp0-run-2` versus `wp4-gate`: 20 baseline, 20 current, 20 identical, 0 different. |
+| 5 | Seven existing PowerShell suites | PASS | All seven WP0 suites passed. The approval-link suite skipped real symbolic-link creation because Administrator privilege was unavailable; mocked link decisions and the real junction refusal passed. |
+| 6 | MCP suite | PASS | Exit code 0; `Ran 21 tests in 0.243s`; `OK (skipped=1)`. Failure-path log output occurred inside passing mocked tests. |
+| 7 | WP4 focused tests | PASS | All users/groups shape, reuse/create, missing/ambiguous member, group ambiguity, fingerprint, and closed-guard tests passed. |
+| 8 | WP4 gate | PASS | `PASS: WP4 gate completed.` |
+
+## Changes made
+
+- Added optional `usersAndGroups` to the schema in the PRD section 8 shape: `{ "group": "<group name>", "members": ["<existing vault-user name>"] }`. Omission leaves existing blueprints unchanged.
+- `bridge-check.ps1` validates the shape and rejects duplicate group names and duplicate members.
+- `bridge-plan.ps1` conditionally reads vault users and groups only when `usersAndGroups` is present. It resolves members against `IVaultUserOperations.GetUserList().Name` using exact normalized names; it does not fall back to login names, aliases, or supplied IDs. The plan includes a `SECURITY CHANGES` section with separate group/membership `REUSE` and `CREATE` counts; login-account and vault-user counts are zero.
+- Missing or ambiguous member names fail the whole plan with `E_MEMBER_NOT_FOUND` and list every unresolved name. Multiple existing groups matching a group name fail with `E_USER_GROUP_AMBIGUOUS`.
+- Group and membership items are included in the security fingerprint so changed names or memberships invalidate a saved plan.
+- `bridge-apply.ps1` now refuses plans containing group or membership items before plan verification or vault connection, returning `E_USER_GROUP_APPLY_GUARD_CLOSED`. Group writes, journal/readback, and rollback are not implemented or enabled by this offline step. No user or login creation is included.
+- Added the synthetic fixture `blueprints\spikes\user-groups.json` and focused test `scripts\spikes\test-user-groups.ps1`.
+- Updated `docs\BLUEPRINT.md`, `docs\ACME-FEATURES-DESIGN.md`, and `docs\DEMO-RUNBOOK.md` with the shape, offline boundary, results, and guarded apply status.
+- Saved the required restore point at `scripts\spikes\baselines\wp4.patch` (48,947 bytes) using:
+
+```powershell
+git diff HEAD -- scripts schema blueprints mcp | Out-File -LiteralPath scripts\spikes\baselines\wp4.patch -Encoding utf8NoBOM
+```
+
+No staging, commit, or push was performed. The patch captures all current tracked changes under the requested paths relative to `HEAD`, including earlier uncommitted work packages.
+
+WP4-specific files changed:
+
+| File | Change |
+|---|---|
+| `schema\blueprint-1.0.schema.json` | Optional `usersAndGroups` schema shape. |
+| `scripts\bridge-check.ps1` | Shape and duplicate declaration validation. |
+| `scripts\bridge-plan.ps1` | Conditional user/group inventory, name resolution, SECURITY CHANGES section, and security fingerprint. |
+| `scripts\bridge-apply.ps1` | Closed group-apply guard. |
+| `blueprints\spikes\user-groups.json` | Synthetic, unapproved offline fixture using a placeholder member name. |
+| `scripts\spikes\test-user-groups.ps1` | Offline checker, planner-helper, fingerprint, and guard tests. |
+| `docs\BLUEPRINT.md` | Optional field and offline capability documentation. |
+| `docs\ACME-FEATURES-DESIGN.md` | Level 2 status, behavior, tests, and evidence boundary. |
+| `docs\DEMO-RUNBOOK.md` | Offline preparation and live-spike restrictions. |
+
+## Reflection results
+
+- No new reflection was performed. This implementation uses the prior WP1 signature-confirmed members: `IVaultUserOperations.GetUserList()`, `IVaultUserGroupOperations.GetUserGroupList()`, `GetUserGroupAdmin(Int32)`, `IUserGroup.Members`, and the `IKeyNamePair.Key`/`Name` getters. Their runtime behavior remains unverified.
+- `GetUserIDByName` was absent from the reflected user operations interfaces. No alternate direct lookup was inferred; names are matched through the enumerated user list.
+- No COM object was created and no vault/server operation was run.
+
+## Blockers
+
+- No WP4 offline blocker remains. The group apply guard is intentionally closed; WP4 did not implement group writes, security-specific console approval wording, journal/readback, or rollback.
+- The gate captured into `scripts\spikes\baselines\wp4-gate`. Earlier partial/generated baseline folders were left untouched.
+- The MCP suite logged expected mocked failure-path output in passing tests, including `OSError: no pwsh` in `test_child_start_failure_reported`, the timeout log in `test_timeout`, and `RuntimeError: boom` in `test_tool_exception_is_contained`. The test runner reported all 21 tests with one skip and exit 0.
+
+## Not verified
+
+- Maturity is Level 2: code written and tested with offline fixtures/mocks only; live plan unverified; live behavior unverified.
+- Actual group/member list semantics, exact display-name behavior, group creation, membership persistence, approval, apply, journal, readback, rollback, and Admin rendering were not verified.
+- The `SECURITY CHANGES` object is an offline disclosure section in the plan result, not a separately approved/live security workflow. `bridge-approve.ps1` and `mcp\server.py` were not changed.
+- No vault connection, bridge command, live spike, approval-file use, `local\` write, or PRD edit occurred.
+- The symbolic-link privilege skip is unrelated to WP4; the offline/mock link tests and junction refusal passed.
+- Unrelated untracked paths shown by `git status` were left untouched. Their ownership/origin was not verified. WP4-created untracked artifacts are the fixture, focused test, `wp4-gate` capture, and `wp4.patch`.
+
+## Needs approval
+
+- Any live group/member spike requires separate approval. Before every vault-connected command, Harry must first confirm that M-Files Admin tools are online.
+- Keep `E_USER_GROUP_APPLY_GUARD_CLOSED` in force until an approved live spike proves name resolution, apply, readback, rollback, and the security-specific approval boundary.
+
+## New error codes
+
+| Code | Condition | Offline test |
+|---|---|---|
+| `E_MEMBER_NOT_FOUND` | Any declared member is missing or has multiple exact name matches; the message lists every unresolved name and the whole plan fails. | Missing and ambiguous names across multiple groups. |
+| `E_USER_GROUP_AMBIGUOUS` | More than one existing group matches a declared group name. | Duplicate existing group records. |
+| `E_USER_GROUP_APPLY_GUARD_CLOSED` | Apply receives any user-group or membership plan item. | Guard rejects before plan verification or vault connection. |
+
+## Gate command and result
+
+```powershell
+pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package wp4
+```
+
+| Output | Result |
+|---|---|
+| ASCII checker | `OK` |
+| PowerShell parser | 25 targets, zero errors |
+| `canonical` | baseline 22, current 22, identical 22, different 0 |
+| `plan-canonical` | baseline 20, current 20, identical 20, different 0 |
+| Existing PowerShell suites | 7 passed; one real symbolic-link creation skipped for privilege; simulated decision and junction tests passed |
+| MCP suite | Exit 0; `Ran 21 tests in 0.243s`; `OK (skipped=1)` |
+| `test-user-groups.ps1` | All user-group tests passed |
+| Overall | `PASS: WP4 gate completed.` |
+
+Commands Harry must run now: none. WP4 gate and restore point are complete. Stop here; do not start WP5.
+
+### Final summary: WP2-WP4, 2026-11-15 23:36 -05:00
+
+| Capability | Level before | Level now | Tests added | Gate | Spike blueprint | Restore-point patch |
+|---|---:|---:|---|---|---|---|
+| Implicit-class properties (WP2) | 0 | 2 | `test-plan-matching.ps1`, `test-apply.ps1` offline regression/mock cases | PASS; checker 22/22, planner 20/20; seven PowerShell suites; MCP 21 tests, one skipped | `blueprints\spikes\implicit-class-properties.json` | `scripts\spikes\baselines\wp2.patch` |
+| Entry transition (WP3) | 0 | 2 | `test-entry-transition.ps1` | PASS; checker 22/22, planner 20/20; seven PowerShell suites; MCP 21 tests, one skipped | `blueprints\spikes\entry-transition.json` | `scripts\spikes\baselines\wp3.patch` |
+| User groups with existing members (WP4) | 0 | 2 | `test-user-groups.ps1` | PASS; checker 22/22, planner 20/20; seven PowerShell suites; MCP 21 tests, one skipped | `blueprints\spikes\user-groups.json` | `scripts\spikes\baselines\wp4.patch` |
+
+Level 2 means offline fixtures/mocks only. For each capability: code was written; offline tests passed; verification against a live M-Files vault was not performed. WP3 entry-transition apply and WP4 group apply remain guarded closed. WP2 live planning remains unverified.
+
+## B cases handled without waiting
+
+| Case | Failure and exact evidence | Fix and outcome |
+|---|---|---|
+| B2 - new optional-field checker defect (WP2) | An object type without `implicitClassProperties` caused `bridge-check.ps1` to emit `Cannot index into a null array.` The earlier WP2 stop report records the full output. | Guarded iteration on field presence and array shape; invalid entries return `E_SCHEMA`. The omitted-field regression, all seven suites, and the final WP2 gate passed. |
+| B1 - test-support gate wrapper defect (WP2) | The MCP process exited 0 and printed `Ran 21 tests` and `OK (skipped=1)`, but the wrapper emitted `MCP gate failed with exit code 0 or unexpected unittest summary.` | Normalized CRLF to LF before matching and used a fresh capture folder on retry. One fix attempt; retry and gate passed. |
+| WP3 and WP4 | No additional B-case defects or test-support defects required an automatic fix. | No extra fixes were made during these package gates. |
+
+## Hard stops reached
+
+| Stop | Evidence | Resolution |
+|---|---|---|
+| WP3 null-`from` baseline conflict | Initial WP3 capture reported `Unexpected bridge-check result for negative\transition-null-from.json: exit=0, ok=True.` | Harry directed that `from: null` remain `E_SCHEMA` and specified the optional workflow-level `entryTransition`. The fixture and baselines were not changed; the final WP3 gate matched all baseline files. |
+| WP3 commit-reference conflict | The requested `d21e289` reference contained the null-`from` acceptance implementation, contrary to the described pre-entry behavior. | Harry authorized proceeding from current `HEAD` using the explicit behavior requirements. No commit was changed. |
+
+No hard stop remains. No WP4 hard stop occurred.
+
+## What Harry must do next
+
+1. Prepare and review a regression plan on the Acme blueprint covering absent optional fields and the expected behavior of all three capabilities. Do not treat offline plan fixtures as live evidence.
+2. Before each separate approved live spike, begin with the exact precondition: `confirm M-Files Admin is online`.
+   - WP2: implicit-class properties, including apply, readback, rollback, and the object-type cascade.
+   - WP3: entry transition, establishing the real no-state representation, apply, readback, and rollback before any guard change.
+   - WP4: group/member name semantics, security-specific approval, apply, readback, and rollback before any guard change.
+3. Keep WP5 for tomorrow. No live spike, vault command, approval, or WP5 work was performed here.

@@ -64,17 +64,16 @@ function New-BridgeError([string]$Code, [string]$Message) {
 
 function Assert-EntryTransitionApplyGuard($Blueprint) {
     foreach ($workflow in @($Blueprint.workflows)) {
-        if ($workflow -isnot [System.Collections.IDictionary] -or -not $workflow.Contains('transitions')) { continue }
-        $transitions = $workflow['transitions']
-        if ($transitions -isnot [array]) {
-            throw (New-BridgeError 'E_SCHEMA' 'Workflow transitions must be an array.')
+        if ($workflow -is [System.Collections.IDictionary] -and $workflow.Contains('entryTransition')) {
+            throw (New-BridgeError 'E_ENTRY_TRANSITION_GUARD_CLOSED' 'Entry-transition apply is disabled until a separately approved live spike verifies the API marker.')
         }
-        foreach ($transition in $transitions) {
-            if ($transition -is [System.Collections.IDictionary] -and $transition.Contains('from') -and
-                $null -eq $transition['from']) {
-                throw (New-BridgeError 'E_ENTRY_TRANSITION_GUARD_CLOSED' 'Entry-transition apply is disabled until a separately approved live spike verifies the API marker.')
-            }
-        }
+    }
+}
+
+function Assert-UserGroupApplyGuard($Plan) {
+    $securityItems = @($Plan.items | Where-Object { $_.kind -in @('userGroup', 'userGroupMember') })
+    if ($securityItems.Count -gt 0) {
+        throw (New-BridgeError 'E_USER_GROUP_APPLY_GUARD_CLOSED' 'User-group apply is disabled pending a separately approved live spike.')
     }
 }
 
@@ -435,7 +434,7 @@ function Test-ImplicitClassScope($Plan, $Blueprint) {
 # criteria, triggers, notifications and descriptions are not proven and are refused.
 function Test-WorkflowScope($Plan, $Blueprint) {
     $allowed = @{
-        workflow = @('name', 'mode', 'states', 'transitions', 'source', 'evidence')
+        workflow = @('name', 'mode', 'states', 'transitions', 'entryTransition', 'source', 'evidence')
         state = @('id', 'name', 'mode', 'x', 'y', 'source', 'evidence')
         transition = @('from', 'to', 'name', 'mode', 'source', 'evidence', 'automatic')
     }
@@ -445,6 +444,9 @@ function Test-WorkflowScope($Plan, $Blueprint) {
         $wfCreated = $wfItem.Count -eq 1 -and $wfItem[0].action -ceq 'create'
         $children = @(@($workflow.states | ForEach-Object { [pscustomobject]@{ kind = 'state'; entry = $_ } }) +
             @($workflow.transitions | ForEach-Object { [pscustomobject]@{ kind = 'transition'; entry = $_ } }))
+        if ($workflow -is [System.Collections.IDictionary] -and $workflow.Contains('entryTransition')) {
+            $children += [pscustomobject]@{ kind = 'transition'; entry = $workflow.entryTransition }
+        }
         $anyCreate = $wfCreated
         foreach ($child in $children) {
             $key = "$wfName/$($child.entry.name)"
@@ -477,8 +479,8 @@ function Get-PlanItem($Plan, [string]$Kind, [string]$Key) {
     return $found[0]
 }
 
-function New-Work([int]$Order, [string]$Kind, [string]$Key, $Entry, $PlanItem, [string]$Parent = '') {
-    return [pscustomobject]@{ order = $Order; kind = $Kind; key = $Key; name = ([string]$Entry.name).Trim(); entry = $Entry; planItem = $PlanItem; parent = $Parent }
+function New-Work([int]$Order, [string]$Kind, [string]$Key, $Entry, $PlanItem, [string]$Parent = '', [bool]$IsEntryTransition = $false) {
+    return [pscustomobject]@{ order = $Order; kind = $Kind; key = $Key; name = ([string]$Entry.name).Trim(); entry = $Entry; planItem = $PlanItem; parent = $Parent; entryTransition = $IsEntryTransition }
 }
 
 # Apply order: value lists, values, object types, property definitions, workflows, states, transitions, classes.
@@ -527,6 +529,24 @@ function Get-WorkList($Plan, $Blueprint) {
         foreach ($transition in $workflow.transitions) {
             $key = "$($workflow.name)/$($transition.name)"
             $work.Add((New-Work 8 'transition' $key $transition (Get-PlanItem $Plan 'transition' $key) $workflow.name.Trim()))
+        }
+        if ($workflow -is [System.Collections.IDictionary] -and $workflow.Contains('entryTransition')) {
+            $entry = $workflow.entryTransition
+            if ($entry -isnot [System.Collections.IDictionary]) {
+                throw (New-BridgeError 'E_ENTRY_TRANSITION_INVALID' 'entryTransition must be an object with name and to fields.')
+            }
+            $targetKey = Get-BridgeNameKey ([string]$entry.to)
+            $targets = @($workflow.states | Where-Object { (Get-BridgeNameKey ([string]$_.name)) -ceq $targetKey })
+            if ($targets.Count -ne 1) {
+                throw (New-BridgeError 'E_ENTRY_TRANSITION_INVALID' "Entry transition target '$($entry.to)' is not a unique state in workflow '$($workflow.name)'.")
+            }
+            $entryWork = [ordered]@{
+                name = [string]$entry.name
+                from = [int]$EntryTransitionNoStateIdUnverified
+                to = [string]$targets[0].id
+            }
+            $key = "$($workflow.name)/$($entry.name)"
+            $work.Add((New-Work 8 'transition' $key $entryWork (Get-PlanItem $Plan 'transition' $key) $workflow.name.Trim() $true))
         }
     }
     foreach ($class in $Blueprint.classes) {
@@ -677,7 +697,7 @@ function Invoke-Create($Vault, $Work, [int]$ParentId, [int]$TargetId, [int]$Seco
             return [int]$new[0].id
         }
         'transition' {
-            if ($null -eq $entry.from) {
+            if ($Work.entryTransition) {
                 throw (New-BridgeError 'E_ENTRY_TRANSITION_GUARD_CLOSED' 'Entry-transition apply is disabled until a separately approved live spike verifies the API marker.')
             }
             $admin = $Vault.WorkflowOperations.GetWorkflowAdmin($ParentId)
@@ -1115,6 +1135,7 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
     $plan = Get-StoredPlan $Id
     $result.vault = [string]$plan.target.vaultName
     if (-not (Test-PlanTarget $plan)) { return }
+    Assert-UserGroupApplyGuard $plan
     if ($null -ne (Get-Journal $Id)) {
         Add-Error 'E_PLAN_STALE' 'This plan was already applied (journal exists); nothing written. Make a fresh plan.' 'journal'
         return
@@ -1203,11 +1224,20 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
                 $parentId = [int]$ids[$parentKey]
             }
             if ($w.kind -ceq 'transition') {
-                foreach ($ref in @([string]$w.entry.from, [string]$w.entry.to)) {
-                    if (-not $stateIds.ContainsKey("$($w.parent)|$ref")) { throw (New-BridgeError 'E_MISSING_DEPENDENCY' "State '$ref' of workflow '$($w.parent)' has no ID.") }
+                if ($w.entryTransition) {
+                    $targetId = [int]$EntryTransitionNoStateIdUnverified
+                    $stateRef = [string]$w.entry.to
+                    if (-not $stateIds.ContainsKey("$($w.parent)|$stateRef")) {
+                        throw (New-BridgeError 'E_MISSING_DEPENDENCY' "Entry target state '$stateRef' of workflow '$($w.parent)' has no ID.")
+                    }
+                    $secondId = [int]$stateIds["$($w.parent)|$stateRef"]
+                } else {
+                    foreach ($ref in @([string]$w.entry.from, [string]$w.entry.to)) {
+                        if (-not $stateIds.ContainsKey("$($w.parent)|$ref")) { throw (New-BridgeError 'E_MISSING_DEPENDENCY' "State '$ref' of workflow '$($w.parent)' has no ID.") }
+                    }
+                    $targetId = [int]$stateIds["$($w.parent)|$($w.entry.from)"]
+                    $secondId = [int]$stateIds["$($w.parent)|$($w.entry.to)"]
                 }
-                $targetId = [int]$stateIds["$($w.parent)|$($w.entry.from)"]
-                $secondId = [int]$stateIds["$($w.parent)|$($w.entry.to)"]
             }
             if ($w.kind -ceq 'propertyDef' -and $w.entry.Contains('lookupTarget')) {
                 $targetKey = "$($w.entry.lookupTarget.kind):$($w.entry.lookupTarget.name.Trim())"

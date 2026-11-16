@@ -8,9 +8,14 @@ $apply = Join-Path $repoRoot 'scripts\bridge-apply.ps1'
 $pwsh = (Get-Command pwsh -ErrorAction Stop).Source
 $fixturePath = Join-Path $repoRoot 'blueprints\spikes\entry-transition.json'
 $demoPath = Join-Path $repoRoot 'blueprints\demo-acme\acme-demo-1.0.json'
+$nullFromBaselinePath = Join-Path $repoRoot 'scripts\spikes\baselines\wp0-run-2\canonical\negative__transition-null-from.json'
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ("bridge-entry-transition-" + [guid]::NewGuid().ToString('N'))
 [void](New-Item -ItemType Directory -Path $tempRoot -Force)
 $failures = [System.Collections.Generic.List[string]]::new()
+
+function Copy-Blueprint($Blueprint) {
+    return (ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $Blueprint -Depth 100) -AsHashtable)
+}
 
 function Invoke-Checker($Blueprint, [string]$Label) {
     $path = Join-Path $tempRoot ($Label + '.json')
@@ -36,39 +41,69 @@ function Assert-Check([string]$Label, $Blueprint, [bool]$ExpectedOk, [string]$Ex
 
 try {
     $fixture = Get-Content -LiteralPath $fixturePath -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
-    Assert-Check 'semantic entry marker to first state' $fixture $true
+    Assert-Check 'workflow-level entry transition to declared state name' $fixture $true
 
-    $notFirst = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $fixture -Depth 100) -AsHashtable
-    $notFirst.workflows[0].transitions[0].to = 'done'
-    Assert-Check 'entry marker cannot target a later state' $notFirst $false 'E_ENTRY_TRANSITION_INVALID'
+    $badTarget = Copy-Blueprint $fixture
+    $badTarget.workflows[0].entryTransition.to = 'Missing State'
+    Assert-Check 'entry target must be a state in its workflow' $badTarget $false 'E_ENTRY_TRANSITION_INVALID'
 
-    $multiple = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $fixture -Depth 100) -AsHashtable
-    $multiple.workflows[0].transitions += [ordered]@{
-        from = $null; to = 'draft'; name = 'ZZ_SPIKE_SecondEntry'; automatic = $false; source = 'Designed'
-    }
-    Assert-Check 'only one entry transition is accepted' $multiple $false 'E_ENTRY_TRANSITION_INVALID'
+    $malformed = Copy-Blueprint $fixture
+    $malformed.workflows[0].entryTransition = @(
+        [ordered]@{ name = 'ZZ_SPIKE_FirstEntry'; to = 'ZZ_SPIKE_Draft' },
+        [ordered]@{ name = 'ZZ_SPIKE_SecondEntry'; to = 'ZZ_SPIKE_Draft' }
+    )
+    Assert-Check 'entryTransition must be a single object' $malformed $false 'E_ENTRY_TRANSITION_INVALID'
 
-    $automatic = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $fixture -Depth 100) -AsHashtable
-    $automatic.workflows[0].transitions[0].automatic = $true
-    $automatic.workflows[0].transitions[0].condition = [ordered]@{ property = 'unused' }
-    Assert-Check 'entry transition must be manual' $automatic $false 'E_ENTRY_TRANSITION_INVALID'
+    $missingTo = Copy-Blueprint $fixture
+    $missingTo.workflows[0].entryTransition = [ordered]@{ name = 'ZZ_SPIKE_Entry' }
+    Assert-Check 'entryTransition requires name and to' $missingTo $false 'E_ENTRY_TRANSITION_INVALID'
 
-    $numericFrom = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $fixture -Depth 100) -AsHashtable
-    $numericFrom.workflows[0].transitions[0].from = 0
-    Assert-Check 'numeric state identifiers are rejected by schema' $numericFrom $false 'E_SCHEMA'
+    $automatic = Copy-Blueprint $fixture
+    $automatic.workflows[0].entryTransition.automatic = $true
+    Assert-Check 'entryTransition rejects automatic mode' $automatic $false 'E_ENTRY_TRANSITION_INVALID'
 
-    $unresolved = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $fixture -Depth 100) -AsHashtable
-    $unresolved.workflows[0].transitions[0].to = 'missing'
-    Assert-Check 'entry transition target must resolve' $unresolved $false 'E_MISSING_DEPENDENCY'
+    $alias = Copy-Blueprint $fixture
+    $alias.workflows[0].entryTransition.alias = 'ZZ_SPIKE.Entry'
+    Assert-Check 'entryTransition rejects unsupported alias' $alias $false 'E_ENTRY_TRANSITION_INVALID'
+
+    $duplicateLocal = Copy-Blueprint $fixture
+    $duplicateLocal.workflows[0].transitions = @([ordered]@{
+        from = 'draft'; to = 'done'; name = 'ZZ_SPIKE_Entry'; automatic = $false; source = 'Designed'
+    })
+    Assert-Check 'entry name must be unique against transitions in its workflow' $duplicateLocal $false 'E_ENTRY_TRANSITION_INVALID'
+
+    $duplicateGlobal = Copy-Blueprint $fixture
+    $secondWorkflow = Copy-Blueprint $duplicateGlobal.workflows[0]
+    $secondWorkflow.name = 'ZZ_SPIKE_EntryWorkflow_Second'
+    $secondWorkflow.states[0].id = 'draft2'
+    $secondWorkflow.states[0].name = 'ZZ_SPIKE_Draft_Second'
+    $secondWorkflow.states[1].id = 'done2'
+    $secondWorkflow.states[1].name = 'ZZ_SPIKE_Done_Second'
+    $secondWorkflow.entryTransition.to = 'ZZ_SPIKE_Draft_Second'
+    $duplicateGlobal.workflows += $secondWorkflow
+    Assert-Check 'entry name is unique across the whole blueprint' $duplicateGlobal $false 'E_ENTRY_TRANSITION_INVALID'
+
+    $nullFrom = Copy-Blueprint $fixture
+    [void]$nullFrom.workflows[0].Remove('entryTransition')
+    $nullFrom.workflows[0].transitions = @([ordered]@{
+        from = $null; to = 'draft'; name = 'ZZ_SPIKE_NullFrom'; source = 'Designed'
+    })
+    $nullCheck = Invoke-Checker $nullFrom 'null-from-remains-schema-error'
+    $nullBaseline = Get-Content -LiteralPath $nullFromBaselinePath -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+    if ($nullCheck.exitCode -ne 1 -or $nullCheck.result.ok -or $nullCheck.result.errors.Count -ne 1 -or
+        $nullCheck.result.errors[0].code -cne 'E_SCHEMA' -or
+        $nullCheck.result.errors[0].message -cne $nullBaseline.errors[0].message) {
+        $failures.Add("null from expected exit=1, ok=false, E_SCHEMA with baseline message '$($nullBaseline.errors[0].message)'; got exit=$($nullCheck.exitCode) ok=$($nullCheck.result.ok) errors=$(@($nullCheck.result.errors | ForEach-Object { $_.code }) -join ',')")
+    } else { Write-Output 'PASS: null from remains E_SCHEMA with the WP0 baseline message' }
 
     $demo = Get-Content -LiteralPath $demoPath -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
-    Assert-Check 'existing Acme blueprint without entry marker' $demo $true
+    Assert-Check 'existing Acme blueprint without entryTransition' $demo $true
 
     $plannerTokens = $null
     $plannerErrors = $null
     $plannerAst = [System.Management.Automation.Language.Parser]::ParseFile($planner, [ref]$plannerTokens, [ref]$plannerErrors)
     if ($plannerErrors.Count -gt 0) { throw 'Planner has syntax errors.' }
-    foreach ($name in @('Test-NameSet', 'Get-ComparisonReason', 'Add-WorkflowTransitionDecision')) {
+    foreach ($name in @('Test-NameSet', 'Get-ComparisonReason', 'Add-EntryTransitionDecision')) {
         $functions = @($plannerAst.FindAll({
             param($node)
             $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
@@ -79,12 +114,13 @@ try {
 
     function Get-RecordDefinition($Vault, $Record) { return $script:mockWorkflowDefinition }
     function Add-Decision($Kind, $Entry, $Candidates, $Vault, $Resolved, [string]$Parent, [string]$ParentAction) {
-        return [pscustomobject]@{ item = [ordered]@{ kind = $Kind; key = "$Parent/$($Entry.name)"; name = $Entry.name; action = 'create' } }
+        return [pscustomobject]@{ item = [ordered]@{ kind = $Kind; key = "$Parent/$($Entry.name)"; name = $Entry.name; action = 'create'; reason = 'No name or alias match.' } }
     }
 
     $workflowEntry = [ordered]@{
         states = @([ordered]@{ id = 'draft'; name = 'Draft' }, [ordered]@{ id = 'done'; name = 'Done' })
-        transitions = @([ordered]@{ from = $null; to = 'draft'; name = 'Entry'; automatic = $false })
+        transitions = @()
+        entryTransition = [ordered]@{ name = 'Entry'; to = 'Draft' }
     }
     $script:mockWorkflowDefinition = [ordered]@{
         states = @([ordered]@{ id = 1; name = 'Draft' }, [ordered]@{ id = 2; name = 'Done' })
@@ -92,13 +128,15 @@ try {
     }
     $reason = Get-ComparisonReason $null ([pscustomobject]@{ kind = 'workflow' }) $workflowEntry @{}
     if ($reason) { $failures.Add("offline entry comparison expected match, got '$reason'") }
-    else { Write-Output 'PASS: offline comparison recognizes the named, unverified entry-marker candidate' }
+    else { Write-Output 'PASS: planner compares the candidate marker and target state by name' }
 
-    $decision = Add-WorkflowTransitionDecision $workflowEntry.transitions[0] @() $null @{} 'Flow' 'create'
+    $decision = Add-EntryTransitionDecision $workflowEntry.entryTransition @(
+        [pscustomobject]@{ id = 'draft'; name = 'Draft' }, [pscustomobject]@{ id = 'done'; name = 'Done' }
+    ) @() $null @{} 'Flow' 'create'
     if (-not $decision.item.Contains('fromRef') -or $null -ne $decision.item.fromRef -or
-        -not $decision.item.entryTransition) {
-        $failures.Add('entry transition plan decision did not preserve the semantic null marker')
-    } else { Write-Output 'PASS: planner preserves fromRef=null and entryTransition=true' }
+        -not $decision.item.entryTransition -or $decision.item.reason -cne '(no state) -> Draft') {
+        $failures.Add("plan item did not show the entry transition: $($decision.item | ConvertTo-Json -Compress)")
+    } else { Write-Output 'PASS: plan item shows (no state) -> Draft' }
 
     $applyTokens = $null
     $applyErrors = $null
@@ -116,20 +154,24 @@ try {
     Assert-EntryTransitionApplyGuard $demo
     try {
         Assert-EntryTransitionApplyGuard $fixture
-        $failures.Add('apply guard accepted an entry transition')
+        $failures.Add('apply guard accepted an entryTransition workflow')
     } catch {
         if ($_.Exception.Data['Code'] -cne 'E_ENTRY_TRANSITION_GUARD_CLOSED') {
             $failures.Add("apply guard returned unexpected code '$($_.Exception.Data['Code'])'")
-        } else { Write-Output 'PASS: apply guard refuses entry transitions before vault connection' }
+        } else { Write-Output 'PASS: apply guard refuses entryTransition before vault connection' }
     }
     try {
-        $work = [pscustomobject]@{ kind = 'transition'; name = 'Entry'; entry = $fixture.workflows[0].transitions[0] }
-        [void](Invoke-Create $null $work 1 0 1)
-        $failures.Add('transition writer accepted an entry transition')
+        $work = [pscustomobject]@{
+            kind = 'transition'; name = 'Entry'
+            entry = [ordered]@{ name = 'Entry'; from = $EntryTransitionNoStateIdUnverified; to = 'draft' }
+            entryTransition = $true
+        }
+        [void](Invoke-Create $null $work 1 $EntryTransitionNoStateIdUnverified 1)
+        $failures.Add('transition writer accepted an entryTransition work item')
     } catch {
         if ($_.Exception.Data['Code'] -cne 'E_ENTRY_TRANSITION_GUARD_CLOSED') {
             $failures.Add("transition writer returned unexpected code '$($_.Exception.Data['Code'])'")
-        } else { Write-Output 'PASS: transition writer independently refuses the unverified entry marker' }
+        } else { Write-Output 'PASS: transition writer independently refuses entryTransition' }
     }
 } finally {
     Remove-Item -LiteralPath $tempRoot -Recurse -Force

@@ -73,8 +73,51 @@ passes apply, readback, and rollback on the recorded M-Files version. The
 evidence and approval must be recorded before Harry authorizes a code change to
 the guard; offline fixtures, the observed state marker, or this spike blueprint
 do not lift it.
+
+## Entry-transition spike preparation
+
+[`blueprints/spikes/entry-transition.json`](../blueprints/spikes/entry-transition.json)
+is an offline-only, synthetic workflow using the optional workflow-level
+`entryTransition` object. Ordinary transitions still require a string `from`;
+`from: null` remains `E_SCHEMA`. The API no-state value is a single named,
+unverified candidate, and the apply guard is closed.
+
+Offline checks from the repository root:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-check.ps1 -BlueprintPath .\blueprints\spikes\entry-transition.json
+pwsh -NoProfile -File .\scripts\spikes\test-entry-transition.ps1
+```
+
+These commands do not connect to a vault. Do not run a live plan, apply,
+readback, or rollback from this preparation. A future live spike needs separate
+authorization; before each vault-connected operation, first confirm that the
+M-Files Admin tools are online. Keep apply disabled until the spike's apply,
+readback, and rollback evidence is accepted.
+
+## User-group offline preparation
+
+[`blueprints/spikes/user-groups.json`](../blueprints/spikes/user-groups.json)
+uses the PRD section 8 `usersAndGroups` shape. The member is a placeholder for
+an existing vault user; replace it only in an explicitly authorized test
+blueprint. No user or login creation is included.
+
+Offline checks from the repository root:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-check.ps1 -BlueprintPath .\blueprints\spikes\user-groups.json
+pwsh -NoProfile -File .\scripts\spikes\test-user-groups.ps1
+```
+
+These commands do not connect to a vault. Do not run `bridge-plan`, apply,
+readback, or rollback as part of offline preparation. The plan resolver is
+tested with mocks; real group/member name semantics remain unverified, and
+`bridge-apply` refuses plans containing group or membership items with
+`E_USER_GROUP_APPLY_GUARD_CLOSED`. A future live spike requires separate
+authorization and confirmation that M-Files Admin tools are online before
+each vault-connected operation.
 ## Demo limits
 
-Manual transitions only. Automatic transitions, criteria/triggers, notifications, assignments, state actions, PDF, permissions, views, Word templates, metadata-card sections/tooltips, named ACLs, users/logins/groups, and other vaults require scoping. Do not claim them built. `W_OBJECTS_NOT_CHECKED`: the bridge cannot query objects by class; the server may refuse removal if a class is in use.
+Manual transitions only. Automatic transitions, criteria/triggers, notifications, assignments, state actions, PDF, permissions, views, Word templates, metadata-card sections/tooltips, named ACLs, user/logins, group writes, and other vaults require scoping. User-group check and plan output are offline-only; do not claim group creation or membership changes are supported. `W_OBJECTS_NOT_CHECKED`: the bridge cannot query objects by class; the server may refuse removal if a class is in use.
 
 Accepted approval-file limitation: plain JSON, not a signature; any process as Harry with write access to `local\approvals` could forge one. Safeguards: console confirmation, plan/user/time binding, 15-minute expiry, single use. Give no other AI filesystem/shell write access to `local\`; keep writes off outside approved runs. Revisit before production.

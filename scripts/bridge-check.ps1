@@ -114,6 +114,21 @@ if ($blueprint['objectTypes'] -is [array]) {
     }
 }
 
+if ($blueprint['workflows'] -is [array]) {
+    foreach ($workflow in $blueprint['workflows']) {
+        if ($workflow -isnot [System.Collections.IDictionary] -or -not $workflow.Contains('entryTransition')) { continue }
+        $entryTransition = $workflow['entryTransition']
+        $validEntryTransition = $entryTransition -is [System.Collections.IDictionary] -and
+            $entryTransition.Count -eq 2 -and $entryTransition.Contains('name') -and $entryTransition.Contains('to') -and
+            $entryTransition['name'] -is [string] -and -not [string]::IsNullOrWhiteSpace($entryTransition['name']) -and
+            $entryTransition['to'] -is [string] -and -not [string]::IsNullOrWhiteSpace($entryTransition['to'])
+        if (-not $validEntryTransition) {
+            Add-Error 'E_ENTRY_TRANSITION_INVALID' 'entryTransition must be an object with exactly non-empty string name and to fields.' "workflows.$($workflow['name']).entryTransition"
+        }
+    }
+    if (@($result.errors | Where-Object { $_.code -ceq 'E_ENTRY_TRANSITION_INVALID' }).Count -gt 0) { Finish-Result }
+}
+
 try {
     $schemaPath = Join-Path $PSScriptRoot '..\schema\blueprint-1.0.schema.json'
     $valid = Test-Json -Json $raw -SchemaFile $schemaPath -ErrorAction Stop
@@ -214,20 +229,11 @@ foreach ($workflow in $blueprint['workflows']) {
             $stateIds[$state['id']] = $true
         }
     }
-    $entryTransitionCount = 0
     foreach ($transition in $workflow['transitions']) {
         Add-Item 'transitions' $transition "workflows.$($workflow['name']).transitions.$($transition['name'])"
         foreach ($endpoint in @('from', 'to')) {
-            if ($endpoint -ceq 'from' -and $null -eq $transition[$endpoint]) { continue }
             if ($null -eq $transition[$endpoint] -or -not $stateIds.ContainsKey($transition[$endpoint])) {
                 Add-Error 'E_MISSING_DEPENDENCY' "Unknown transition state '$($transition[$endpoint])'." "workflows.$($workflow['name']).transitions.$($transition['name']).$endpoint"
-            }
-        }
-        if ($null -eq $transition['from']) {
-            $entryTransitionCount++
-            if ($entryTransitionCount -gt 1 -or $workflow['states'].Count -eq 0 -or
-                $transition['to'] -cne $workflow['states'][0]['id'] -or $transition['automatic']) {
-                Add-Error 'E_ENTRY_TRANSITION_INVALID' 'An entry transition must be the only entry transition, target the first declared state, and be manual.' "workflows.$($workflow['name']).transitions.$($transition['name'])"
             }
         }
         $condition = $transition['condition']
@@ -235,6 +241,55 @@ foreach ($workflow in $blueprint['workflows']) {
             Add-Error 'E_SCHEMA' 'Automatic transition requires a condition.' "workflows.$($workflow['name']).transitions.$($transition['name'])"
         } elseif ($condition -and -not $transition['automatic']) {
             Add-Error 'E_SCHEMA' 'A condition requires an automatic transition.' "workflows.$($workflow['name']).transitions.$($transition['name'])"
+        }
+    }
+}
+
+foreach ($workflow in $blueprint['workflows']) {
+    if ($workflow -isnot [System.Collections.IDictionary] -or -not $workflow.Contains('entryTransition')) { continue }
+    $entryTransition = $workflow['entryTransition']
+    $entryName = Normalize-BridgeName ([string]$entryTransition['name'])
+    $entryKey = Get-BridgeNameKey $entryName
+    $where = "workflows.$($workflow['name']).entryTransition"
+    $targetKey = Get-BridgeNameKey ([string]$entryTransition['to'])
+    $targetStates = @($workflow['states'] | Where-Object { (Get-BridgeNameKey ([string]$_.name)) -ceq $targetKey })
+    if ($targetStates.Count -ne 1) {
+        Add-Error 'E_ENTRY_TRANSITION_INVALID' "Entry transition target '$($entryTransition['to'])' is not a state in workflow '$($workflow['name'])'." "$where.to"
+    }
+    if ($names['transitions'].ContainsKey($entryKey)) {
+        Add-Error 'E_ENTRY_TRANSITION_INVALID' "Entry transition name '$entryName' conflicts with another transition name." "$where.name"
+    } else {
+        Add-Item 'transitions' $entryTransition $where
+    }
+}
+
+if ($blueprint.Contains('usersAndGroups')) {
+    $seenGroups = @{}
+    foreach ($declaration in $blueprint['usersAndGroups']) {
+        $groupName = Normalize-BridgeName ([string]$declaration['group'])
+        $groupKey = Get-BridgeNameKey $groupName
+        $where = "usersAndGroups.$groupName"
+        if ($seenGroups.ContainsKey($groupKey)) {
+            Add-Error 'E_DUPLICATE' "Duplicate user group '$groupName'." 'usersAndGroups'
+        } else {
+            $seenGroups[$groupKey] = $true
+        }
+        $result.items.Add([ordered]@{
+            kind = 'userGroup'; key = $groupName; name = $groupName; action = 'none'; reason = 'offline check'
+        })
+        $seenMembers = @{}
+        foreach ($memberNameValue in $declaration['members']) {
+            $memberName = Normalize-BridgeName ([string]$memberNameValue)
+            $memberKey = Get-BridgeNameKey $memberName
+            if ($seenMembers.ContainsKey($memberKey)) {
+                Add-Error 'E_DUPLICATE' "Duplicate member '$memberName' in user group '$groupName'." "$where.members"
+            } else {
+                $seenMembers[$memberKey] = $true
+            }
+            $result.items.Add([ordered]@{
+                kind = 'userGroupMember'; key = "$groupName/$memberName"; name = $memberName
+                action = 'none'; reason = "offline check; group=$groupName"
+            })
         }
     }
 }

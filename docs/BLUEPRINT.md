@@ -27,7 +27,22 @@ to a declared item of the specified kind. Unsupported data types require
 scoping. `required` on a class association defaults to false.
 Schema validation runs before dependency checks: a null transition `from` or
 `to` returns `E_SCHEMA`; an unknown non-null state returns
-`E_MISSING_DEPENDENCY`.
+`E_MISSING_DEPENDENCY`. An entry transition is represented separately by the
+optional workflow-level `entryTransition` object with exactly `name` and `to`
+fields. `to` names a state in that workflow; transition names remain unique
+within the whole blueprint. Malformed entry objects, duplicate names, or an
+unknown target return `E_ENTRY_TRANSITION_INVALID`. The field is manual-only;
+it has no alias or automatic-mode property. The API's no-state value is an
+unverified candidate, and entry-transition apply remains guarded closed.
+Optional `usersAndGroups` entries follow the PRD shape
+`{ "group": "<group name>", "members": ["<existing vault-user name>"] }`.
+Member names are resolved only against the vault user-list `Name`; login names,
+IDs, aliases, credentials, and user creation are outside this capability. Missing
+or ambiguous members fail planning with `E_MEMBER_NOT_FOUND` listing every
+unresolved name. Ambiguous existing group names fail with
+`E_USER_GROUP_AMBIGUOUS`. The plan exposes a `SECURITY CHANGES` section with
+separate group and membership `REUSE`/`CREATE` counts. User-group apply remains
+guarded closed pending a separately approved live spike.
 
 Names and aliases are trimmed and normalized to Unicode NFC for matching,
 fingerprints, COM create arguments, and readback. Matching is ordinal and
@@ -93,6 +108,9 @@ The following is illustrative test data, not an approved blueprint.
       { "id": "draft", "name": "Example Draft", "x": 0, "y": 0, "description": "Draft", "source": "Designed", "evidence": "Example" },
       { "id": "done", "name": "Example Done", "x": 200, "y": 0, "source": "Designed" }
     ],
+    "entryTransition": {
+      "name": "Example Start", "to": "Example Draft"
+    },
     "transitions": [{
       "from": "draft", "to": "done", "name": "Example Finish",
       "description": "Manual", "automatic": false, "source": "Designed"
@@ -103,9 +121,18 @@ The following is illustrative test data, not an approved blueprint.
     "properties": [{ "name": "Example Property", "required": false, "mode": "reuse-or-create" }],
     "workflow": "Example Workflow", "workflowMode": "default",
     "source": "Derived", "evidence": "Requirements 1"
+  }],
+  "usersAndGroups": [{
+    "group": "Example Reviewers",
+    "members": ["Example Person"]
   }]
 }
 ```
+
+`usersAndGroups` is optional. Its omission leaves existing blueprints unchanged.
+This section is an offline planning capability only; it does not create users
+or logins, and apply is refused until the separate live spike is approved and
+verified.
 
 An automatic transition may use the legacy `condition` fields: for example,
 `"condition": {"property": "Amount", "operator": ">=", "value": 5000}`,

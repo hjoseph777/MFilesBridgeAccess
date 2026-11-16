@@ -32,15 +32,11 @@
           "source": "Designed"
         }
       ],
-      "transitions": [
-        {
-          "from": null,
-          "to": "draft",
-          "name": "ZZ_SPIKE_Entry",
-          "automatic": false,
-          "source": "Designed"
-        }
-      ]
+      "transitions": [],
+      "entryTransition": {
+        "name": "ZZ_SPIKE_Entry",
+        "to": "ZZ_SPIKE_Draft"
+      }
     }
   ],
   "classes": []
