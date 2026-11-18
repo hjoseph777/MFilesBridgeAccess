@@ -15606,3 +15606,332 @@ Per-link content of the new `ownedBy` and `ownerPropertyOf` links not inspected.
 
 #### Needs approval
 None. Step 13a meets its expected result. Harry ticks the tracker.
+
+### Report: Step 13b - implicit-class-property live readiness, 2026-11-18 14:35:19 -05:00
+
+#### Harry action needed
+
+NONE for this offline step.
+
+Claude runs the read-only plan only after Harry confirms that M-Files Admin is online. The exact blueprint is `blueprints\spikes\implicit-class-properties.json`. The command for Claude, not run in this step, is:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath .\blueprints\spikes\implicit-class-properties.json
+```
+
+Do not approve or apply from this report. The live plan must be reviewed first. This report is not an approval file or a write approval.
+
+#### Step 0: entry condition
+
+PASS. Harry authorized the D52 extension in the Step 13b prompt. The supplied text was appended once to D52, after the earlier extensions, with no change to the earlier text. It permits this spike through the existing Step 8 pipeline before the Phase 1 and steps 2.1 to 2.3 prerequisites. It does not open a write guard or change another phase gate.
+
+The prior Step 13a live result and Harry's tracker acceptance are recorded in the existing reports and Claude's latest tracker block. They were read as repository evidence; no live result was rechecked in this step.
+
+#### Files changed
+
+| File | Change |
+|---|---|
+| `docs\PRD.md` | Appended only Harry's supplied Step 13b extension to the D52 row. No other PRD text changed. |
+| `scripts\spikes\test-d58-step13b.ps1` | Added 10 offline checks for schema, checker output, declared names, new-type scope, declared property references, implicit-class dependency links, required flags, and a missing dependency endpoint. |
+| `scripts\spikes\run-gate.ps1` | Added `d58-step13b` to the package names and the existing offline chain. It runs the selected Steps 4 through 13a suites, then the new Step 13b test. |
+| `docs\stepsTodemo.md` | Appended one status line after Claude's last block. Preserved all earlier blocks and their maturity values. |
+| `docs\PROGRESS.md` | Appended this full report as the last entry. |
+| `scripts\spikes\baselines\d58-step13b-gate\` | Generated the gate's checker and offline planner regression evidence. |
+
+No existing test file was edited. The gate runner selects tests; none of its test assertions changed.
+
+#### Changes made
+
+No spike blueprint change was needed. `blueprints\spikes\implicit-class-properties.json` remains unchanged. No `implicit-class-properties-live.json` was created.
+
+| Review question | Result |
+|---|---|
+| Which object type is used? | New type `ZZ_SPIKE_ImplicitClassType`, plural `ZZ_SPIKE_ImplicitClassTypes`, alias `ZZ_SPIKE.ImplicitClassType`, mode `create`. No built-in type is selected. |
+| Which property is added? | New Text property `ZZ_SPIKE_ImplicitClassProperty`, alias `ZZ_SPIKE.ImplicitClassProperty`, mode `create`. Its association has `required=false`. |
+| Which class is changed? | Only the implicit class that M-Files creates with the new type. The blueprint declares no explicit class. |
+| Does the blueprint change a foreign class? | No. The planner refuses implicit-class changes on reused types with `E_UNSUPPORTED`. Apply requires the parent type to be created by the journal and exactly one matching journaled implicit class. |
+| Are the names safe? | All declared object names, association names and the type plural start with `ZZ_SPIKE_`. Aliases use the existing `ZZ_SPIKE.` convention. The server-generated owner property is named `Owner (ZZ_SPIKE_ImplicitClassType)`; its fixed server prefix is not a manually declared name. It is journaled as an automatic child, not edited to force a prefix. |
+| Is design approval set? | No. `approval.design=false`. The checker emits `W_DESIGN_NOT_APPROVED`. This is expected for readiness; apply rejects an unapproved design. No design approval was added. |
+| Is new apply code needed? | No defect found for this one-type, one-property spike. No production code changed. |
+
+#### Apply, readback and rollback review
+
+Confirmed by reading the existing source, not by a live run:
+
+1. `schema\blueprint-1.0.schema.json` permits `implicitClassProperties` entries with a property `name` and optional Boolean `required`.
+2. `scripts\bridge-check.ps1` requires each named association property to be declared. The original blueprint passes schema validation and the offline check.
+3. `Add-ImplicitClassAssociationDecisions` in `scripts\bridge-plan.ps1` adds the association only for a newly created type and a resolved property. Reused types are refused.
+4. `Get-WorkList` in `scripts\bridge-apply.ps1` orders type creation, property creation, then the implicit-class association. Apply snapshots the existing associations and journals the before state and the single added association before it updates the class.
+5. Apply and readback compare the full before list plus the added property, including its required flag. They do not check presence alone.
+6. Rollback orders the association before the explicit property and then the object type. `Restore-ImplicitClassAssociation` requires the journal-owned type and its journaled implicit class. It refuses a changed association list. It restores the exact before list and checks it. This removes only the added association at that stage; it does not delete the class or property.
+7. Rollback then removes the explicitly created property, subject to the existing name and use checks. It removes the journal-created type last. The implicit class, default lookup property and owner property are automatic journal children, not separate delete targets.
+
+Harry supplied the live observation from 2026-11-18: removal of a new object type also removes its implicit class, implicit property and owner property. This spike uses only a new `ZZ_SPIKE_` type, so its automatic-child rollback is covered by that observation. The observation was not repeated by this AI.
+
+No built-in type or class outside the journal is touched. Rollback of associations on a foreign class is not claimed as supported: this pipeline refuses that path. It must not delete a foreign class or property. A later change to a foreign class would need its own approved scope and rollback proof.
+
+#### Expected plan
+
+**Not verified live.** These are expected rows from the blueprint and the current planner code, provided no name or alias already exists.
+
+| Plan kind | Create | Reuse | Implicit | Item |
+|---|---:|---:|---:|---|
+| valueList | 0 | 0 | 0 | None |
+| objectType | 1 | 0 | 0 | `ZZ_SPIKE_ImplicitClassType` |
+| propertyDef | 1 | 0 | 1 | Explicit Text property; automatic lookup property with the type name |
+| class | 0 | 0 | 1 | Implicit class with the type name |
+| implicitClassAssociation | 1 | 0 | 0 | Added Text property, `required=false` |
+| workflow | 0 | 0 | 0 | None |
+| **Total plan rows** | **3** | **0** | **2** | **5 rows** |
+
+The new owner property is an additional server-created effect. The current planner does not emit a separate owner-property row for this type. Apply records it as `ownerPropertyDef` in the journal. Thus the five plan rows do not mean five explicit creates, and the association row is not a new property definition. A live name or alias collision must be resolved through the normal refusal, not by changing a foreign object.
+
+#### Expected counts after apply
+
+**Not verified live.** The baseline comes from the earlier repository reports, not a connection or a read of saved runtime files. Recheck it during the later live pipeline.
+
+| Count kind | Recorded baseline | Expected change | Expected after apply | Expected after rollback |
+|---|---:|---:|---:|---:|
+| Value lists, discovery definition | 11 | 0 | 11 | 11 |
+| Real object types | 7 | +1 | 8 | 7 |
+| Property definitions | 95 | +3 | 98 | 95 |
+| Classes | 7 | +1 | 8 | 7 |
+| Workflows | 0 | 0 | 0 | 0 |
+
+The three added properties are the explicit Text property, the type's automatic lookup property and its automatic owner property. This includes Harry's observation that one new type plus one new property raises the property count by three.
+
+Count formats differ:
+
+- Discovery filters out real object types from its value-list section: expected `11 / 8 / 98 / 8 / 0` after apply.
+- The existing apply `Get-Counts` uses `GetValueListsAdmin()` without that filter. Its value-list count includes real object types: recorded baseline `18 / 7 / 95 / 7 / 0`; expected after apply `19 / 8 / 98 / 8 / 0`; expected after rollback `18 / 7 / 95 / 7 / 0`.
+- Metadata version is not expected to return to its old value. No exact version is predicted.
+
+#### Confirmed
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | D52 entry condition | PASS | Authorized text appended once; only the D52 row changed. |
+| 2 | Original blueprint offline check | PASS | Exit 0; `ok=true`; no errors; three checked items; only `W_DESIGN_NOT_APPROVED`; no audit folder. |
+| 3 | New readiness suite | PASS | 10 checks. The fake map is built from blueprint types, properties and implicit associations. `classUsesProperty` links resolve with the requested flags. Removing the fake property nodes leaves those links unresolved. |
+| 4 | Full requested offline gate | PASS | `PASS: D58-STEP13B gate completed.` Includes the preceding Steps 4 through 13a chain and the new suite. |
+| 5 | Canonical checker against `wp0-run-2` | PASS | Baseline 22, current 22, identical 22, different 0. |
+| 6 | Canonical offline planner against `wp0-run-2` | PASS | Baseline 20, current 20, identical 20, different 0. |
+| 7 | ASCII check after edit batches | PASS | `OK`. New PowerShell file is ASCII without BOM. |
+| 8 | Scoped whitespace check | PASS | No whitespace errors. Git reports its LF-to-CRLF conversion warning for documentation. |
+| 9 | Original blueprint diff | PASS | No change. No replacement blueprint needed. |
+
+Exact validation commands run from the repository root:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-check.ps1 -BlueprintPath .\blueprints\spikes\implicit-class-properties.json
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step13b.ps1
+pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step13b
+git --no-pager diff --check -- docs\PRD.md docs\PROGRESS.md docs\stepsTodemo.md scripts\spikes\run-gate.ps1
+git --no-pager diff --numstat -- blueprints\spikes\implicit-class-properties.json
+```
+
+#### Reflection results
+
+No API member was added or changed. No COM object was created by the new test. No new reflection run was needed for an offline blueprint and code review. The live behavior of this spike remains Not verified.
+
+#### Deviations
+
+No implementation or scope deviation. No existing test was edited. No blueprint fix was needed, so no alternate live blueprint was created.
+
+The first prompt ended mid-sentence. The missing part was requested once and supplied before implementation.
+
+The package keeps the prior offline exceptions. The canonical planner capture runs invalid-input validation only; it does not make a vault-connected plan. Two valid canonical blueprints remain unplanned offline. Configured MCP integration tests are excluded. Existing suites use isolated mock approvals; no real approval file was created or issued. The existing Step 10c symbolic-link case was skipped because creation is not permitted; its junction cases cover all four levels.
+
+#### Blockers
+
+None for offline readiness. The live plan remains a later, separate action for Claude after Harry's Admin-online confirmation. Design and plan approval remain prerequisites for a write; the blueprint's design flag remains false.
+
+#### Not verified
+
+- The current vault baseline, names, aliases, GUID or metadata version.
+- The actual live plan, its counts or fingerprint.
+- Apply, readback, discovery links or rollback for this spike on the live server.
+- Server-generated child names and cleanup in this cycle. The supplied prior observation supports the expectation; it was not independently repeated.
+- The live guard state. No guard was opened or changed.
+
+#### Not done
+
+No vault or server connection. No direct run of plan, apply, approve, rollback or discovery. The required gate's existing planner validation and fake-adapter suites remain offline. No runtime file was read or written under repository `local\` or `scripts\local\`. No real approval file was created. No vault object was created, changed or removed.
+
+No new apply code. No edit to ARCHITECTURE or CLAUDE. No PRD edit outside the authorized D52 append. No commit, push or Git staging. No tracker maturity change: implicit-class properties remain level 2. Pre-existing tracker edits were preserved. No Step 13c work started.
+
+#### Needs approval
+
+NONE for this completed offline review. Claude obtains Harry's M-Files Admin-online confirmation before the single read-only plan shown above. Stop here.
+
+### Report: Step 13b live cycle - apply of plan 4b870602, 2026-11-18 15:20 -05:00 (Claude)
+
+#### Harry action needed
+
+NONE right now. Do not approve a rollback yet. The standard rollback is expected to refuse on its first target (see Blockers). Harry chooses the recovery path (see Needs approval).
+
+#### Changes made
+
+Vault `testVault` `{A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2}` was written by the apply below. The apply stopped partway.
+
+Sequence:
+
+1. Harry confirmed M-Files Admin online and approved the plan in his console. Approval file `local\approvals\4b870602-a64b-44bf-ac30-c093f0a72f14.apply.json`, expires 2026-11-18T20:28:03Z. Approve output: counts `18 / 7 / 95 / 7 / 0`, metadata version 517; fingerprint `6440ed01...2726126`; summary create=3, reuse=0, implicit=2, conflict=0.
+2. Claude ran the apply at 2026-11-18T20:13:36Z:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId 4b870602-a64b-44bf-ac30-c093f0a72f14 -Apply -ApprovalFile .\local\approvals\4b870602-a64b-44bf-ac30-c093f0a72f14.apply.json -Json
+```
+
+Result: exit 1, `ok=false`, journal status `failed`.
+
+| Seq | Journal kind | Name | Vault ID | rollback | Readback |
+|---:|---|---|---:|---|---|
+| 1 | objectType | `ZZ_SPIKE_ImplicitClassType` | 140 | true | match |
+| 2 | implicitClass | `ZZ_SPIKE_ImplicitClassType` | 50 | false | match |
+| 3 | implicitPropertyDef | `ZZ_SPIKE_ImplicitClassType` | 1193 | false | match |
+| 4 | ownerPropertyDef | `Owner (ZZ_SPIKE_ImplicitClassType)` | 1192 | false | match |
+| 5 | propertyDef | `ZZ_SPIKE_ImplicitClassProperty` | 1194 | true | match |
+| 6 | implicitClassAssociation | class 50 + property 1194, required=false | 50 | true | **mismatch** |
+
+Errors:
+
+- `E_API` at `apply`: `UpdateObjectClassAdmin` on implicit class 50 failed with "The parameter is incorrect." (0x80070057, `CoVaultClassOperations.cpp` / `RPCPropertyDefsHelper.cpp`, M-Files 26.10.16562.7). Encoded server blob omitted.
+- `E_READBACK`: class 50 associations differ from the before snapshot plus the added association. The association was not added.
+
+Counts (apply `Get-Counts` format, value lists include real object types):
+
+| Point | Value lists | Object types | Properties | Classes | Workflows | Metadata version |
+|---|---:|---:|---:|---:|---:|---:|
+| Before | 18 | 7 | 95 | 7 | 0 | 517 |
+| After (actual) | 19 | 8 | 98 | 8 | 0 | 520 |
+| Expected after apply | 19 | 8 | 98 | 8 | 0 | n/a |
+
+Counts match the expected type, property and class changes. Only the association failed.
+
+Journaled `associationsBefore` for class 50 (12 entries, all from `GetObjectClass`): 0, 20, 25, 21, 23, 24, 89, 22, 101 (required=false), 30, 31, 32 (others required=true).
+
+#### Reflection results
+
+No new API member was used. Code read only (no new reflection run):
+
+- `Set-ImplicitClassAssociations` (`scripts\bridge-apply.ps1` near line 1093) builds a new `AssociatedPropertyDefs` collection from the snapshot list plus the added property and writes it to `ObjectClassAdmin` via `UpdateObjectClassAdmin`.
+- `Get-ClassSnapshot` (near line 1031) takes the list from `ClassOperations.GetObjectClass` (the effective class), not from `GetObjectClassAdmin`.
+
+Hypothesis, **Not verified**: the effective list includes built-in automatic properties (20-25, 30-32, 89, 101) that the server rejects when written back as explicit admin associations. Writing only the admin list (from `GetObjectClassAdmin(...).AssociatedPropertyDefs`) plus the new property may be accepted. The Step 13b offline review did not catch this because the fake adapter accepts any list.
+
+#### Blockers
+
+1. **Standard rollback is expected to refuse.** Rollback order puts `implicitClassAssociation` first. `Restore-ImplicitClassAssociation` requires the current list to equal `associationsBefore + associationsAdded`. The current list equals `associationsBefore` only (the add failed), so it is expected to throw `E_PLAN_STALE`. Expected from code reading; **Not verified** whether the rollback loop stops there or continues to property 1194 and type 140.
+2. Even if it continued, the restore path calls the same `Set-ImplicitClassAssociations` write that just failed.
+
+Current vault state: journal-owned type 140 (with its automatic class 50, properties 1193 and 1192) and property 1194 remain in `testVault`. All are `ZZ_SPIKE_` and journal-owned. No foreign object was changed.
+
+#### Not verified
+
+- Root cause of the 0x80070057 rejection.
+- Rollback behaviour against this partial journal.
+- Discovery output after apply (not run: the cycle stopped on the unexpected result).
+- Class 50's association list in the vault beyond the readback mismatch message.
+
+#### Not done
+
+Discovery after apply, rollback approval, rollback, and discovery after rollback. No code change. No journal edit. No commit, push or staging.
+
+#### Needs approval
+
+Harry chooses the recovery path:
+
+- **A (recommended):** Claude makes an offline fix: (1) snapshot and write the admin association list, not the effective list; (2) journal the association entry only after `UpdateObjectClassAdmin` succeeds, or let rollback treat "association absent and list equals before" as already rolled back. Add offline tests, run the gate, then a rollback approval removes property 1194 and type 140. A new plan and approval would then repeat the apply.
+- **B:** Remove type 140 and property 1194 by hand in M-Files Admin. This leaves the journal out of step with the vault and needs a journal reconciliation.
+
+### Report: Step 13b2 - offline fix for implicit-class association write, 2026-11-18 15:45 -05:00 (Claude)
+
+#### Harry action needed
+
+Step 1: in your own pwsh 7 console, from the repo root, approve the rollback of the partial apply:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId 4b870602-a64b-44bf-ac30-c093f0a72f14 -Rollback
+```
+
+Type `testVault` when asked. Paste back the printed lines. Claude then runs the rollback with the approval file and runs discovery. The fix below is not needed for this rollback (see Correction).
+
+#### Correction to the previous report
+
+The previous report said the standard rollback was expected to refuse with `E_PLAN_STALE`. That was wrong. `Get-CurrentRecord` returns null for a journaled association whose property is not on the class, so `Invoke-RollbackPlan` reports it as `W_ALREADY_ABSENT` and skips it, without calling `Restore-ImplicitClassAssociation`. Rollback then goes on to property 1194 and type 140. Confirmed offline by test 9 below with the live journal's shape; the live rollback is still **Not verified**.
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `scripts\bridge-apply.ps1` | `Set-ImplicitClassAssociations` keeps its signature (desired effective list), but now writes only the explicit admin list. New pure `Get-ClassAdminAssociationTarget` takes the admin list, the current effective list and the desired list. It adds properties that are not yet effective and removes only explicit admin associations. It refuses a required-flag change or the removal of a built-in property (`E_UNSUPPORTED`), and an add that is already explicit (`E_PLAN_STALE`). New `New-AssociatedPropertyDefsFromPairs` holds the COM collection build so it can be replaced in tests. Readback and the journal format are unchanged. |
+| `scripts\spikes\test-d58-step13b2.ps1` | New: 10 offline checks. It runs the real production functions, with only `Get-ClassSnapshot` and the COM collection factory replaced. |
+| `scripts\spikes\run-gate.ps1` | Added package `d58-step13b2`: the `d58-step13b` chain plus the new test. |
+| `docs\PROGRESS.md` | This report. |
+| `scripts\spikes\baselines\d58-step13b2-gate\`, `...-gate-2\` | Gate evidence (two gate runs). |
+
+#### Root cause
+
+`Get-ClassSnapshot` reads the effective list (`GetObjectClass`), which on class 50 had 12 entries: property 0 plus the built-ins 20-25, 30-32, 89 and 101. The old `Set-ImplicitClassAssociations` wrote that full list plus 1194 into `ObjectClassAdmin.AssociatedPropertyDefs`. The existing code comment records that the admin list holds only property 0 on this server. The server rejected the write (0x80070057). The mocked `test-apply.ps1` replaces `Set-ImplicitClassAssociations`, so no offline test ran the real write. Root cause: confirmed by code reading and offline reproduction. Server acceptance of the new write: **Not verified**.
+
+#### Reflection results
+
+Checked against `IngestionPropertiesMfiles\Interop.MFilesAPI.dll` (all present):
+
+| Interface | Members |
+|---|---|
+| `IObjectClassAdmin` | `AssociatedPropertyDefs` get/set, `Clone` |
+| `IAssociatedPropertyDef` | `PropertyDef`, `Required`, `Clone` |
+| `IAssociatedPropertyDefs` | `Add(Int32, AssociatedPropertyDef)`, `Remove(Int32)`, `Count`, `Clone` |
+| `IVaultClassOperations` | `GetObjectClass`, `GetObjectClassAdmin`, `GetObjectClassesAdmin`, `UpdateObjectClassAdmin` |
+
+No new API member is used; the same members were already in use.
+
+#### Confirmed
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Apply target from admin `{0}` and live effective list | `{0, 1194 required=false}` |
+| 2 | Apply target contains no built-in effective-only property | PASS |
+| 3 | Rollback target from admin `{0, 1194}` | `{0}` |
+| 4 | Removing a built-in (25) refused | `E_UNSUPPORTED` |
+| 5 | Required-flag change refused | `E_UNSUPPORTED` |
+| 6 | Add already explicit refused | `E_PLAN_STALE` |
+| 7 | Real setter, fake vault: apply writes admin list | `0,1194` |
+| 8 | Real setter, fake vault: rollback writes admin list | `0` |
+| 9 | Live partial-journal shape: real `Get-CurrentRecord` | null (already absent) |
+| 10 | Setter uses the target computation on the admin list | PASS |
+| 11 | `run-gate.ps1 -Package d58-step13b2` | PASS: `D58-STEP13B2 gate completed`; checker baseline 22/22 identical, planner 20/20 identical |
+| 12 | `check-ascii.ps1` | OK |
+| 13 | `git diff --check` on changed scripts | No whitespace errors (LF-to-CRLF warning only) |
+
+Commands run:
+
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step13b2.ps1
+pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step13b2
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-apply.ps1
+```
+
+#### Blockers
+
+None for the rollback. The redo of the apply needs: rollback done, a new read-only plan of `blueprints\spikes\implicit-class-properties-live.json` (Admin-online confirmation first), and a new approval.
+
+#### Not verified
+
+- Server acceptance of the admin-list write (needs the redo apply).
+- That the effective list after the write equals the before list plus 1194 (readback will show it).
+- The live rollback of the partial apply.
+
+Pre-existing, outside the gate: `scripts\spikes\test-apply.ps1` fails 15 cases with `E_API` and stops on a missing journal file. The same 15 failures occur on a clean `HEAD` copy, so this change did not cause them. Its association cases at the end of the file do not run. Not fixed in this step.
+
+#### Not done
+
+No vault connection. No approval, rollback, discovery or new plan. No journal edit. No commit, push or staging. No PRD, ARCHITECTURE or tracker change.
+
+#### Needs approval
+
+Harry's rollback approval (Harry action needed, Step 1).

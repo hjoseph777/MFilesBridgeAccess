@@ -319,7 +319,7 @@ Levels: 0 discovered only; 1 blueprint and bridge_check; 2 plan builder (offline
 | Yellow | Security | User provisioning chain, link 1: login account (server-wide). PRD D55, D57 | 4 (confirmed by Harry, 2026-11-17 17:09; validated for the implemented scenarios). Plan 9c50fe6f, 2026-11-17, M-Files 26.10: apply, readback 2 of 2, second plan Skip, rollback by disable (PRD D61), disabled readback, final state equals start state except the disabled test objects | D58 step 3 plans login `Create`/`Skip` and refuses name conflicts. Step 7 adds the guarded first-pass harness. Step 8a adds approved values, a one-person blueprint, offline preflight tests, and an evidence plan. No vault call ran. The production guard stays closed. | Approved live spike; a successful apply and rollback can raise maturity only with evidence | Harry, then Copilot |
 | Yellow | Security | User provisioning chain, link 2: vault user on an existing login, and association | 4 (confirmed by Harry, 2026-11-17 17:09; validated for the implemented scenarios). Plan 9c50fe6f, 2026-11-17, M-Files 26.10: apply, readback 2 of 2, second plan Skip, rollback by disable (PRD D61), disabled readback, final state equals start state except the disabled test objects | D58 step 2 plans vault-user `Create`/`Skip` and group-member resolution. Step 3 plans login `Create`/`Skip` before the vault-user disposition. Step 8a tests approved first-pass values and the one-person blueprint offline. No vault call ran. The production guard stays closed. | Approved live spike; a successful apply, association readback, and rollback can raise maturity only with evidence | Harry, then Copilot |
 | Red | Security | User provisioning chain, link 4: permissions and roles for the groups | 0 | Not designed beyond the transition-permission notes (EUR 50,000 rule row) | After links 2 and 3 | Later |
-| Yellow | Solution intelligence | 4 for slice 1 (structure inventory and dependency map; confirmed by Harry, 2026-11-17 19:35; validated for the implemented scenarios). Other targets: 0 | Slice 1 ran live twice on testVault (M-Files 26.10) with identical results: 11 value lists, 7 object types, 88 property definitions, 7 classes, 0 workflows, 3 groups, 4 named ACLs; 120 nodes, 151 links; graph totals reconcile with the inventory. Redaction and data types fixed and confirmed live. The 95 versus 88 property gap is explained (7 predefined owner properties appear only in the admin view). Not covered: workflow questions (proven offline only, testVault has 0 workflows), owner relationships between object types, add-in and VAF inventory, metadata card analysis, property calculator analysis, impact analysis. Earlier tools stay frozen. | Next: fix the property-view diagnostic output path (wrote to scripts\local); add owner links from the admin view; create a test workflow in testVault, then re-run discovery to test the workflow questions live; later slices need PRD approval (add-in and VAF inventory). | Run the property-view diagnostic only after confirming Admin tools are online. Paste the printed counts and relative folder only. Maturity is unchanged; Harry decides maturity. | Harry |
+| Yellow | Solution intelligence | 4 for discovery slice 1 (confirmed by Harry, 2026-11-18 14:26): structure inventory, dependency map, workflows with states and transitions, owner relations. Impact analysis slice 1: 3. Other targets: 0 | Slice 1 ran live twice on testVault (M-Files 26.10) with identical results: 11 value lists, 7 object types, 88 property definitions, 7 classes, 0 workflows, 3 groups, 4 named ACLs; 120 nodes, 151 links; graph totals reconcile with the inventory. Redaction and data types fixed and confirmed live. The 95 versus 88 property gap is explained (7 predefined owner properties appear only in the admin view). Not covered: workflow questions (proven offline only, testVault has 0 workflows), owner relationships between object types, add-in and VAF inventory, metadata card analysis, property calculator analysis, impact analysis. Earlier tools stay frozen. Update 2026-11-18: workflow discovery proven live (plan b9385b77: apply, readback 22 of 22, discovery, rollback, discovery identical to the pre-apply run). Owner links resolved live (run complete, 0 unresolved; State and State transition are owned by Workflow). Impact analysis (scripts\bridge-impact.ps1) matches an independent recompute on a real saved run. Still not covered: owner path of an owned object type (none in testVault), permissions, add-ins, VAF, required-flag effects. | Next: fix the property-view diagnostic output path (wrote to scripts\local); add owner links from the admin view; create a test workflow in testVault, then re-run discovery to test the workflow questions live; later slices need PRD approval (add-in and VAF inventory). | Run the property-view diagnostic only after confirming Admin tools are online. Paste the printed counts and relative folder only. Maturity is unchanged; Harry decides maturity. | Harry |
 | Yellow | Organization | Assignments, parallel review, notifications | 0 | Not scheduled (medium priority) | After the demo | |
 | Yellow | Workflow | Automatic transitions, expiry, state actions, PDF and locking, named ACL use | 0 | Not scheduled | After the demo | |
 | Yellow | User experience | Views, metadata card sections, tooltips, Word templates | 0 | Not scheduled (lower priority) | After the demo | |
@@ -936,3 +936,47 @@ Result: owner links are resolved offline. Live check pending.
 | Expected live result | unresolvedLinks 0, status complete, same counts 11/7/95/7/0/3/4. Not verified. |
 
 Next (Harry): confirm M-Files Admin online, run discovery once, paste the printed lines. Claude checks the owner links in the files.
+
+## Status update (Claude, 2026-11-18 14:25, read from the clock): step 13a live result checked
+
+Result: owner links resolved live. Discovery run is now status complete with 0 unresolved links. Two runs agree.
+
+| Check (Claude, by script, on the two newest real runs d9098910 and 25e3cccd) | Result |
+|---|---|
+| Who ran discovery | The VS Code AI ran it after Harry confirmed Admin online in chat. Claude re-read the files independently. |
+| Status and reads | Both runs: complete, 7 sections available, 0 unavailable reads |
+| Counts | 11 / 7 / 95 / 7 / 0 / 3 / 4, 127 nodes, 196 links (was 176 plus 20 new owner links) |
+| Links | 18 ownerPropertyOf resolved, 18 owner compatibility links resolved, 2 ownedBy resolved, 0 unresolved |
+| ownedBy content | State is owned by Workflow. State transition is owned by Workflow. No object type has an owner type. This is the real M-Files model: workflows own their states and transitions. |
+| Old relations | classUsesProperty, propertyUsesValueList, propertyUsesObjectType, classUsesObjectType identical to run 1720678c |
+| Repeatability | The two newest runs have identical status, counts and relation counts |
+| Side finding | States and transitions are items of two value lists owned by the Workflow list. Their IDs are therefore unique within those lists. This supports the view that the workflow child-ID rollback guard concern is theoretical. Not proven. Harden later at low priority. |
+
+Recommended maturity (Harry decides): discovery slice 1 level 4, covering value lists, object types, properties, classes, workflows with states and transitions, groups (counts), named ACLs (names), owner relations. Impact analysis level 3. Open: the live test of the owner relation on a vault that has an owned object type (testVault has none), permissions and roles, add-in and VAF inventory, implicit class property level 2.
+
+## Tracker update (Claude, 2026-11-18 14:27, read from the clock): levels confirmed by Harry
+
+| Item | Status |
+|---|---|
+| Discovery slice 1 | Level 4 (Harry, 14:26), including workflows, states, transitions and owner relations. Validated for testVault and the implemented scenarios. |
+| Impact analysis slice 1 | Level 3 (Harry, 14:26): run once on real saved discovery files, output independently checked. Level 4 needs a second real-vault change case (for example impact before and after a change). |
+| Counts | Level 4 = 10 (metadata pipeline 6, login creation, vault user, groups and memberships, discovery slice 1). Level 3 = 1 (impact analysis). Level 2 = 2 (implicit-class properties, entry transition). Level 0 count is unchanged at 6 until the next full tracker review. |
+| Next | Step 13b: implicit-class-property live readiness. Step 13c: permissions and roles design. |
+
+Step 13b status (2026-11-18 14:35, host clock): offline readiness PASS; original ZZ_SPIKE_ blueprint unchanged; 10 new checks passed; checker 22/22 and planner 20/20 identical to wp0-run-2; Claude plans after Harry confirms Admin online; live plan not verified; implicit-class properties remain level 2.
+
+## Status update (Claude, 2026-11-18 14:52, read from the clock): step 13b readiness review
+
+Result: the implicit-class-property spike is ready offline. Nothing has run against the vault. One decision from Harry is needed before the live plan: design approval.
+
+| Item | Status |
+|---|---|
+| Gate folder d58-step13b-gate against wp0-run-2 (Claude, by diff) | Checker 22 of 22, planner 20 of 20, zero differences |
+| Copilot report | 10 new checks. Steps 4 to 13a pass. No existing test edited. No production code changed. Original blueprint unchanged. PRD D52 extended once for Step 13b with Harry's text. |
+| Spike content | One new object type (ZZ_SPIKE_ImplicitClassType), one new text property, added to the implicit class of that type only (required false). No explicit class, no built-in type, no foreign class. |
+| Rollback review (code reading only) | The association is removed first with an exact restore of the before list, then the property, then the object type. A foreign class is refused (E_UNSUPPORTED), never changed. The implicit class, implicit property and owner property go with the object type (live observation 2026-11-18). |
+| Expected plan (Not verified) | 3 create (object type, property, association), 2 implicit (automatic lookup property, implicit class), 0 reuse. Plus an owner property made by M-Files. |
+| Expected counts (Not verified) | Apply counts 18/7/95/7/0 become 19/8/98/8/0, then back after rollback. Discovery: 11/8/98/8/0 after apply. |
+| Blocker for apply | The blueprint has approval design false. Apply refuses an unapproved design. A copy with the design approved by Harry is needed (as for the workflow blueprint). Claude does not set an approval for Harry. |
+
+Next: Harry approves the design (one word). Claude creates implicit-class-properties-live.json with the approval block, then, after Harry confirms M-Files Admin online, runs the read-only plan. Then Harry approves, applies, runs discovery, rolls back and runs discovery again.

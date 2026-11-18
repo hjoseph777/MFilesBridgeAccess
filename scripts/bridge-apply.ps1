@@ -1089,19 +1089,68 @@ function Get-CreatedImplicitClassSnapshot($Vault, $Journal, [int]$ObjectTypeId) 
     return $snapshot
 }
 
-function Set-ImplicitClassAssociations($Vault, [int]$ObjectTypeId, [int]$ClassId, $Associations) {
-    $admins = @($Vault.ClassOperations.GetObjectClassesAdmin($ObjectTypeId) | Where-Object { [int]$_.ID -eq $ClassId })
-    if ($admins.Count -ne 1) {
-        throw (New-BridgeError 'E_NAME_CHECK' "Implicit class id $ClassId was not found exactly once on object type id $ObjectTypeId.")
+# The explicit (admin) association list that turns the effective list $CurrentEffective into $Desired.
+# GetObjectClass returns the effective list, which includes the built-in properties M-Files adds itself;
+# writing those back through ObjectClassAdmin is rejected by the server (0x80070057, Step 13b live apply).
+# Only the difference is applied to the admin list: a property may be added only if it is not effective yet,
+# removed only if it is an explicit admin association, and a kept property must keep its required flag.
+function Get-ClassAdminAssociationTarget($AdminList, $CurrentEffective, $Desired) {
+    $admin = @($AdminList)
+    $current = @($CurrentEffective)
+    $wanted = @($Desired)
+    $toAdd = [System.Collections.Generic.List[object]]::new()
+    foreach ($association in $wanted) {
+        $match = @($current | Where-Object { [int]$_.propertyId -eq [int]$association.propertyId })
+        if ($match.Count -eq 0) { $toAdd.Add($association); continue }
+        if ([bool]$match[0].required -ne [bool]$association.required) {
+            throw (New-BridgeError 'E_UNSUPPORTED' "Changing the required flag of property id $([int]$association.propertyId) on an implicit class is not supported.")
+        }
     }
+    $removeIds = [System.Collections.Generic.List[int]]::new()
+    foreach ($association in $current) {
+        if (@($wanted | Where-Object { [int]$_.propertyId -eq [int]$association.propertyId }).Count -gt 0) { continue }
+        $explicit = @($admin | Where-Object { [int]$_.propertyId -eq [int]$association.propertyId })
+        if ($explicit.Count -ne 1) {
+            throw (New-BridgeError 'E_UNSUPPORTED' "Property id $([int]$association.propertyId) is not exactly one explicit association of the class; it is not removed.")
+        }
+        $removeIds.Add([int]$association.propertyId)
+    }
+    foreach ($association in $toAdd) {
+        if (@($admin | Where-Object { [int]$_.propertyId -eq [int]$association.propertyId }).Count -gt 0) {
+            throw (New-BridgeError 'E_PLAN_STALE' "Property id $([int]$association.propertyId) is already an explicit association of the class.")
+        }
+    }
+    $target = @($admin | Where-Object { $removeIds -notcontains [int]$_.propertyId } | ForEach-Object {
+        [ordered]@{ propertyId = [int]$_.propertyId; required = [bool]$_.required }
+    }) + @($toAdd | ForEach-Object { [ordered]@{ propertyId = [int]$_.propertyId; required = [bool]$_.required } })
+    return ,@($target)
+}
+
+function New-AssociatedPropertyDefsFromPairs($Pairs) {
     $collection = New-Object -ComObject MFilesAPI.AssociatedPropertyDefs
-    foreach ($pair in @($Associations)) {
+    foreach ($pair in @($Pairs)) {
         $association = New-Object -ComObject MFilesAPI.AssociatedPropertyDef
         $association.PropertyDef = [int]$pair.propertyId
         $association.Required = [bool]$pair.required
         $collection.Add(-1, $association)
     }
-    $admins[0].AssociatedPropertyDefs = $collection
+    return ,$collection
+}
+
+# Makes the effective association list of a journal-created implicit class equal $Associations
+# by editing only its explicit admin list (see Get-ClassAdminAssociationTarget).
+function Set-ImplicitClassAssociations($Vault, [int]$ObjectTypeId, [int]$ClassId, $Associations) {
+    $admins = @($Vault.ClassOperations.GetObjectClassesAdmin($ObjectTypeId) | Where-Object { [int]$_.ID -eq $ClassId })
+    if ($admins.Count -ne 1) {
+        throw (New-BridgeError 'E_NAME_CHECK' "Implicit class id $ClassId was not found exactly once on object type id $ObjectTypeId.")
+    }
+    $current = Get-ClassSnapshot $Vault $ClassId
+    if ($null -eq $current) { throw (New-BridgeError 'E_NAME_CHECK' "Implicit class id $ClassId was not found before the association update.") }
+    $adminList = @($admins[0].AssociatedPropertyDefs | ForEach-Object {
+        [pscustomobject]@{ propertyId = [int]$_.PropertyDef; required = [bool]$_.Required }
+    })
+    $target = Get-ClassAdminAssociationTarget $adminList $current.associations $Associations
+    $admins[0].AssociatedPropertyDefs = New-AssociatedPropertyDefsFromPairs $target
     [void]$Vault.ClassOperations.UpdateObjectClassAdmin($admins[0])
 }
 

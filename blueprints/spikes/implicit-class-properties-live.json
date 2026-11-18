@@ -1,0 +1,38 @@
+{
+  "version": "1.0",
+  "target": {
+    "vaultName": "testVault"
+  },
+  "approval": {
+    "design": true,
+    "approvedBy": "Harry",
+    "date": "2026-11-18"
+  },
+  "valueLists": [],
+  "objectTypes": [
+    {
+      "name": "ZZ_SPIKE_ImplicitClassType",
+      "plural": "ZZ_SPIKE_ImplicitClassTypes",
+      "alias": "ZZ_SPIKE.ImplicitClassType",
+      "mode": "create",
+      "implicitClassProperties": [
+        {
+          "name": "ZZ_SPIKE_ImplicitClassProperty",
+          "required": false
+        }
+      ],
+      "source": "Designed"
+    }
+  ],
+  "propertyDefs": [
+    {
+      "name": "ZZ_SPIKE_ImplicitClassProperty",
+      "alias": "ZZ_SPIKE.ImplicitClassProperty",
+      "mode": "create",
+      "dataType": "Text",
+      "source": "Designed"
+    }
+  ],
+  "workflows": [],
+  "classes": []
+}
