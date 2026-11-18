@@ -166,6 +166,23 @@ function New-DiscoveryRecord($Object, [string]$NameField = 'Name') {
     }
 }
 
+function Add-DiscoveryOwnerFields($Record, $Object, [string]$Section) {
+    $Record['hasOwnerType'] = $null
+    $Record['ownerTypeId'] = $null
+    $Record['ownerReadStatus'] = 'unavailable'
+    $Record['ownerReadError'] = $null
+    try {
+        $hasOwner = Get-DiscoveryBoolean (Get-DiscoveryField $Object 'HasOwnerType')
+        $owner = if ($hasOwner) { Get-DiscoveryInteger (Get-DiscoveryField $Object 'OwnerType') } else { $null }
+        $Record.hasOwnerType = $hasOwner
+        $Record.ownerTypeId = $owner
+        $Record.ownerReadStatus = 'available'
+    } catch {
+        $Record.ownerReadError = Get-DiscoveryError $_.Exception
+        $Record.ownerReadError['stage'] = "section-read:$Section"
+    }
+}
+
 function New-BridgeDiscoveryAdapter($Vault) {
     if ((Get-DiscoveryField $Vault 'Name') -cne 'testVault') { throw 'E_VAULT_NOT_ALLOWED' }
     return @{
@@ -173,6 +190,7 @@ function New-BridgeDiscoveryAdapter($Vault) {
             foreach ($list in (Get-DiscoveryCollection ($Vault.ValueListOperations.GetValueLists()))) {
                 if (Get-DiscoveryBoolean (Get-DiscoveryField $list 'RealObjectType')) { continue }
                 $record = New-DiscoveryRecord $list 'NameSingular'
+                Add-DiscoveryOwnerFields $record $list 'valueLists'
                 $record['itemCount'] = $null
                 $record['itemCountStatus'] = 'unavailable'
                 $record['itemCountError'] = $null
@@ -193,7 +211,9 @@ function New-BridgeDiscoveryAdapter($Vault) {
         objectTypes = {
             foreach ($type in (Get-DiscoveryCollection ($Vault.ObjectTypeOperations.GetObjectTypes()))) {
                 if (-not (Get-DiscoveryBoolean (Get-DiscoveryField $type 'RealObjectType'))) { continue }
-                New-DiscoveryRecord $type 'NameSingular'
+                $record = New-DiscoveryRecord $type 'NameSingular'
+                Add-DiscoveryOwnerFields $record $type 'objectTypes'
+                $record
             }
         }.GetNewClosure()
         propertyDefs = {
@@ -312,12 +332,27 @@ function New-BridgeDiscoveryMap($Inventory) {
             })
         }
     }
+    foreach ($section in 'valueLists', 'objectTypes') {
+        $kind = $kinds[$section]
+        foreach ($type in $Inventory.sections[$section].items) {
+            if ($type.ownerReadStatus -cne 'available' -or -not $type.hasOwnerType) { continue }
+            $target = if ($keys.Contains("valueList:$($type.ownerTypeId)")) { "valueList:$($type.ownerTypeId)" }
+                elseif ($keys.Contains("objectType:$($type.ownerTypeId)")) { "objectType:$($type.ownerTypeId)" }
+                else { "lookupTarget:$($type.ownerTypeId)" }
+            $links.Add([ordered]@{ relation = 'ownedBy'; from = "${kind}:$($type.id)"; to = $target })
+        }
+    }
     foreach ($property in $Inventory.sections.propertyDefs.items) {
+        $target = if ($null -eq $property.lookupTargetId) { $null }
+            elseif ($keys.Contains("valueList:$($property.lookupTargetId)")) { "valueList:$($property.lookupTargetId)" }
+            elseif ($keys.Contains("objectType:$($property.lookupTargetId)")) { "objectType:$($property.lookupTargetId)" }
+            else { "lookupTarget:$($property.lookupTargetId)" }
         if ($property.isOwnerProperty) {
             $links.Add([ordered]@{
                 relation = 'propertyOwnerRelationship'; from = "propertyDef:$($property.id)"
-                to = $null; ownedObjectType = $null; ownerObjectType = $null
+                to = $target; ownedObjectType = $null; ownerObjectType = $null
             })
+            $links.Add([ordered]@{ relation = 'ownerPropertyOf'; from = "propertyDef:$($property.id)"; to = $target })
         }
         if ($null -eq $property.lookupTargetId) { continue }
         $kind = if ($keys.Contains("valueList:$($property.lookupTargetId)")) { 'valueList' }
@@ -343,6 +378,9 @@ function New-BridgeDiscoveryMap($Inventory) {
     }
     foreach ($link in $links) {
         $link['status'] = if ($keys.Contains($link.from) -and $keys.Contains($link.to)) { 'resolved' } else { 'unresolved' }
+        if ($link.status -ceq 'unresolved') {
+            $link['reason'] = 'A dependency endpoint is missing from this run.'
+        }
     }
     return [ordered]@{ schemaVersion = '1.0'; nodes = @($nodes); links = @($links) }
 }
@@ -431,6 +469,11 @@ function Export-BridgeDiscovery($Inventory, $Map, [string]$RepositoryRoot) {
         }
         foreach ($list in $Inventory.sections.valueLists.items) {
             if ($list.itemCountStatus -ne 'available') { $unavailable++ }
+        }
+        foreach ($section in 'valueLists', 'objectTypes') {
+            foreach ($item in $Inventory.sections[$section].items) {
+                if ($item.ownerReadStatus -ceq 'unavailable') { $unavailable++ }
+            }
         }
         foreach ($workflow in $Inventory.sections.workflows.items) {
             if ($workflow.states.status -ne 'available') { $unavailable++ }

@@ -15451,3 +15451,158 @@ None.
 #### Needs approval
 
 None. Step 12a real-run checks are complete. Stop here; do not start another step.
+
+### Report: Step 13a - resolve discovery owner links, 2026-11-18 14:14:28 -05:00
+
+#### Harry action needed
+
+Confirm that M-Files Admin is online. Then run this command once from the repository root:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+```
+
+Paste back the printed lines only. Expected: `unresolvedLinks` is `0`, and status is `complete` if every owner read and every other discovery read succeeds. This result is **Not verified at runtime**. The AI did not run discovery or connect to a vault or server.
+
+#### Files changed
+
+| File | Change |
+|---|---|
+| `scripts\lib\discovery.ps1` | Added isolated `HasOwnerType` and `OwnerType` reads. Added item fields `hasOwnerType`, `ownerTypeId`, `ownerReadStatus`, and `ownerReadError`. Added `ownedBy` and `ownerPropertyOf` links. Resolved the existing owner compatibility link to the property's lookup target. Added fixed reasons for missing endpoints. Counted unavailable owner reads without changing existing count keys. |
+| `scripts\lib\impact.ps1` | Added `ownedBy` and `ownerPropertyOf` to traversal. Counted unresolved legacy and new owner links. Excluded owner relationships only when at least one such link remains unresolved. |
+| `scripts\spikes\test-d58-step13a.ps1` | Added the new synthetic suite: 24 checks. Temporary input and output are outside the repository and are removed by the test. |
+| `scripts\spikes\test-d58-step10a.ps1` | Updated only the fake object-type getter surface and native-call allowlist. Added `ObjType.HasOwnerType` and `ObjType.OwnerType`, as this prompt requires. No existing assertion was weakened or removed. |
+| `scripts\spikes\test-d58-step11a.ps1` | Changed only the old-rule assertion `owner relationship explicitly remains unresolved without guessed endpoints`. It now expects a resolved compatibility link to the known lookup target. Legacy endpoint fields remain present. |
+| `scripts\spikes\run-gate.ps1` | Added package `d58-step13a`, with the existing offline chain from Steps 4 through 12a followed by the new test. Kept the existing offline-only exceptions. |
+| `docs\ACME-FEATURES-DESIGN.md` | Updated impact traversal and coverage. Added the Step 13a reflection, owner fields, failure isolation, compatibility-link rule, and test design. CRLF retained. |
+| `docs\stepsTodemo.md` | Appended one Step 13a status line after Claude's last block. Earlier blocks remain unchanged by this step. |
+| `docs\PROGRESS.md` | Added this report as the last entry. |
+| `scripts\spikes\baselines\d58-step13a-gate\` | Generated the gate's canonical and raw offline regression evidence. |
+
+#### Changes made
+
+Schema remains `1.0`. Existing record fields, link types, and count keys remain. The old `propertyOwnerRelationship` link remains as a compatibility link; it no longer forces partial status when its target exists. Its `ownedObjectType` and `ownerObjectType` fields stay null. The new `ownerPropertyOf` link identifies the owner property's lookup target. The separate `ownedBy` link identifies which type owns another type.
+
+Small decisions and reasons:
+
+| Decision | Reason |
+|---|---|
+| Keep the compatibility owner link and resolve its `to` endpoint. | The prompt requires every existing link to remain. Removing it would break that rule; keeping it unresolved would prevent a complete run. |
+| Read `OwnerType` only when `HasOwnerType` is true. | An unused owner ID does not define a dependency. A type without an owner must emit no `ownedBy` link. |
+| Isolate an owner getter failure at the item level. | This preserves the item's identity, value-list count, other items, and other sections. The failed owner read remains explicit and contributes to `unavailableReads`. |
+| Use captured node keys, not the text `Owner (X)`, to resolve targets. | The prompt supplies the lookup-target rule. A name pattern is not needed. |
+| Count unresolved owner links, not distinct owner properties. | Compatibility and additive links can refer to the same missing target. Each retained unresolved link remains visible in the existing link count. |
+
+#### Deviations
+
+No scope deviation. No maturity change.
+
+The existing Step 10c symbolic-link case was skipped because creation is not permitted in this environment. Its junction cases passed at all four levels. The package kept its existing offline exceptions: two valid blueprints were not planned without a vault inventory, and configured MCP integration tests were not run.
+
+Only the two existing test files named above were edited. The Step 12a impact test was not edited; its unresolved legacy-owner fixture still requires the owner exclusion and passes.
+
+#### Reflection results
+
+Confirmed by offline reflection against `IngestionPropertiesMfiles\Interop.MFilesAPI.dll`, assembly version `7.0.0.0`. No COM object was created.
+
+| Member | Exact getter signature | Runtime status |
+|---|---|---|
+| `MFilesAPI.IObjectType.HasOwnerType` | `System.Boolean get_HasOwnerType()` | Not verified at runtime |
+| `MFilesAPI.IObjectType.OwnerType` | `System.Int32 get_OwnerType()` | Not verified at runtime |
+| `MFilesAPI.ObjTypeClass.HasOwnerType` | `System.Boolean get_HasOwnerType()` | Not verified at runtime |
+| `MFilesAPI.ObjTypeClass.OwnerType` | `System.Int32 get_OwnerType()` | Not verified at runtime |
+| `MFilesAPI.IObjectTypeAdmin.ObjectType` | `MFilesAPI.ObjType get_ObjectType()` | Not verified at runtime; not used |
+| `MFilesAPI.ObjTypeAdminClass.ObjectType` | `MFilesAPI.ObjType get_ObjectType()` | Not verified at runtime; not used |
+
+`IObjType` and `IObjTypeAdmin` are absent. `ObjType` implements `IObjectType`; `ObjTypeAdmin` implements `IObjectTypeAdmin`. The existing list and type enumeration supplies the objects used for the two scalar reads. No new native method call or admin read was added.
+
+#### Confirmed
+
+| # | Command or check | Result | Evidence |
+|---|---|---|---|
+| 1 | `pwsh -NoProfile -File .\scripts\check-ascii.ps1` after each edit batch | PASS | `OK`; all edited PowerShell files remain ASCII without BOM. |
+| 2 | `pwsh -NoProfile -File .\scripts\spikes\test-d58-step13a.ps1` | PASS | 24 synthetic checks. Includes both owner node families, missing property and owned-type targets, no-owner types, getter failure isolation, redaction, impact traversal, and coverage with and without unresolved owner links. |
+| 3 | `pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step13a` | PASS | Gate completed. All selected suites passed, including 27 Step 12a checks and 24 Step 13a checks. |
+| 4 | Canonical checker against `wp0-run-2` | PASS | Baseline 22, current 22, identical 22, different 0. |
+| 5 | Canonical offline planner against `wp0-run-2` | PASS | Baseline 20, current 20, identical 20, different 0. The gate runs only invalid-input planner validation; no vault-connected plan was run. |
+| 6 | Synthetic export with resolved owners | PASS | Status `complete`; `unresolvedLinks=0`, `unavailableReads=0`; all existing count keys retained. |
+| 7 | Synthetic export with one failed owner read | PASS | Item isolated; status `partial`; `unavailableReads=1`; no unrelated unresolved link. Both type families tested. |
+| 8 | Design document encoding | PASS | CRLF retained: 1,801 CRLF sequences, no lone LF. |
+| 9 | Scoped `git --no-pager diff --check` | PASS | No whitespace errors. Git reported the existing LF-to-CRLF conversion warning for `stepsTodemo.md`. |
+
+#### Blockers
+
+No offline blocker. Harry's single discovery run is needed for runtime verification.
+
+#### Not verified
+
+- The new getters on the live M-Files server, for object types or value lists.
+- Zero unresolved links or complete status in real discovery output.
+- The new owner nodes and links against real saved discovery files.
+- The current vault state or live bridge guard state. No connection or guard change was made.
+- Real symbolic links; the environment permits the tested junction cases but not symbolic-link creation.
+
+#### Not done
+
+No vault or server connection. No execution of discovery, apply, approval, or a vault-connected plan. No runtime input, output, or approval file was read or written under repository `local\` or `scripts\local\`. No real approval was issued. Existing offline gate tests used only their synthetic fixtures.
+
+No PRD, ARCHITECTURE, CLAUDE, guard, or maturity change. No commit, push, or Git staging. No other existing test was edited. No next step was started. Pre-existing worktree changes were preserved.
+
+#### Needs approval
+
+No additional implementation choice is needed. Harry confirms M-Files Admin is online, runs the single command above, and returns its printed lines. Stop here.
+### Report: Claude verification of step 13a, 2026-11-18 14:18 -05:00 (Claude)
+
+#### Changes made
+None. Verification only.
+
+#### Reflection results
+Not repeated. Copilot report lists the getter signatures from offline reflection.
+
+#### Confirmed
+| Check | Result |
+|---|---|
+| `pwsh -NoProfile -File .\scripts\check-ascii.ps1` | PASS (`OK`) |
+| `pwsh -NoProfile -File .\scripts\spikes\test-d58-step13a.ps1` | PASS, 24 checks, synthetic files only |
+
+#### Blockers
+None offline. Live discovery run waits on Harry's Admin-online confirmation (Hard rule 13).
+
+#### Not verified
+Live discovery output (`unresolvedLinks`, status). Gate package `d58-step13a` not re-run by Claude.
+
+#### Needs approval
+Harry confirms M-Files Admin is online. Then the single read-only discovery command from the step 13a report runs.
+
+### Report: Step 13a live discovery run, 2026-11-18 14:20 -05:00 (Claude)
+
+Harry confirmed M-Files Admin online in chat before the run.
+
+#### Changes made
+None in the vault. Read-only discovery. Output written to the git-ignored `local\discovery\` run folder.
+
+#### Confirmed
+Command: `pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault`
+
+| Item | Value |
+|---|---|
+| Run status | complete |
+| valueLists / objectTypes / propertyDefs / classes / workflows | 11 / 7 / 95 / 7 / 0 |
+| userGroups / namedACLs | 3 / 4 |
+| unavailableReads | 0 |
+| unresolvedLinks | 0 |
+| dependencyNodes / dependencyLinks | 127 / 196 |
+
+All seven sections `available`. Counts agree with the known baseline (11 value lists plus 7 real object types = 18 value-list entries; 0 workflows).
+
+#### Reflection results
+Runtime confirmed: `HasOwnerType` and `OwnerType` getters returned without error on the live server (no unavailable reads).
+
+#### Blockers
+None.
+
+#### Not verified
+Per-link content of the new `ownedBy` and `ownerPropertyOf` links not inspected.
+
+#### Needs approval
+None. Step 13a meets its expected result. Harry ticks the tracker.

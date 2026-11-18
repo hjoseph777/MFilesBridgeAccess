@@ -65,9 +65,9 @@ $sections.propertyDefs = $section
 $sections.objectTypes.items = @(@{ id = 42; name = 'ZZ_SPIKE_ObjectType' })
 $map = New-BridgeDiscoveryMap @{ sections = $sections }
 $ownerLinks = @($map.links | Where-Object relation -ceq 'propertyOwnerRelationship')
-Assert-Test 'owner relationship explicitly remains unresolved without guessed endpoints' (
+Assert-Test 'owner relationship resolves its observed lookup target without an owned-type guess' (
     $ownerLinks.Count -eq 1 -and $ownerLinks[0].from -ceq 'propertyDef:102' -and
-    $ownerLinks[0].status -ceq 'unresolved' -and $null -eq $ownerLinks[0].to -and
+    $ownerLinks[0].status -ceq 'resolved' -and $ownerLinks[0].to -ceq 'objectType:42' -and
     $null -eq $ownerLinks[0].ownedObjectType -and $null -eq $ownerLinks[0].ownerObjectType)
 Assert-Test 'known lookup target is still represented separately' (
     @($map.links | Where-Object { $_.relation -ceq 'propertyUsesObjectType' -and

@@ -61,6 +61,8 @@ namespace DiscoveryFake {
         public ObjType(int id, string name, bool real) : base(id,name) { Real=real; }
         public string NameSingular { get { return Audit.Read("ObjType.NameSingular", RawName); } }
         public bool RealObjectType { get { return Audit.Read("ObjType.RealObjectType", Real); } }
+        public bool HasOwnerType { get { return Audit.Read("ObjType.HasOwnerType", false); } }
+        public int OwnerType { get { return Audit.Read("ObjType.OwnerType", 0); } }
     }
     public class Property : Named {
         public Property() : base(53,"ZZ_SPIKE_Category") {}
@@ -203,7 +205,7 @@ $allowed = @(
     'Vault.PropertyDefOperations','Vault.ClassOperations','Vault.WorkflowOperations','Vault.UserGroupOperations',
     'Vault.NamedACLOperations','GetValueLists','GetValueListItems','GetObjectTypes','GetPropertyDefsAdmin',
     'GetAllObjectClasses','GetWorkflowsAdmin','GetUserGroups','GetNamedACLs','Rows.GetEnumerator',
-    'Named.ID','Named.Name','ObjType.NameSingular','ObjType.RealObjectType','CountOnly.Count',
+    'Named.ID','Named.Name','ObjType.NameSingular','ObjType.RealObjectType','ObjType.HasOwnerType','ObjType.OwnerType','CountOnly.Count',
     'PropertyAdmin.PropertyDef','Property.ThisIsOwnerPD','Property.DataType','Property.BasedOnValueList','Property.ValueList','Class.ObjectType','Class.Workflow',
     'Class.AssociatedPropertyDefs','Association.PropertyDef','Association.Required','Workflow.Workflow',
     'Workflow.States','Workflow.StateTransitions','Transition.FromState','Transition.ToState','Group.Members'

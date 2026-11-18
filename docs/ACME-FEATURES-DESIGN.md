@@ -1682,7 +1682,7 @@ These are recommendations and open decisions, not implementation authorization, 
 
 ### Purpose and limits
 
-`scripts\bridge-impact.ps1` answers structural questions from saved discovery files. It does not connect to M-Files. It does not read object data, permissions, add-in settings, VAF data, property-owner relationships, or the effect of a required flag on existing objects. A missing link is not proof that no dependency exists.
+`scripts\bridge-impact.ps1` answers structural questions from saved discovery files. It does not connect to M-Files. It does not read object data, permissions, add-in settings, VAF data, or the effect of a required flag on existing objects. It follows the owner links recorded by discovery. A missing link is not proof that no dependency exists.
 
 The command accepts `-Kind` values `valueList`, `objectType`, `property`, `class`, and `workflow`. It accepts `-Direction` values `uses`, `usedBy`, and `both`. Names must match exactly, including case. The option values are case-insensitive. `-Depth` defaults to unlimited (`-1`); `0` returns no dependency nodes.
 
@@ -1714,6 +1714,8 @@ The graph uses only these resolved relation types:
 | `workflowContainsTransition` | Workflow | Transition |
 | `transitionFromState` | Transition | State |
 | `transitionToState` | Transition | State |
+| `ownerPropertyOf` | Owner property | Its lookup target: object type or value list |
+| `ownedBy` | Owned object type or value list | Owner object type or value list |
 
 `uses` follows each relation from `from` to `to`. `usedBy` follows it in reverse. `both` runs both traversals. The command uses a breadth-first search, stops revisiting a node in the same direction, and does not return the source as a result. `-Depth` limits the number of edges from the source.
 
@@ -1744,7 +1746,7 @@ On a successful query, the command creates `impact.json` and `impact.md`. The JS
 
 Each node label has `kind`, `name`, and `key`. The Markdown file presents the same query, results, associated workflows, and coverage. The console prints the query, summary, counts, capture status, coverage limits, and output folder.
 
-The coverage object contains `runId`, `capturedAt`, `status`, `excluded`, `unavailableSections`, `unresolvedLinks`, `unresolvedOwnerLinks`, and `note`. It lists object data, permissions, add-ins, VAF data, required-flag effects on existing objects, and owner relationships as excluded. It also lists unavailable discovery sections and counts unresolved links and unresolved owner links. The note says that missing data is not evidence of absence.
+The coverage object contains `runId`, `capturedAt`, `status`, `excluded`, `unavailableSections`, `unresolvedLinks`, `unresolvedOwnerLinks`, and `note`. It lists object data, permissions, add-ins, VAF data, and required-flag effects on existing objects as excluded. It also lists unavailable discovery sections and counts unresolved links and unresolved owner links. Owner links include `propertyOwnerRelationship`, `ownerPropertyOf`, and `ownedBy`. If any of these links is unresolved, the exclusions also include `owner relationships`. Otherwise, that exclusion is absent. The count is a count of links, not distinct properties. The note says that missing data is not evidence of absence.
 
 ### Errors
 
@@ -1769,3 +1771,31 @@ The command creates a new GUID folder under `local\impact\<run-id>\` by using th
 The offline test uses a synthetic discovery run in a temporary directory. It checks all four questions, both traversal directions, depth limits, associated workflows, partial-run coverage, missing and ambiguous names, cycles, shared class associations, and mismatched input files. It checks that unsafe input and output junctions are refused without writing through them. A static check verifies that `bridge-impact.ps1` and `lib\impact.ps1` contain no vault connector, M-Files COM construction, M-Files API name, or recognized native vault method call.
 
 The `d58-step12a` gate runs the offline regression tests from Steps 4 through 11b and the Step 12a test. It also compares canonical checker and planner output with `wp0-run-2`. It does not connect to a vault or read repository discovery output.
+
+### Step 13a: owner links in read-only discovery
+
+The local interop assembly exposes these getters. Reflection confirms their signatures only. Every row is **Not verified at runtime**.
+
+| Interface or class | Getter | Type | Runtime status |
+|---|---|---|---|
+| `IObjectType` and `ObjTypeClass` | `HasOwnerType` | `System.Boolean` | Not verified at runtime |
+| `IObjectType` and `ObjTypeClass` | `OwnerType` | `System.Int32` | Not verified at runtime |
+| `IObjectTypeAdmin` and `ObjTypeAdminClass` | `ObjectType` | `MFilesAPI.ObjType` | Not verified at runtime; not used by this change |
+
+`IObjType` and `IObjTypeAdmin` are absent from this assembly. `ObjType` implements `IObjectType`. `ObjTypeAdmin` implements `IObjectTypeAdmin`. The existing value-list and object-type enumeration returns the object types needed for the scalar getters. No admin enumeration, configuration read, add-in read, or write is added.
+
+Each object-type and value-list record gains `hasOwnerType`, `ownerTypeId`, `ownerReadStatus`, and `ownerReadError`. Read `HasOwnerType` first. Read `OwnerType` only if `HasOwnerType` is true. If false, set `ownerTypeId` to null and emit no `ownedBy` link. This avoids treating an unused owner ID as a dependency.
+
+If either getter fails, set the item's `ownerReadStatus` to `unavailable`. Keep the item and all other reads. Keep both owner values null, and use the existing redacted error format. Count each failed owner read in `unavailableReads`. A run is partial when a read is unavailable or a link is unresolved. The section can remain available while one item's owner read is unavailable.
+
+For each owner property, resolve `lookupTargetId` against the captured value-list and object-type nodes. Emit `ownerPropertyOf` from the property to that target. Keep the existing `propertyOwnerRelationship` link as a compatibility link with the same resolved endpoints. Keep its existing `ownedObjectType` and `ownerObjectType` fields null: these fields do not identify a specific owned type. Keep the separate property-lookup link.
+
+For each owned type with a successful owner read, resolve `ownerTypeId` against the same captured nodes and emit `ownedBy`. If a target is missing, keep the link unresolved and add the fixed reason `A dependency endpoint is missing from this run.` Never use a name pattern to infer an endpoint.
+
+Schema version stays `1.0`. Existing record fields, link types, and count keys remain. `ownerPropertyOf` and `ownedBy` are additive. A missing target can produce more than one unresolved link because the compatibility and lookup links remain.
+
+Impact traversal follows `ownerPropertyOf` and `ownedBy` in the selected direction and respects the existing depth limit. The compatibility link is not a second traversal rule. Saved older runs still retain their owner exclusion when their legacy owner links are unresolved.
+
+The new test is `scripts\spikes\test-d58-step13a.ps1`. It uses only synthetic metadata and temporary output outside the repository. It checks reflection signatures, both owner-target families, no-owner types, missing targets, getter failure isolation, redacted errors, complete and partial status, impact traversal, and conditional coverage text. The existing Step 10a fixture and allowlist add the two scalar getters. The Step 11a old-rule assertion now expects the owner property's known lookup target to resolve. No other existing test changes.
+
+The `d58-step13a` gate runs the existing offline chain through Step 12a, then the new test. Canonical checker and offline planner results must match `wp0-run-2`. The existing offline-only exceptions remain. Harry must run discovery and return the printed lines before any runtime claim is made. Maturity does not change.

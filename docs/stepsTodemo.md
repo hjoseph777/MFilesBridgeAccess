@@ -907,3 +907,32 @@ Result: the offline impact command (scripts\bridge-impact.ps1) is built and pass
 | No connection | The command reads files only. No Admin check needed. |
 
 Next (Harry): run four read-only commands on the newest saved run, paste back the printed lines. Claude then compares the answers with the real discovery files under local\discovery\ and local\impact\.
+
+## Status update (Claude, 2026-11-18 14:06, read from the clock): impact analysis checked on real discovery files
+
+Result: the three successful impact queries match an independent recomputation. Impact analysis slice 1 is proven on one real saved run (post-rollback run 1720678c). Recommended maturity: level 3 (run once on real files, output checked). Harry decides.
+
+| Check | Result |
+|---|---|
+| Who ran the queries | The VS Code AI ran the four commands (Harry allowed it in chat) and reported a comparison. That comparison was not independent. Claude repeated it. |
+| Independent recompute (Claude, by script, from dependencies.json, resolved links only) | Value list "Class group" used by: 2 properties and 7 classes (9). Property "Name or title" used by: 7 classes. Class "Document" uses: 1 object type, 13 properties, 2 value lists (16). All three equal the impact.json node sets. |
+| Not-found query | Exit code 1, E_NAME_NOT_FOUND, lists 95 property candidates. As designed. The long list is a usability point (narrow by similar name later). |
+| Coverage block | Present: 18 unresolved owner links, excluded areas listed, run id and capture time. No "safe to remove" claim. |
+| Owner links, new evidence | All 18 owner properties are named "Owner (X)" and their lookup target is exactly X (11 value lists, 7 object types). Confirmed by script on the real inventory. The owner type of each owned type (an object type or value list whose owner is X) is not read yet. |
+
+Next: step 13a resolves the 18 owner links (read the owner type from the object types and value lists). Then 13b: live readiness for the implicit-class-property spike (level 2). Then 13c: permissions and roles, design first.
+
+Step 13a status (2026-11-18 14:13, host clock): offline owner-link gate PASS; checker 22/22 and planner 20/20 identical to wp0-run-2; 24 new checks passed; runtime owner reads not verified; Harry runs discovery next; maturity unchanged.
+
+## Status update (Claude, 2026-11-18 14:17, read from the clock): step 13a owner links built offline
+
+Result: owner links are resolved offline. Live check pending.
+
+| Item | Status |
+|---|---|
+| Gate folder d58-step13a-gate against wp0-run-2 (Claude, by diff) | Checker 22 of 22, planner 20 of 20, zero differences |
+| Copilot report | 24 new checks, steps 4 to 12a pass. Two existing tests edited (10a getter surface and allowlist; 11a one assertion for the old unresolved rule). No deviation reported. |
+| What changed | Reads HasOwnerType and OwnerType (reflected getters, Not verified at runtime) on object types and value lists. New links ownerPropertyOf and ownedBy. The old owner link stays for compatibility and resolves to the lookup target. A failed owner read marks only that item unavailable. Impact analysis follows the new links and drops the "owner relationships" exclusion only when no owner link is unresolved. |
+| Expected live result | unresolvedLinks 0, status complete, same counts 11/7/95/7/0/3/4. Not verified. |
+
+Next (Harry): confirm M-Files Admin online, run discovery once, paste the printed lines. Claude checks the owner links in the files.

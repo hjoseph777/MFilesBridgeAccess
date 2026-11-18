@@ -105,7 +105,7 @@ function Find-ImpactNodes($Graph, [string]$Kind, [string]$Name, [string]$Directi
     $relations = @(
         'classUsesProperty', 'propertyUsesValueList', 'propertyUsesObjectType', 'classUsesObjectType',
         'classUsesWorkflow', 'workflowContainsState', 'workflowContainsTransition',
-        'transitionFromState', 'transitionToState'
+        'transitionFromState', 'transitionToState', 'ownedBy', 'ownerPropertyOf'
     )
     $links = @($Graph.map.links | Where-Object { $_.status -ceq 'resolved' -and $_.relation -cin $relations })
     $start = $matches[0]
@@ -172,9 +172,12 @@ function Find-ImpactNodes($Graph, [string]$Kind, [string]$Name, [string]$Directi
 }
 
 function New-ImpactCoverage($Graph) {
-    $excluded = @('object data', 'permissions', 'add-ins', 'VAF', 'required-flag effects on existing objects', 'owner relationships')
+    $excluded = @('object data', 'permissions', 'add-ins', 'VAF', 'required-flag effects on existing objects')
     $unresolved = @($Graph.map.links | Where-Object { $_.status -ceq 'unresolved' })
-    $ownerUnresolved = @($unresolved | Where-Object { $_.relation -ceq 'propertyOwnerRelationship' }).Count
+    $ownerUnresolved = @($unresolved | Where-Object {
+        $_.relation -cin @('propertyOwnerRelationship', 'ownerPropertyOf', 'ownedBy')
+    }).Count
+    if ($ownerUnresolved -gt 0) { $excluded += 'owner relationships' }
     $unavailable = @($Graph.inventory.sections.Keys | Where-Object {
         $Graph.inventory.sections[$_].status -cne 'available'
     })

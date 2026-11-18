@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('wp2', 'wp3', 'wp4', 'd58-step1', 'd58-step2', 'd58-step3', 'd58-step4', 'd58-step5', 'd58-step7', 'd58-step8', 'd58-step8b', 'd58-step8b2', 'd58-step9a', 'd58-step9b', 'd58-step9c', 'd58-step9d', 'd58-step9e', 'd58-step9f', 'd58-step9g', 'd58-step9h', 'd58-step9i', 'd58-step10a', 'd58-step10b', 'd58-step10c', 'd58-step10d', 'd58-step10e', 'd58-step11a', 'd58-step11b', 'd58-step12a')]
+    [ValidateSet('wp2', 'wp3', 'wp4', 'd58-step1', 'd58-step2', 'd58-step3', 'd58-step4', 'd58-step5', 'd58-step7', 'd58-step8', 'd58-step8b', 'd58-step8b2', 'd58-step9a', 'd58-step9b', 'd58-step9c', 'd58-step9d', 'd58-step9e', 'd58-step9f', 'd58-step9g', 'd58-step9h', 'd58-step9i', 'd58-step10a', 'd58-step10b', 'd58-step10c', 'd58-step10d', 'd58-step10e', 'd58-step11a', 'd58-step11b', 'd58-step12a', 'd58-step13a')]
     [string]$Package
 )
 
@@ -72,7 +72,7 @@ Invoke-CheckedScript 'scripts\spikes\capture-check-baseline.ps1' @('-OutputDirec
 Invoke-CheckedScript 'scripts\spikes\capture-offline-plan-baseline.ps1' @('-RunDirectory', $runDirectory)
 Invoke-CheckedScript 'scripts\spikes\compare-baseline.ps1' @('-Baseline', 'wp0-run-2', '-Current', $runName)
 
-if ($Package -in @('d58-step11a', 'd58-step11b', 'd58-step12a')) { $Package = 'd58-step10e' }
+if ($Package -in @('d58-step11a', 'd58-step11b', 'd58-step12a', 'd58-step13a')) { $Package = 'd58-step10e' }
 $testPaths = @()
 if ($Package -ceq 'd58-step4') {
     # Avoid existing suites that create mock approval files; step 4 is offline and adapter-injected only.
@@ -171,9 +171,10 @@ if ($Package -ceq 'd58-step4') {
         $testPaths += 'scripts\spikes\test-d58-step3.ps1'
     }
 }
-if ($requestedPackage -in @('d58-step11a', 'd58-step11b', 'd58-step12a')) { $testPaths += 'scripts\spikes\test-d58-step11a.ps1' }
-if ($requestedPackage -in @('d58-step11b', 'd58-step12a')) { $testPaths += 'scripts\spikes\test-d58-step11b.ps1' }
-if ($requestedPackage -ceq 'd58-step12a') { $testPaths += 'scripts\spikes\test-d58-step12a.ps1' }
+if ($requestedPackage -in @('d58-step11a', 'd58-step11b', 'd58-step12a', 'd58-step13a')) { $testPaths += 'scripts\spikes\test-d58-step11a.ps1' }
+if ($requestedPackage -in @('d58-step11b', 'd58-step12a', 'd58-step13a')) { $testPaths += 'scripts\spikes\test-d58-step11b.ps1' }
+if ($requestedPackage -in @('d58-step12a', 'd58-step13a')) { $testPaths += 'scripts\spikes\test-d58-step12a.ps1' }
+if ($requestedPackage -ceq 'd58-step13a') { $testPaths += 'scripts\spikes\test-d58-step13a.ps1' }
 foreach ($testPath in $testPaths) {
     Invoke-CheckedScript $testPath
 }
