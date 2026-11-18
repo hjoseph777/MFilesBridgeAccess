@@ -5,11 +5,18 @@ param(
     [switch]$Status,
     [switch]$Apply,
     [string]$ApprovalFile,
-    [switch]$Json
+    [switch]$Json,
+    [switch]$OpenProvisioningGuard,
+    [ValidateSet('FirstPass', 'PersonGroup')][string]$ProvisioningProfile = 'FirstPass'
 )
 
 . "$PSScriptRoot\_mfiles-common.ps1"
 . "$PSScriptRoot\lib\bridge-guard.ps1"
+. "$PSScriptRoot\lib\provisioning-apply.ps1"
+. "$PSScriptRoot\lib\provisioning-recovery.ps1"
+. "$PSScriptRoot\lib\provisioning-disable.ps1"
+. "$PSScriptRoot\lib\provisioning-live.ps1"
+. "$PSScriptRoot\lib\provisioning-real-adapter.ps1"
 
 # Steps 8b, 8c and 8d: apply and rollback for value lists, values, object types, property definitions,
 # workflows, states, (manual) transitions and classes.
@@ -71,9 +78,88 @@ function Assert-EntryTransitionApplyGuard($Blueprint) {
 }
 
 function Assert-UserGroupApplyGuard($Plan) {
-    $securityItems = @($Plan.items | Where-Object { $_.kind -in @('userGroup', 'userGroupMember') })
-    if ($securityItems.Count -gt 0) {
+    $securityItems = @(Get-ProvisioningPlanItems $Plan)
+    if ($ProvisioningProfile -ceq 'PersonGroup' -and $securityItems.Count -eq 0) {
+        throw (New-BridgeError 'E_PROVISIONING_PERSON_GROUP_SCOPE' 'PersonGroup requires its complete security plan.')
+    }
+    if ($securityItems.Count -eq 0) { return }
+    if (-not [bool]$script:ProvisioningGuardOpen) {
+        if (@($securityItems | Where-Object { $_.kind -ceq 'personProvisioning' }).Count -gt 0) {
+            throw (New-BridgeError 'E_USER_PROVISIONING_APPLY_GUARD_CLOSED' 'Vault-user provisioning apply is disabled pending a separately approved live spike.')
+        }
         throw (New-BridgeError 'E_USER_GROUP_APPLY_GUARD_CLOSED' 'User-group apply is disabled pending a separately approved live spike.')
+    }
+    $scopeError = Test-ProvisioningFirstPassPlanShape $Plan $ProvisioningProfile
+    if ($null -ne $scopeError) {
+        throw (New-BridgeError $scopeError.code $scopeError.message)
+    }
+}
+
+function Get-ProvisioningJournalEntries($Journal) {
+    if ($Journal -isnot [System.Collections.IDictionary] -or
+        -not $Journal.Contains('entries') -or $Journal['entries'] -isnot [array] -and
+        $Journal['entries'] -isnot [System.Collections.Generic.List[object]]) {
+        return @()
+    }
+    return @($Journal['entries'] | Where-Object { $_.kind -in @('login', 'vaultUser', 'group', 'membership') })
+}
+
+function Test-ProvisioningFirstPassJournal($Journal) {
+    if ($ProvisioningProfile -ceq 'PersonGroup') { return (Test-PersonGroupJournal $Journal) }
+    if ((Get-ProvisioningField $Journal 'provisioningProfile') -ceq 'PersonGroup') { return $false }
+    $entries = @(Get-ProvisioningJournalEntries $Journal)
+    if ($entries.Count -lt 1 -or $entries.Count -gt 2) { return $false }
+    if ($entries.Count -ne @($Journal['entries']).Count) { return $false }
+    if (@($entries | Where-Object { $_.kind -cnotin @('login', 'vaultUser') -or $_.action -cne 'create' }).Count -gt 0) { return $false }
+    return @($entries | Where-Object { $_.kind -ceq 'login' }).Count -le 1 -and
+        @($entries | Where-Object { $_.kind -ceq 'vaultUser' }).Count -le 1
+}
+
+function Get-UserGroupJournalEntries($Journal) {
+    if ($Journal -isnot [System.Collections.IDictionary] -or
+        -not $Journal.Contains('entries') -or $Journal['entries'] -isnot [array]) {
+        return @()
+    }
+    return @($Journal['entries'] | Where-Object { $_.kind -in @('userGroup', 'userGroupMember') })
+}
+
+function Assert-UserGroupReadbackGuard($Journal) {
+    $journalEntries = @()
+    if ($Journal -is [System.Collections.IDictionary] -and $Journal.Contains('entries')) {
+        $journalEntries = @($Journal['entries'])
+    }
+    $provisioningEntries = @($journalEntries | Where-Object { $_.kind -in @('login', 'vaultUser', 'personProvisioning') })
+    if ($provisioningEntries.Count -gt 0) {
+        if (-not [bool]$script:ProvisioningGuardOpen) {
+            throw (New-BridgeError 'E_USER_PROVISIONING_READBACK_GUARD_CLOSED' 'Vault-user provisioning readback is disabled pending a separately approved live spike.')
+        }
+        if (-not (Test-ProvisioningFirstPassJournal $Journal)) {
+            throw (New-BridgeError 'E_PROVISIONING_FIRST_PASS_SCOPE' 'The readback guard supports only the one-person first-pass journal.')
+        }
+        return
+    }
+    if (@(Get-UserGroupJournalEntries $Journal).Count -gt 0) {
+        throw (New-BridgeError 'E_USER_GROUP_READBACK_GUARD_CLOSED' 'User-group readback is disabled pending a separately approved live spike.')
+    }
+}
+
+function Assert-UserGroupRollbackGuard($Journal) {
+    $journalEntries = @()
+    if ($Journal -is [System.Collections.IDictionary] -and $Journal.Contains('entries')) {
+        $journalEntries = @($Journal['entries'])
+    }
+    $provisioningEntries = @($journalEntries | Where-Object { $_.kind -in @('login', 'vaultUser', 'personProvisioning') })
+    if ($provisioningEntries.Count -gt 0) {
+        if (-not [bool]$script:ProvisioningGuardOpen) {
+            throw (New-BridgeError 'E_USER_PROVISIONING_ROLLBACK_GUARD_CLOSED' 'Vault-user provisioning rollback is disabled pending a separately approved live spike.')
+        }
+        if (-not (Test-ProvisioningFirstPassJournal $Journal)) {
+            throw (New-BridgeError 'E_PROVISIONING_FIRST_PASS_SCOPE' 'The rollback guard supports only the one-person first-pass journal.')
+        }
+        return
+    }
+    if (@(Get-UserGroupJournalEntries $Journal).Count -gt 0) {
+        throw (New-BridgeError 'E_USER_GROUP_ROLLBACK_GUARD_CLOSED' 'User-group rollback is disabled pending a separately approved live spike.')
     }
 }
 
@@ -135,6 +221,10 @@ function Test-ConsoleAvailable {
     return (@([Environment]::GetCommandLineArgs() | Where-Object { $_ -ieq '-NonInteractive' -or $_ -ieq '-noni' }).Count -eq 0)
 }
 
+function Test-ProvisioningInteractiveConsole {
+    return (Test-ConsoleAvailable) -and $Host.Name -ceq 'ConsoleHost' -and -not [Console]::IsOutputRedirected
+}
+
 function Write-JsonAtomic([string]$Path, $Object) {
     $temporary = "$Path.$([guid]::NewGuid().ToString('N')).tmp"
     [IO.File]::WriteAllText($temporary, ($Object | ConvertTo-Json -Depth 20), [Text.UTF8Encoding]::new($false))
@@ -172,6 +262,10 @@ function Use-ApprovalFile([string]$Action, [string]$Id, [string]$Binding) {
     if (Test-ApprovalFileLink (Get-Item -LiteralPath $path -Force)) { return (& $fail 'E_NOT_APPROVED' 'The approval file must not be a link.') }
     try { $approval = [IO.File]::ReadAllText($path) | ConvertFrom-Json -AsHashtable } catch { return (& $fail 'E_NOT_APPROVED' 'The approval file is not valid JSON.') }
     if ($approval -isnot [System.Collections.IDictionary]) { return (& $fail 'E_NOT_APPROVED' 'The approval file is not valid JSON.') }
+    if ($ProvisioningProfile -ceq 'PersonGroup' -and
+        $approval.provisioningProfile -cne 'PersonGroup') {
+        return (& $fail 'E_NOT_APPROVED' 'PersonGroup requires a matching profile approval.')
+    }
     $approvedPlan = [guid]::Empty
     if (-not [guid]::TryParse([string]$approval.planId, [ref]$approvedPlan) -or $approvedPlan.ToString() -cne $planGuid) { return (& $fail 'E_NOT_APPROVED' 'The approval is for another plan.') }
     if ([string]$approval.action -cne $Action) { return (& $fail 'E_NOT_APPROVED' "The approval is not for $Action.") }
@@ -349,7 +443,11 @@ function Test-ApplyGates($Plan, $Blueprint, $Verification) {
     if (-not [bool]$Plan.designApproved -or $null -eq $Blueprint -or -not [bool]$Blueprint.approval.design) {
         Add-Error 'E_NOT_APPROVED' 'Design approval is not true; apply refused.' 'approval.design'
     }
-    foreach ($item in @($Plan.items | Where-Object { $_.action -ceq 'create' -and $SupportedKinds -cnotcontains $_.kind })) {
+    $allowedKinds = @($SupportedKinds)
+    if ($ProvisioningProfile -ceq 'PersonGroup' -and $null -eq (Test-PersonGroupPlanShape $Plan)) {
+        $allowedKinds += 'userGroup'
+    }
+    foreach ($item in @($Plan.items | Where-Object { $_.action -ceq 'create' -and $allowedKinds -cnotcontains $_.kind })) {
         Add-Error 'E_UNSUPPORTED' "Create of $($item.kind) is not supported." "$($item.kind).$($item.key)"
     }
     if ($null -ne $Blueprint) {
@@ -1128,6 +1226,221 @@ function Add-AutomaticWorkflowItems($Vault, $Journal, [int]$WorkflowId, $Work, [
     [void](Save-Journal $Journal)
 }
 
+function Read-ProvisioningHumanAnswer([string]$Prompt) {
+    $answer = (Read-Host $Prompt).Trim().ToLowerInvariant()
+    if ($answer -notin @('yes', 'no')) {
+        throw (New-BridgeError 'E_PREFLIGHT_ANSWER' 'Type yes or no for each human pre-flight answer.')
+    }
+    return [ordered]@{ answer = $answer; at = [DateTime]::UtcNow.ToString('o') }
+}
+
+function Get-ProvisioningLiveEvidenceSource($Vault, $Snapshot) {
+    $usersById = @{}
+    foreach ($user in @($Snapshot.users)) {
+        $usersById[[string]$user.id] = if (Test-BridgeDetachedUser $user) {
+            "a detached vault user (ID $($user.id))"
+        } else { [string]$user.name }
+    }
+    $groups = @(
+        foreach ($group in @($Snapshot.userGroups)) {
+            $property = ([pscustomobject]$group).PSObject.Properties['memberIds']
+            $memberIds = if ($null -ne $property) { ,$property.Value }
+            $known = $memberIds -is [Collections.IEnumerable] -and $memberIds -isnot [string]
+            $names = @(
+                foreach ($id in $memberIds) {
+                    if ($usersById.ContainsKey([string]$id)) { $usersById[[string]$id] } else { $known = $false }
+                }
+            )
+            $value = [ordered]@{
+                name = [string]$group.name
+                memberNames = $names
+            }
+            if (-not $known) { $value.membersKnown = $false }
+            $value
+        }
+    )
+    return [ordered]@{
+        vaultName = [string]$Vault.Name
+        vaultGuid = [string]$Vault.GetGUID()
+        counts = Get-Counts $Vault
+        metadataVersion = [int]$Vault.GetMetadataStructureVersionID()
+        users = @($Snapshot.users)
+        loginAccounts = @($Snapshot.loginAccounts)
+        userGroups = $groups
+    }
+}
+
+function Add-ProvisioningRecoveryResult($Recovery, [string]$Command) {
+    $result.provisioning = [ordered]@{
+        command = $Command
+        ok = [bool]$Recovery.ok
+        status = [string]$Recovery.status
+        summary = $Recovery.summary
+        items = @($Recovery.items | ForEach-Object {
+            $value = [ordered]@{ kind = [string]$_.kind; status = [string]$_.status; code = [string]$_.code; message = [string]$_.message }
+            if (Test-BridgeDetachedUser $_) {
+                $value['detached'] = $true
+                $value['association'] = $null
+            }
+            $value
+        })
+    }
+    foreach ($errorItem in @($Recovery.errors)) {
+        Add-Error ([string]$errorItem.code) ([string]$errorItem.message) $Command
+    }
+    foreach ($warning in @($Recovery.warnings)) {
+        Add-Warning ([string]$warning.code) ([string]$warning.message) $Command
+    }
+}
+
+function Invoke-ProvisioningLiveApply([string]$Id, $Plan) {
+    $result.command = 'apply'
+    $result.dryRun = $false
+    $result.planId = ConvertTo-PlanGuid $Id
+    if (Get-Journal $Id) {
+        Add-Error 'E_PLAN_STALE' 'This plan was already applied; nothing written. Make a fresh plan.' 'journal'
+        return
+    }
+    $scopeError = Test-ProvisioningFirstPassPlanShape $Plan $ProvisioningProfile
+    if ($null -ne $scopeError) {
+        Add-Error $scopeError.code $scopeError.message 'securityChanges'
+        return
+    }
+    $items = @(Get-ProvisioningPlanItems $Plan)
+    $apiFields = Get-ProvisioningFirstPassApiFields
+    if ($ProvisioningProfile -ceq 'PersonGroup') { $apiFields = Get-PersonGroupApiFields }
+    $fieldsValid = if ($ProvisioningProfile -ceq 'PersonGroup') {
+        Test-PersonGroupApiFields $apiFields $items
+    } else { Test-ProvisioningFirstPassApiFields $apiFields $items }
+    if (-not $fieldsValid) {
+        Add-Error 'E_UNVERIFIED_PROVISIONING_FIELDS' 'First-pass provisioning fields contain a placeholder or an unsupported value.' 'unverifiedApiFields'
+        return
+    }
+    $blueprint = Get-PlanBlueprint $Plan
+    if ($null -eq $blueprint) { return }
+    if ($ProvisioningProfile -ceq 'PersonGroup' -and -not (Test-PersonGroupBlueprint $blueprint $Plan)) {
+        Add-Error 'E_PROVISIONING_PERSON_GROUP_SCOPE' 'PersonGroup requires exactly the declared person and complete one-member group.' 'blueprint'
+        return
+    }
+    if (-not [bool]$Plan.designApproved -or -not [bool]$blueprint.approval.design) {
+        Add-Error 'E_NOT_APPROVED' 'Design approval is not true; apply refused.' 'approval.design'
+        return
+    }
+    if (-not (Test-ConsoleAvailable)) {
+        Add-Error 'E_PROVISIONING_GUARD_INTERACTIVE' 'The first pass requires an interactive PowerShell 7 console.' 'preflight'
+        return
+    }
+    $humanAnswers = [ordered]@{
+        d55h = Read-ProvisioningHumanAnswer 'Has Harry approved the Stop B design? Type yes or no.'
+        adminOnline = Read-ProvisioningHumanAnswer 'Are the M-Files Admin tools online? Type yes or no.'
+    }
+    $docsDirectory = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\docs'))
+    $attemptPaths = New-ProvisioningAttemptPaths $docsDirectory $result.planId
+    $runRecordPath = $attemptPaths.runRecord
+    try {
+        [void](Write-ProvisioningRunRecord $Plan $humanAnswers $runRecordPath)
+    } catch {
+        Add-Error 'E_RUN_RECORD' 'The docs run record could not be written. No vault call was made.' 'preflight'
+        return
+    }
+    $answerError = Get-ProvisioningHumanAnswerError $humanAnswers
+    if ($null -ne $answerError) {
+        Add-Error $answerError.code $answerError.message 'preflight'
+        return
+    }
+
+    $verification = Invoke-PlanVerify $Id
+    $result.blueprintVersion = [string]$blueprint.version
+    Test-ApplyGates $Plan $blueprint $verification
+    if ($result.errors.Count -gt 0) { return }
+
+    $connection = Connect-BridgeVault
+    $vault = $connection.Vault
+    if (-not (Test-ConnectedVault $vault 'target')) { return }
+    $realAdapter = New-ProvisioningMFilesAdapter $connection.Server $vault
+    if ($ProvisioningProfile -ceq 'PersonGroup') {
+        $realAdapter = New-ProvisioningMFilesAdapter $connection.Server $vault -ProvisioningProfile PersonGroup
+    }
+    $adapter = New-ProvisioningApplyAdapter $realAdapter $apiFields `
+        (Join-Path $PSScriptRoot '..\..\IngestionPropertiesMfiles\Interop.MFilesAPI.dll')
+    if ($ProvisioningProfile -ceq 'PersonGroup') {
+        $adapter = New-ProvisioningApplyAdapter $realAdapter $apiFields `
+            (Join-Path $PSScriptRoot '..\..\IngestionPropertiesMfiles\Interop.MFilesAPI.dll') -PersonGroup
+        $adapter['RecordCheckpoint'] = {
+            param($CurrentJournal)
+            $CurrentJournal.vaultName = [string]$vault.Name
+            $CurrentJournal.vaultGuid = [string]$vault.GetGUID()
+            $CurrentJournal.evidencePath = $evidencePath
+            [void](Save-Journal $CurrentJournal)
+        }
+    }
+    $snapshot = $null
+    try {
+        $snapshot = Get-ProvisioningSnapshot $adapter
+    } catch {
+        Add-Error 'E_API_READ' 'The provisioning adapter could not read the before-state.' 'securityChanges'
+        return
+    }
+    $preflightError = Get-ProvisioningFirstPassError $Plan $snapshot $apiFields $ExpectedVaultName $ExpectedVaultGuid.ToString() $ProvisioningProfile
+    if ($null -ne $preflightError) {
+        Add-Error $preflightError.code $preflightError.message $preflightError.where
+        return
+    }
+    $evidenceSource = Get-ProvisioningLiveEvidenceSource $vault $snapshot
+    $evidencePath = $attemptPaths.evidence
+    try {
+        [void](Write-ProvisioningEvidenceFile $evidencePath $evidenceSource)
+    } catch {
+        Add-Error 'E_EVIDENCE_WRITE' 'The before-apply evidence could not be written. No provisioning write was made.' 'evidence'
+        return
+    }
+    if (-not $ApprovalFile) {
+        Add-Error 'E_NOT_APPROVED' 'A valid bridge-approve.ps1 apply approval is required.' 'approval'
+        return
+    }
+    $approval = Use-ApprovalFile 'apply' $result.planId ([string]$Plan.fingerprint)
+    if ($null -eq $approval) { return }
+
+    $applyResult = if ($ProvisioningProfile -ceq 'PersonGroup') {
+        Invoke-PersonGroupApplyWithAdapter $Plan $adapter $apiFields
+    } else { Invoke-ProvisioningApplyWithAdapter $Plan $adapter $apiFields }
+    $journal = $applyResult.journal
+    $journal.vaultName = [string]$vault.Name
+    $journal.vaultGuid = [string]$vault.GetGUID()
+    $journal.evidencePath = $evidencePath
+    if ($journal.entries.Count -gt 0) { [void](Save-Journal $journal) }
+    $result.provisioning = [ordered]@{
+        ok = [bool]$applyResult.ok
+        status = [string]$journal.status
+        writtenCount = @($applyResult.written).Count
+        errors = @($applyResult.errors | ForEach-Object {
+            [ordered]@{ code = [string]$_.code; message = [string]$_.message; where = [string]$_.where }
+        })
+    }
+    $result.summary = [ordered]@{
+        loginCreatedCount = @($journal.entries | Where-Object {
+            $_.kind -ceq 'login' -and $_.action -ceq 'create' -and $_.bridgeCreated -eq $true
+        }).Count
+        vaultUserCreatedCount = @($journal.entries | Where-Object {
+            $_.kind -ceq 'vaultUser' -and $_.action -ceq 'create' -and $_.bridgeCreated -eq $true
+        }).Count
+        status = [string]$journal.status
+        evidenceFile = [IO.Path]::GetFileName($evidencePath)
+    }
+    if ($ProvisioningProfile -ceq 'PersonGroup') {
+        $result.summary['groupCreatedCount'] = @($journal.entries | Where-Object {
+            $_.kind -ceq 'group' -and $_.action -ceq 'create' -and $_.bridgeCreated -eq $true
+        }).Count
+        $result.summary['membershipAddedCount'] = @($journal.entries | Where-Object {
+            $_.kind -ceq 'membership' -and $_.action -ceq 'add' -and $_.bridgeCreated -eq $true
+        }).Count
+    }
+    foreach ($errorItem in @($applyResult.errors)) {
+        Add-Error ([string]$errorItem.code) ([string]$errorItem.message) ([string]$errorItem.where)
+    }
+    $result.auditFolder = [IO.Path]::GetDirectoryName((Get-JournalPath $Id))
+}
+
 function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
     $result.command = 'apply'
     $result.dryRun = -not $DoApply
@@ -1135,6 +1448,15 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
     $plan = Get-StoredPlan $Id
     $result.vault = [string]$plan.target.vaultName
     if (-not (Test-PlanTarget $plan)) { return }
+    if (@(Get-ProvisioningPlanItems $plan).Count -gt 0) {
+        Assert-UserGroupApplyGuard $plan
+        if (-not $DoApply) {
+            Add-Error 'E_PROVISIONING_APPLY_REQUIRED' 'The guarded first pass requires -Apply and a bridge-approve.ps1 approval.' 'apply'
+            return
+        }
+        Invoke-ProvisioningLiveApply $Id $plan
+        return
+    }
     Assert-UserGroupApplyGuard $plan
     if ($null -ne (Get-Journal $Id)) {
         Add-Error 'E_PLAN_STALE' 'This plan was already applied (journal exists); nothing written. Make a fresh plan.' 'journal'
@@ -1603,6 +1925,11 @@ function Invoke-RollbackPlan([string]$Id, [bool]$DoApply) {
         Add-Error 'E_VAULT_NOT_ALLOWED' "The journal target must be $ExpectedVaultName with its recorded GUID." 'journal'
         return
     }
+    if (@(Get-ProvisioningJournalEntries $journal | Where-Object { $_.kind -in @('login', 'vaultUser') }).Count -gt 0) {
+        Invoke-ProvisioningLiveRollback $Id $journal $DoApply
+        return
+    }
+    Assert-UserGroupRollbackGuard $journal
     $vault = (Connect-BridgeVault).Vault
     if (-not (Test-ConnectedVault $vault 'target')) { return }
     $result.counts.before = Get-Counts $vault
@@ -1752,12 +2079,197 @@ function Add-RollbackSummary($Vault, $Journal, $Stop) {
     }
 }
 
+function Invoke-ProvisioningLiveReadback([string]$Id, $Journal) {
+    Assert-UserGroupReadbackGuard $Journal
+    $result.command = 'readback'
+    $result.planId = ConvertTo-PlanGuid $Id
+    $result.vault = [string]$Journal.vaultName
+    $guid = [guid]::Empty
+    if ($Journal.vaultName -cne $ExpectedVaultName -or
+        -not [guid]::TryParse([string]$Journal.vaultGuid, [ref]$guid) -or $guid -ne $ExpectedVaultGuid) {
+        Add-Error 'E_VAULT_NOT_ALLOWED' 'The journal target does not match testVault and its recorded GUID.' 'journal'
+        return
+    }
+    $docsDirectory = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\docs'))
+    $evidencePath = Get-ProvisioningLatestEvidencePath $docsDirectory $result.planId
+    $connection = Connect-BridgeVault
+    if (-not (Test-ConnectedVault $connection.Vault 'target')) { return }
+    $adapter = New-ProvisioningRecoveryAdapter (New-ProvisioningMFilesAdapter $connection.Server $connection.Vault)
+    $recovery = if ($Journal.rollbackOperation -ceq 'disable' -or
+        @($Journal.entries | Where-Object { $_.rollbackStatus -in @('disabled', 'alreadyDisabled') }).Count -gt 0) {
+        if ($ProvisioningProfile -ceq 'PersonGroup') {
+            Invoke-PersonGroupDisabledReadback $Journal $adapter
+        } else { Invoke-ProvisioningDisabledReadbackWithAdapter $Journal $adapter }
+    } else { Invoke-ProvisioningReadbackWithAdapter $Journal $adapter }
+    Add-ProvisioningRecoveryResult $recovery 'readback'
+    $result.provisioning.evidenceFile = [IO.Path]::GetFileName($evidencePath)
+    $result.dryRun = $true
+}
+
+function Invoke-ProvisioningLegacyLiveRollback([string]$Id, $Journal, [bool]$DoApply) {
+    Assert-UserGroupRollbackGuard $Journal
+    $result.command = 'rollback'
+    $result.planId = ConvertTo-PlanGuid $Id
+    $result.vault = [string]$Journal.vaultName
+    $docsDirectory = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\docs'))
+    $evidencePath = Get-ProvisioningLatestEvidencePath $docsDirectory $result.planId
+    if (-not $DoApply) {
+        $result.dryRun = $true
+        $result.provisioning = [ordered]@{
+            status = 'dryRun'
+            entries = @(Get-ProvisioningJournalEntries $Journal | Where-Object {
+                $_.rollbackOwned -eq $true -and -not (Get-ProvisioningField $_ 'removedAt' '')
+            }).Count
+            evidenceFile = [IO.Path]::GetFileName($evidencePath)
+        }
+        Add-Warning 'W_DRY_RUN' 'Dry run: nothing was removed. Use bridge-approve.ps1 -Rollback and -Apply for the approved rollback.' 'rollback'
+        return
+    }
+    if (-not $ApprovalFile) {
+        Add-Error 'E_NOT_APPROVED' 'A valid bridge-approve.ps1 rollback approval is required.' 'approval'
+        return
+    }
+    $approval = Use-ApprovalFile 'rollback' $result.planId (Get-JournalSha256 $result.planId)
+    if ($null -eq $approval) { return }
+    $connection = Connect-BridgeVault
+    if (-not (Test-ConnectedVault $connection.Vault 'target')) { return }
+    $realAdapter = New-ProvisioningMFilesAdapter $connection.Server $connection.Vault
+    $recoveryAdapter = New-ProvisioningRecoveryAdapter $realAdapter
+    $recovery = Invoke-ProvisioningRollbackWithAdapter $Journal $recoveryAdapter
+    Add-ProvisioningRecoveryResult $recovery 'rollback'
+    $result.provisioning.evidenceFile = [IO.Path]::GetFileName($evidencePath)
+    $Journal.rollbackApproval = $approval
+    $Journal.status = [string]$recovery.status
+    $Journal.rollbackFinishedAt = [DateTime]::UtcNow.ToString('o')
+    foreach ($item in @($recovery.items | Where-Object { $_.status -in @('removed', 'alreadyAbsent') })) {
+        foreach ($entry in @($Journal.entries | Where-Object {
+            $_.kind -ceq $item.kind -and $_.sequence -eq $item.sequence
+        })) {
+            $entry.status = 'removed'
+            $entry.rollbackStatus = [string]$item.status
+            $entry.removedAt = $Journal.rollbackFinishedAt
+        }
+    }
+    [void](Save-Journal $Journal)
+    try {
+        $snapshotAdapter = New-ProvisioningApplyAdapter $realAdapter (Get-ProvisioningFirstPassApiFields) `
+            (Join-Path $PSScriptRoot '..\..\IngestionPropertiesMfiles\Interop.MFilesAPI.dll')
+        $snapshot = Get-ProvisioningSnapshot $snapshotAdapter
+        if ($null -eq $snapshot) { throw (New-BridgeError 'E_API_READ' 'The after-rollback snapshot is incomplete.') }
+        $source = Get-ProvisioningLiveEvidenceSource $connection.Vault $snapshot
+        $evidence = Write-ProvisioningEvidenceFile $evidencePath $null $source
+        $result.provisioning.evidenceComparison = $evidence.comparison
+    } catch {
+        Add-Error 'E_EVIDENCE_WRITE' 'After-rollback evidence could not be written.' 'evidence'
+    }
+    $result.dryRun = $false
+    $result.auditFolder = [IO.Path]::GetDirectoryName((Get-JournalPath $Id))
+}
+
+function Invoke-ProvisioningLiveRollback([string]$Id, $Journal, [bool]$DoApply) {
+    Assert-UserGroupRollbackGuard $Journal
+    $result.command = 'rollback'
+    $result.planId = ConvertTo-PlanGuid $Id
+    $result.vault = [string]$Journal.vaultName
+    $docsDirectory = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\docs'))
+    $evidencePath = Get-ProvisioningLatestEvidencePath $docsDirectory $result.planId
+    if (-not $DoApply) {
+        $result.dryRun = $true
+        $result.provisioning = @{
+            status = 'dryRun'
+            operation = 'disable'
+            entries = @($Journal.entries | Where-Object { $_.rollbackOwned -eq $true -and $_.rollbackStatus -notin @('disabled', 'alreadyDisabled') }).Count
+            evidenceFile = [IO.Path]::GetFileName($evidencePath)
+        }
+        if ($ProvisioningProfile -ceq 'PersonGroup') {
+            $result.provisioning.operation = 'personGroup'
+            $result.provisioning['membershipsToRemove'] = @($Journal.entries | Where-Object {
+                $_.kind -ceq 'membership' -and $_.rollbackOwned -eq $true -and $_.rollbackStatus -cne 'removed'
+            }).Count
+            $result.provisioning['groupsToRetain'] = @($Journal.entries | Where-Object kind -CEQ 'group').Count
+            $result.provisioning['accountsToDisable'] = @($Journal.entries | Where-Object {
+                $_.kind -in @('login', 'vaultUser') -and $_.rollbackOwned -eq $true -and
+                $_.rollbackStatus -notin @('disabled', 'alreadyDisabled')
+            }).Count
+        }
+        Add-Warning 'W_DRY_RUN' 'Dry run: owned person accounts would be disabled, never deleted.' 'rollback'
+        return
+    }
+    if (-not $ApprovalFile) { Add-Error 'E_NOT_APPROVED' 'A rollback approval is required.' 'approval'; return }
+    $approval = Use-ApprovalFile 'rollback' $result.planId (Get-JournalSha256 $result.planId)
+    if ($null -eq $approval) { return }
+    $connection = Connect-BridgeVault
+    if (-not (Test-ConnectedVault $connection.Vault 'target')) { return }
+    $realAdapter = New-ProvisioningMFilesAdapter $connection.Server $connection.Vault
+    $adapter = New-ProvisioningDisableAdapter $realAdapter
+    if ($ProvisioningProfile -ceq 'PersonGroup') {
+        $realAdapter = New-ProvisioningMFilesAdapter $connection.Server $connection.Vault -ProvisioningProfile PersonGroup
+        $adapter = New-ProvisioningDisableAdapter $realAdapter -PersonGroup
+    }
+    $adapter['RecordCompletion'] = {
+        param($Entry, [string]$Status)
+        $Entry.rollbackStatus = $Status
+        if ($Status -in @('disabled', 'alreadyDisabled')) {
+            if (-not (Get-ProvisioningField $Entry 'disabledAt')) { $Entry.disabledAt = [DateTime]::UtcNow.ToString('o') }
+        } elseif ($Status -ceq 'removed') {
+            $Entry.removedAt = [DateTime]::UtcNow.ToString('o')
+        }
+        [void](Save-Journal $Journal)
+    }
+    if ($ProvisioningProfile -ceq 'PersonGroup') {
+        $journalToCheckpoint = $Journal
+        $saveCheckpoint = ${function:Save-Journal}
+        $adapter['RecordCompletion'] = {
+            param($Entry, [string]$Status)
+            $Entry.rollbackStatus = $Status
+            if ($Status -in @('disabled', 'alreadyDisabled')) {
+                if (-not (Get-ProvisioningField $Entry 'disabledAt')) { $Entry.disabledAt = [DateTime]::UtcNow.ToString('o') }
+            } elseif ($Status -ceq 'removed') { $Entry.removedAt = [DateTime]::UtcNow.ToString('o') }
+            [void](& $saveCheckpoint $journalToCheckpoint)
+        }.GetNewClosure()
+    }
+    $Journal.rollbackOperation = 'disable'
+    $recovery = if ($ProvisioningProfile -ceq 'PersonGroup') {
+        Invoke-PersonGroupRollbackWithAdapter $Journal $adapter
+    } else { Invoke-ProvisioningDisableRollbackWithAdapter $Journal $adapter }
+    Add-ProvisioningRecoveryResult $recovery 'rollback'
+    $result.provisioning.evidenceFile = [IO.Path]::GetFileName($evidencePath)
+    $Journal.rollbackApproval = $approval
+    $Journal.status = $recovery.status
+    $Journal.rollbackFinishedAt = [DateTime]::UtcNow.ToString('o')
+    foreach ($item in @($recovery.items | Where-Object { $_.status -in @('disabled', 'alreadyDisabled') })) {
+        foreach ($entry in @($Journal.entries | Where-Object { $_.kind -ceq $item.kind -and $_.sequence -eq $item.sequence })) {
+            $entry.rollbackStatus = $item.status
+            if (-not (Get-ProvisioningField $entry 'disabledAt')) { $entry.disabledAt = $Journal.rollbackFinishedAt }
+        }
+    }
+    [void](Save-Journal $Journal)
+    try {
+        $snapshotAdapter = New-ProvisioningApplyAdapter $realAdapter (Get-ProvisioningFirstPassApiFields) `
+            (Join-Path $PSScriptRoot '..\..\IngestionPropertiesMfiles\Interop.MFilesAPI.dll')
+        $snapshot = Get-ProvisioningSnapshot $snapshotAdapter
+        if ($null -eq $snapshot) { throw 'Snapshot is incomplete.' }
+        $source = Get-ProvisioningLiveEvidenceSource $connection.Vault $snapshot
+        $evidence = Write-ProvisioningEvidenceFile $evidencePath $null $source $Journal
+        $result.provisioning.evidenceComparison = $evidence.comparison
+        if ($evidence.comparison.different -gt 0) {
+            Add-Error 'E_EVIDENCE_DIFFERENT' 'After-disable evidence differs from the baseline and the owned disabled identities.' 'evidence'
+        }
+    } catch { Add-Error 'E_EVIDENCE_WRITE' 'After-disable evidence could not be written.' 'evidence' }
+    $result.dryRun = $false
+}
+
 function Invoke-ReadbackPlan([string]$Id) {
     $result.command = 'readback'
     $result.dryRun = $true
     $result.planId = ConvertTo-PlanGuid $Id
     $journal = Get-Journal $Id
     if ($null -eq $journal) { Add-Error 'E_NOT_OURS' 'No journal for this plan.' 'journal'; return }
+    if (@(Get-ProvisioningJournalEntries $journal | Where-Object { $_.kind -in @('login', 'vaultUser') }).Count -gt 0) {
+        Invoke-ProvisioningLiveReadback $Id $journal
+        return
+    }
+    Assert-UserGroupReadbackGuard $journal
     $result.vault = [string]$journal.vaultName
     $plan = Get-StoredPlan $Id
     if (-not (Test-PlanTarget $plan)) { return }
@@ -1784,6 +2296,12 @@ function Invoke-StatusCheck {
 
 function Invoke-Main {
     if ($PSVersionTable.PSVersion.Major -lt 7) { throw (New-BridgeError 'E_API' 'PowerShell 7 is required.') }
+    if ($ProvisioningProfile -ceq 'PersonGroup' -and (-not $OpenProvisioningGuard -or $Status)) {
+        throw (New-BridgeError 'E_PROVISIONING_GUARD_REQUIRED' 'PersonGroup requires -OpenProvisioningGuard and an apply, readback or rollback mode.')
+    }
+    if ($OpenProvisioningGuard -and -not (Test-ProvisioningInteractiveConsole)) {
+        throw (New-BridgeError 'E_PROVISIONING_GUARD_INTERACTIVE' 'The provisioning guard requires an interactive PowerShell 7 console.')
+    }
     $modes = @(@($PlanId, $Rollback, $Readback) | Where-Object { $_ })
     if ($Status) {
         if ($modes.Count -gt 0 -or $Apply -or $ApprovalFile) { throw (New-BridgeError 'E_SCHEMA' '-Status is read-only and takes no other mode, -Apply or -ApprovalFile.') }
@@ -1799,12 +2317,22 @@ function Invoke-Main {
 }
 
 try {
-    Invoke-Main
+    $typedGuardVault = ''
+    if ($OpenProvisioningGuard) {
+        if (-not (Test-ProvisioningInteractiveConsole)) {
+            throw (New-BridgeError 'E_PROVISIONING_GUARD_INTERACTIVE' 'The provisioning guard requires an interactive PowerShell 7 console.')
+        }
+        $typedGuardVault = Read-Host 'Type testVault to open the provisioning guard for this command'
+    }
+    Invoke-ProvisioningGuardScope $OpenProvisioningGuard.IsPresent (Test-ProvisioningInteractiveConsole) $typedGuardVault {
+        Invoke-Main
+    }
 } catch {
     $code = $_.Exception.Data['Code']
     if (-not $code) { $code = 'E_API' }
     Add-Error $code $_.Exception.Message $result.command
 } finally {
+    $script:ProvisioningGuardOpen = $false
     Complete-Approval ($result.errors.Count -eq 0)
 }
 Finish-Result

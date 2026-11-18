@@ -129,6 +129,37 @@ if ($blueprint['workflows'] -is [array]) {
     if (@($result.errors | Where-Object { $_.code -ceq 'E_ENTRY_TRANSITION_INVALID' }).Count -gt 0) { Finish-Result }
 }
 
+if ($blueprint.Contains('peopleToProvision')) {
+    $people = $blueprint['peopleToProvision']
+    if ($people -isnot [array]) {
+        Add-Error 'E_SCHEMA' 'peopleToProvision must be an array.' 'peopleToProvision'
+        Finish-Result
+    }
+    $seenPeople = @{}
+    for ($index = 0; $index -lt $people.Count; $index++) {
+        $person = $people[$index]
+        if ($person -isnot [System.Collections.IDictionary] -or $person.Count -ne 1 -or
+            -not $person.Contains('name') -or $person['name'] -isnot [string] -or
+            [string]::IsNullOrWhiteSpace([string]$person['name']) -or
+            ([string]$person['name'] -notmatch '^\s*\S+(?:\s+\S+)+\s*$')) {
+            Add-Error 'E_SCHEMA' "peopleToProvision entry $index must contain only a person name with at least two words." 'peopleToProvision'
+            Finish-Result
+        }
+        $personName = Normalize-BridgeName ([string]$person['name'])
+        $personKey = Get-BridgeNameKey $personName
+        if ($seenPeople.ContainsKey($personKey)) {
+            Add-Error 'E_DUPLICATE' "Duplicate person name '$personName'." 'peopleToProvision'
+        } else {
+            $seenPeople[$personKey] = $true
+        }
+    }
+}
+
+if ($blueprint.Contains('usersAndGroups') -and $null -eq $blueprint['usersAndGroups']) {
+    $blueprint['usersAndGroups'] = @()
+    $raw = ConvertTo-Json -InputObject $blueprint -Depth 100
+}
+
 try {
     $schemaPath = Join-Path $PSScriptRoot '..\schema\blueprint-1.0.schema.json'
     $valid = Test-Json -Json $raw -SchemaFile $schemaPath -ErrorAction Stop
@@ -265,31 +296,56 @@ foreach ($workflow in $blueprint['workflows']) {
 
 if ($blueprint.Contains('usersAndGroups')) {
     $seenGroups = @{}
-    foreach ($declaration in $blueprint['usersAndGroups']) {
-        $groupName = Normalize-BridgeName ([string]$declaration['group'])
-        $groupKey = Get-BridgeNameKey $groupName
-        $where = "usersAndGroups.$groupName"
-        if ($seenGroups.ContainsKey($groupKey)) {
-            Add-Error 'E_DUPLICATE' "Duplicate user group '$groupName'." 'usersAndGroups'
-        } else {
-            $seenGroups[$groupKey] = $true
-        }
-        $result.items.Add([ordered]@{
-            kind = 'userGroup'; key = $groupName; name = $groupName; action = 'none'; reason = 'offline check'
-        })
-        $seenMembers = @{}
-        foreach ($memberNameValue in $declaration['members']) {
-            $memberName = Normalize-BridgeName ([string]$memberNameValue)
-            $memberKey = Get-BridgeNameKey $memberName
-            if ($seenMembers.ContainsKey($memberKey)) {
-                Add-Error 'E_DUPLICATE' "Duplicate member '$memberName' in user group '$groupName'." "$where.members"
+    $declarations = $blueprint['usersAndGroups']
+    if ($declarations -isnot [array]) {
+        Add-Error 'E_SCHEMA' 'usersAndGroups must be an array.' 'usersAndGroups'
+    } else {
+        foreach ($declaration in $declarations) {
+            if ($declaration -isnot [System.Collections.IDictionary]) {
+                Add-Error 'E_SCHEMA' 'Each usersAndGroups entry must be an object.' 'usersAndGroups'
+                continue
+            }
+            if (-not $declaration.Contains('group') -or $declaration.group -isnot [string] -or
+                [string]::IsNullOrWhiteSpace([string]$declaration.group)) {
+                Add-Error 'E_SCHEMA' 'Each usersAndGroups entry must have a nonempty group name.' 'usersAndGroups.group'
+                continue
+            }
+            if (-not $declaration.Contains('members') -or $declaration.members -isnot [array]) {
+                Add-Error 'E_SCHEMA' 'Each usersAndGroups entry must have a members array.' 'usersAndGroups.members'
+                continue
+            }
+            if ($declaration.Contains('membersComplete') -and $declaration.membersComplete -isnot [bool]) {
+                Add-Error 'E_SCHEMA' 'membersComplete must be a Boolean when supplied.' 'usersAndGroups.membersComplete'
+            }
+            $groupName = Normalize-BridgeName ([string]$declaration['group'])
+            $groupKey = Get-BridgeNameKey $groupName
+            $where = "usersAndGroups.$groupName"
+            if ($seenGroups.ContainsKey($groupKey)) {
+                Add-Error 'E_DUPLICATE' "Duplicate user group '$groupName'." 'usersAndGroups'
             } else {
-                $seenMembers[$memberKey] = $true
+                $seenGroups[$groupKey] = $true
             }
             $result.items.Add([ordered]@{
-                kind = 'userGroupMember'; key = "$groupName/$memberName"; name = $memberName
-                action = 'none'; reason = "offline check; group=$groupName"
+                kind = 'userGroup'; key = $groupName; name = $groupName; action = 'none'; reason = 'offline check'
             })
+            $seenMembers = @{}
+            foreach ($memberNameValue in $declaration['members']) {
+                if ($memberNameValue -isnot [string] -or [string]::IsNullOrWhiteSpace([string]$memberNameValue)) {
+                    Add-Error 'E_SCHEMA' 'Each member must be a nonempty user name.' "$where.members"
+                    continue
+                }
+                $memberName = Normalize-BridgeName ([string]$memberNameValue)
+                $memberKey = Get-BridgeNameKey $memberName
+                if ($seenMembers.ContainsKey($memberKey)) {
+                    Add-Error 'E_DUPLICATE' "Duplicate member '$memberName' in user group '$groupName'." "$where.members"
+                } else {
+                    $seenMembers[$memberKey] = $true
+                }
+                $result.items.Add([ordered]@{
+                    kind = 'userGroupMember'; key = "$groupName/$memberName"; name = $memberName
+                    action = 'none'; reason = "offline check; group=$groupName"
+                })
+            }
         }
     }
 }

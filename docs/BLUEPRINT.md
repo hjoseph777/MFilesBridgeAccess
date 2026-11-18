@@ -34,15 +34,51 @@ within the whole blueprint. Malformed entry objects, duplicate names, or an
 unknown target return `E_ENTRY_TRANSITION_INVALID`. The field is manual-only;
 it has no alias or automatic-mode property. The API's no-state value is an
 unverified candidate, and entry-transition apply remains guarded closed.
+Optional `peopleToProvision` entries contain only a person's full name, with at
+least a first and last name: `{ "name": "Ada Example" }`. The login identifier
+is calculated from the first and last initials in lowercase during planning;
+blueprints must not contain login identifiers or credentials. Existing server
+logins are reused only. A missing login fails the plan with
+`E_LOGIN_NOT_FOUND`; login creation belongs to D58 step 3. Vault users are
+planned as `Create` when absent or `Skip` when the exact user/login association
+already exists. An existing user associated with a different login requires an
+update and fails with `E_USER_UPDATE_DEFERRED`; vault-user `Update` is deferred.
+This step does not calculate or display a temporary value.
+
+Detached vault users (D58 steps 9f and 9g) have no login association.
+Classification applies only to the login-association read for one user ID.
+Any exception-chain level with HRESULT `0x8004000B` identifies this condition.
+Step 9g also accepts the exact token `(0x8004000B)` within the first 600 characters of any chain message.
+This message-token fallback is a deliberate compromise until diagnostic evidence confirms or removes it.
+Provisioning inventory retains the user's display name with `detached: true` and `association: null`.
+The planner emits `W_DETACHED_USER_PRESENT` once per user, up to ten warnings.
+A detached user cannot satisfy a person or login-association match.
+A case-insensitive person-name collision gives `E_VAULT_USER_NAME_CONFLICT` and refuses the whole plan.
+A detached display name equal only to the calculated login follows the existing server-login and person-name rules.
+The bridge does not adopt, disable, or delete detached users.
+Snapshots and readback retain the detached flag.
+Other association errors still fail the read.
+Planner error messages remove encoded `<bin>` blocks, collapse whitespace to one line, and keep the first 400 characters.
+HRESULT tokens outside removed blocks remain readable within that limit.
+
 Optional `usersAndGroups` entries follow the PRD shape
-`{ "group": "<group name>", "members": ["<existing vault-user name>"] }`.
-Member names are resolved only against the vault user-list `Name`; login names,
-IDs, aliases, credentials, and user creation are outside this capability. Missing
-or ambiguous members fail planning with `E_MEMBER_NOT_FOUND` listing every
-unresolved name. Ambiguous existing group names fail with
-`E_USER_GROUP_AMBIGUOUS`. The plan exposes a `SECURITY CHANGES` section with
-separate group and membership `REUSE`/`CREATE` counts. User-group apply remains
-guarded closed pending a separately approved live spike.
+`{ "group": "<group name>", "members": ["<vault-user name>"] }`.
+The checker and planner treat an absent, null, or empty `usersAndGroups` as an empty list.
+A string or object still returns `E_SCHEMA`.
+The checker normalizes null before schema validation.
+An absent `peopleToProvision` means no person.
+Explicit null `peopleToProvision` remains `E_SCHEMA`.
+`membersComplete` is an optional Boolean. When true, `members` is the complete
+desired list and the plan includes `Remove` for existing members omitted from
+that list. When false or absent, the list is additive: the plan includes only
+`Add` and `Retain`, never `Remove`. A group member resolves uniquely to either
+a name in `peopleToProvision` or an existing vault-user name; missing or
+ambiguous names fail planning with `E_MEMBER_NOT_FOUND`. Ambiguous existing
+group names fail with `E_USER_GROUP_AMBIGUOUS`. The plan exposes a
+`SECURITY CHANGES` section with login `Reuse`, vault-user `Create`/`Skip`,
+group `Skip`/`Create`, and membership `Add`/`Remove`/`Retain` dispositions.
+User provisioning and user-group apply, readback, and rollback remain guarded
+closed pending a separately approved live spike.
 
 Names and aliases are trimmed and normalized to Unicode NFC for matching,
 fingerprints, COM create arguments, and readback. Matching is ordinal and
@@ -122,17 +158,18 @@ The following is illustrative test data, not an approved blueprint.
     "workflow": "Example Workflow", "workflowMode": "default",
     "source": "Derived", "evidence": "Requirements 1"
   }],
+  "peopleToProvision": [{ "name": "Ada Example" }],
   "usersAndGroups": [{
     "group": "Example Reviewers",
-    "members": ["Example Person"]
+    "members": ["Ada Example"]
   }]
 }
 ```
 
-`usersAndGroups` is optional. Its omission leaves existing blueprints unchanged.
-This section is an offline planning capability only; it does not create users
-or logins, and apply is refused until the separate live spike is approved and
-verified.
+Both `peopleToProvision` and `usersAndGroups` are optional. Their omission
+leaves existing blueprints unchanged. This section is an offline planning
+capability only; it does not create users or logins, and apply is refused until
+the separate live spike is approved and verified.
 
 An automatic transition may use the legacy `condition` fields: for example,
 `"condition": {"property": "Amount", "operator": ">=", "value": 5000}`,

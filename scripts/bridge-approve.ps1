@@ -1,6 +1,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$PlanId,
-    [switch]$Rollback
+    [switch]$Rollback,
+    [switch]$OpenProvisioningGuard,
+    [ValidateSet('FirstPass', 'PersonGroup')][string]$ProvisioningProfile = 'FirstPass'
 )
 
 # Human approval for one apply or rollback of one plan on testVault.
@@ -24,7 +26,24 @@ function Stop-Approval([string]$Code, [string]$Message) {
 }
 
 function Invoke-BridgeJson([string]$Script, [string[]]$Arguments) {
-    $output = & $Pwsh -NoProfile -File (Join-Path $PSScriptRoot $Script) @Arguments -Json
+    if ($Script -ceq 'bridge-apply.ps1' -and $Arguments -contains '-OpenProvisioningGuard') {
+        # Keep the guard prompt in this console, without redirecting a child process's stdout.
+        $personGroupArguments = $Arguments.Count -eq 5 -and $Arguments[3] -ceq '-ProvisioningProfile' -and
+            $Arguments[4] -ceq 'PersonGroup'
+        if (($Arguments.Count -ne 3 -and -not $personGroupArguments) -or $Arguments[0] -cne '-Rollback' -or
+            $Arguments[2] -cne '-OpenProvisioningGuard') {
+            Stop-Approval 'E_SCHEMA' 'Guarded approval requires -Rollback <planId> -OpenProvisioningGuard.'
+        }
+        $guardedParameters = @{
+            Rollback = $Arguments[1]
+            OpenProvisioningGuard = $true
+            Json = $true
+        }
+        if ($personGroupArguments) { $guardedParameters.ProvisioningProfile = 'PersonGroup' }
+        $output = & (Join-Path $PSScriptRoot $Script) @guardedParameters
+    } else {
+        $output = & $Pwsh -NoProfile -File (Join-Path $PSScriptRoot $Script) @Arguments -Json
+    }
     try { return (($output -join "`n") | ConvertFrom-Json -AsHashtable) }
     catch { Stop-Approval 'E_API' "$Script returned no valid JSON." }
 }
@@ -41,6 +60,9 @@ function Write-Counts([string]$Label, $Counts) {
 }
 
 if ($PSVersionTable.PSVersion.Major -lt 7) { Stop-Approval 'E_API' 'PowerShell 7 is required.' }
+if ($ProvisioningProfile -ceq 'PersonGroup' -and -not $OpenProvisioningGuard) {
+    Stop-Approval 'E_PROVISIONING_GUARD_REQUIRED' 'PersonGroup requires -OpenProvisioningGuard.'
+}
 $nonInteractive = @([Environment]::GetCommandLineArgs() | Where-Object { $_ -ieq '-NonInteractive' -or $_ -ieq '-noni' }).Count -gt 0
 if ([Console]::IsInputRedirected -or -not [Environment]::UserInteractive -or $nonInteractive) {
     Stop-Approval 'E_NOT_APPROVED' 'bridge-approve.ps1 must be run by a person in an interactive console.'
@@ -56,8 +78,12 @@ $approval = [ordered]@{
     approvalId = [guid]::NewGuid().ToString(); planId = $id; action = $action
     vaultName = $ExpectedVaultName; vaultGuid = $ExpectedVaultGuid.ToString('B').ToUpperInvariant()
 }
+if ($ProvisioningProfile -ceq 'PersonGroup') { $approval.provisioningProfile = 'PersonGroup' }
 
 Write-Output "Approval request: $action of plan $id"
+if ($ProvisioningProfile -ceq 'PersonGroup') {
+    Write-Output 'PersonGroup profile: remove only the owned membership on rollback; retain the empty group; disable owned accounts. Never delete an account.'
+}
 if ($action -ceq 'apply') {
     if (-not (Test-Path -LiteralPath $planPath -PathType Leaf)) { Stop-Approval 'E_PLAN_STALE' "Plan $id was not found in local\plans." }
     if (Test-Path -LiteralPath $journalPath) { Stop-Approval 'E_PLAN_STALE' 'This plan was already applied (journal exists). Make a fresh plan.' }
@@ -83,20 +109,50 @@ if ($action -ceq 'apply') {
 } else {
     if (-not (Test-Path -LiteralPath $journalPath -PathType Leaf)) { Stop-Approval 'E_NOT_OURS' 'No journal for this plan; nothing to roll back.' }
     $journal = Get-Content -LiteralPath $journalPath -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+    if ($journal.provisioningProfile -ceq 'PersonGroup' -and $ProvisioningProfile -cne 'PersonGroup') {
+        Stop-Approval 'E_PROVISIONING_PROFILE_REQUIRED' 'This journal requires -ProvisioningProfile PersonGroup.'
+    }
     if (-not (Test-Target ([string]$journal.vaultName) ([string]$journal.vaultGuid))) { Stop-Approval 'E_VAULT_NOT_ALLOWED' "The journal target must be $ExpectedVaultName with its GUID." }
+    if (-not $OpenProvisioningGuard -and @($journal.entries | Where-Object { $_.kind -in @('login', 'vaultUser') }).Count -gt 0) {
+        Stop-Approval 'E_PROVISIONING_GUARD_REQUIRED' 'Provisioning rollback approval requires -OpenProvisioningGuard. Run again with that switch and type testVault at the guard prompt.'
+    }
     $approval.journalId = $id
     $approval.journalSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([IO.File]::ReadAllBytes($journalPath))).ToLowerInvariant()
     Write-Output "journal status: $($journal.status)"
-    Write-Output 'journal entries by kind (rollback true, not yet removed):'
-    @($journal.entries | Where-Object { $_.rollback -and -not ($_.Contains('removedAt') -and $_.removedAt) }) |
-        Group-Object { [string]$_.kind } | Sort-Object Name | ForEach-Object { Write-Output ("  {0}: {1}" -f $_.Name, $_.Count) }
+    Write-Output 'journal entries by kind and rollbackOwned (not yet removed):'
+    $pendingEntries = @(
+        foreach ($entry in @($journal.entries)) {
+            if ($entry.Contains('removedAt') -and $entry.removedAt) { continue }
+            if ($entry.rollbackStatus -in @('disabled', 'alreadyDisabled', 'removed', 'retained')) { continue }
+            if ($entry.kind -notin @('login', 'vaultUser') -and -not $entry.rollback -and
+                -not ($ProvisioningProfile -ceq 'PersonGroup' -and $entry.rollbackOwned -eq $true)) { continue }
+            [pscustomobject]@{
+                kind = [string]$entry.kind
+                rollbackOwned = if ($entry.Contains('rollbackOwned')) { [bool]$entry.rollbackOwned } else { [bool]$entry.rollback }
+            }
+        }
+    )
+    $pendingEntries | Group-Object kind, rollbackOwned | Sort-Object Name | ForEach-Object {
+        Write-Output ("  {0}: {1}; rollbackOwned={2}" -f $_.Group[0].kind, $_.Count, $_.Group[0].rollbackOwned)
+    }
     Write-Output 'Rollback dry run (read-only)...'
-    $dry = Invoke-BridgeJson 'bridge-apply.ps1' @('-Rollback', $id)
+    $dryArguments = @('-Rollback', $id)
+    if ($OpenProvisioningGuard) { $dryArguments += '-OpenProvisioningGuard' }
+    if ($ProvisioningProfile -ceq 'PersonGroup') { $dryArguments += @('-ProvisioningProfile', 'PersonGroup') }
+    $dry = Invoke-BridgeJson 'bridge-apply.ps1' $dryArguments
     if (-not $dry.ok) {
         foreach ($e in @($dry.errors)) { Write-Output ("error: {0}; {1}" -f $e.code, $e.message) }
         Stop-Approval 'E_NOT_APPROVED' 'The rollback dry run reported errors.'
     }
-    Write-Output ("would remove: {0}" -f @($dry.items | Where-Object { $_.action -ceq 'delete' }).Count)
+    $wouldRemove = if ($dry.Contains('provisioning')) { [int]$dry.provisioning.entries } else {
+        @($dry.items | Where-Object { $_.action -ceq 'delete' }).Count
+    }
+    if ($dry.Contains('provisioning') -and $dry.provisioning.operation -ceq 'personGroup') {
+        Write-Output ("would remove owned memberships: {0}; retain groups: {1}; disable accounts: {2}" -f
+            $dry.provisioning.membershipsToRemove, $dry.provisioning.groupsToRetain, $dry.provisioning.accountsToDisable)
+    } elseif ($dry.Contains('provisioning') -and $dry.provisioning.operation -ceq 'disable') {
+        Write-Output ("would disable: {0}" -f $wouldRemove)
+    } else { Write-Output ("would remove: {0}" -f $wouldRemove) }
     Write-Output "journal sha256: $($approval.journalSha256)"
 }
 

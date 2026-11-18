@@ -152,6 +152,7 @@ Decision 0.2 (Harry, 2026-11-11): **keep them all and delete nothing.** None of 
 | O15 | `Invoice_PO_Matching-2.0.0` and `app_Refonte_V_2.0.8` packages are in `Xerox/Vault/Packages/` but not installed on either vault; no reference found | Harry | none |
 | O16 | `docs/Master_Prompt_v3.2.md` has not been reviewed against the PRD. Not blocking | Not yet scheduled | D.2, 5.1 |
 | O17 | The PRD's open questions Q1, Q4 to Q12 | Harry | Section 16 |
+| O18 | Standing requirement (Harry, 2026-11-17): write all new and changed text in these docs, reports and prompts in the ASD-STE100 style, when possible. Rules: `docs/skills.md` section 12. No approved-word-list check has run, so no compliance claim. | All authors | none |
 
 ---
 
@@ -5763,3 +5764,8753 @@ No hard stop remains. No WP4 hard stop occurred.
    - WP3: entry transition, establishing the real no-state representation, apply, readback, and rollback before any guard change.
    - WP4: group/member name semantics, security-specific approval, apply, readback, and rollback before any guard change.
 3. Keep WP5 for tomorrow. No live spike, vault command, approval, or WP5 work was performed here.
+
+### Report: WP3 read-only live-spike preparation, 2026-11-16 06:47 -05:00
+
+# Step WP3 follow-up: Read-only entry-transition inventory script
+
+| # | Check | Result (PASS / FAIL / REFUSED / NOT RUN) | Evidence |
+|---|---|---|---|
+| 1 | Script created | PASS | `scripts\spikes\read-entry-transitions.ps1` enumerates workflows, states, and transitions in `testVault`. |
+| 2 | Read-only scope | PASS | Source uses connection/login and read operations only; no vault write method is called. Source scan for mutation calls found no matches. |
+| 3 | PowerShell parser | PASS | PowerShell 7 `Parser::ParseFile` reported zero errors. |
+| 4 | ASCII check | PASS | `pwsh -NoProfile -File scripts\check-ascii.ps1` returned `OK`. |
+| 5 | Run against `testVault` | NOT RUN | Per request, this script was not run and no vault connection was made. |
+
+## Changes made
+
+Created `scripts\spikes\read-entry-transitions.ps1`. It connects to the server using the existing administrative connection pattern, resolves `testVault` by name, verifies its recorded GUID, then reads each workflow and its states and transitions. Each transition reports its name, `FromState` ID, `ToState` ID, and numeric trigger mode. A transition whose `FromState` is not among that workflow's state IDs is marked `INVALID_FROM_STATE`.
+
+Exact command for Harry to run after confirming M-Files Admin is online:
+
+```powershell
+pwsh -NoProfile -File scripts\spikes\read-entry-transitions.ps1
+```
+
+## Reflection results
+
+Existing reflection results in this progress log mark `GetWorkflowsAdmin`, `GetWorkflowAdmin`, workflow/state/transition collections, state IDs and names, and transition `Name`, `FromState`, `ToState`, and `TriggerMode` as confirmed. These members were not re-probed during this step; reflection confirmation does not establish runtime behavior.
+
+## Blockers
+
+None.
+
+## Not verified
+
+The script was not run. No live workflow inventory, entry marker, or M-Files runtime behavior was observed. It must only be run after Harry confirms M-Files Admin is online.
+
+## Needs approval
+
+Harry to confirm M-Files Admin is online, then run the exact command above and review any `INVALID_FROM_STATE` entries. No vault write or other approval is requested by this script.
+
+### Report: step 1 clarification, 2026-11-16 06:57 -05:00
+
+| # | Check | Result (PASS / FAIL / REFUSED / NOT RUN) | Evidence |
+|---|---|---|---|
+| 1 | Offline interop reflection | PASS | Loaded `Interop.MFilesAPI.dll` with PowerShell 7 reflection only; no COM object or vault connection was created. |
+| 2 | DLL no-state or entry-source symbol | PASS | No workflow entry/no-state source member, enum, or named constant was found. `IStateTransition.FromState` is an `Int32` property. |
+| 3 | Runtime marker without a workflow | NOT VERIFIED | `FromState` is a property of a transition. Harry states the baseline vault has zero workflows; no vault query was made. |
+| 4 | Existing inventory script behavior | PASS | Source review shows it enumerates transitions only inside existing workflows and labels a nonmember source ID `INVALID_FROM_STATE`; it does not identify that value as an entry source. |
+| 5 | Earlier targeted reflection | NOT RUN | The earlier WP1 reflection covered capability signatures, but did not search for a DLL no-state/entry-source constant. |
+| 6 | WP3 offline gate | PASS | `run-gate.ps1 -Package wp3` exited 0; checker 22/22 identical and planner 20/20 identical; PowerShell and MCP tests passed. |
+
+## Changes made
+
+Only this clarification report was added to `docs\PROGRESS.md`. No `.ps1`, bridge, schema, blueprint, PRD, or CLAUDE file was edited. The WP3 gate generated its new capture directory at `scripts\spikes\baselines\wp3-gate-3`.
+
+The repo constant `$EntryTransitionNoStateIdUnverified = 0` in `scripts\_mfiles-common.ps1` is code-defined. It is not a constant reflected from `Interop.MFilesAPI.dll`.
+
+## Reflection results
+
+| Member or enum | Exact type and value | Finding |
+|---|---|---|
+| `IStateTransition.FromState` | `System.Int32 {get;set}` | Signature confirmed; runtime behaviour not verified. The DLL supplies no constant value for the entry source. |
+| `MFAutoStateTransitionMode.MFASTModeNone` | `MFilesAPI.MFAutoStateTransitionMode = 0` | A trigger-mode enum value, not a no-state or entry-source marker. |
+| `MFTaskState.MFTaskStateNone` | `MFilesAPI.MFTaskState = 5` | A task-state enum value, unrelated to workflow state transitions. |
+| Workflow entry/no-state constant | Not found | Reflection does not establish that numeric `0` means an entry source. |
+
+The DLL models a transition source through `FromState`; no separate entry-source property or concept was found in the reflected workflow/state members. Existing project notes record an earlier observation of `0` as an entry marker on a prior workflow. That historical runtime observation was not reproduced here and does not establish how the current `testVault` represents it. If present, such a marker would be read from a transition's `FromState`, not from a standalone DLL constant.
+
+A DLL constant could be reflected without a workflow, but no relevant constant was found. A runtime `FromState` value cannot be read without a transition; the zero-workflow baseline provides no such transition to inspect.
+
+The earlier WP1 reflection was run for API capability signatures, including `IStateTransition.FromState` and the transition-mode enum. It did not perform the requested targeted search for a no-state/entry-source constant. This is the first targeted search recorded here.
+
+### Reflection command
+
+The first attempt piped the inline script to `pwsh -NoProfile -Command -` and emitted only the assembly identity. That output was incomplete and not used as evidence. The following PowerShell 7 invocation passed the same reflection body as the `-Command` argument and produced the output below:
+
+```powershell
+$code = @'
+$path = (Resolve-Path "IngestionPropertiesMfiles\Interop.MFilesAPI.dll").Path
+$assembly = [System.Reflection.Assembly]::LoadFrom($path)
+$flags = [System.Reflection.BindingFlags]::Public -bor [System.Reflection.BindingFlags]::Instance -bor [System.Reflection.BindingFlags]::Static
+Write-Output "ASSEMBLY: $($assembly.FullName)"
+foreach ($typeName in @("IStateTransition", "StateTransition", "IStateAdmin", "IWorkflowAdmin")) {
+    $type = $assembly.GetType("MFilesAPI.$typeName", $false)
+    if ($null -eq $type) { Write-Output "TYPE ABSENT: MFilesAPI.$typeName"; continue }
+    Write-Output "TYPE: $($type.FullName)"
+    foreach ($property in ($type.GetProperties($flags) | Where-Object { $_.Name -match "(?i)state|entry|source|workflow" })) {
+        $accessors = @(); if ($property.CanRead) { $accessors += "get" }; if ($property.CanWrite) { $accessors += "set" }
+        Write-Output ("PROPERTY: {0} {1}.{2} {{{3}}}" -f $property.PropertyType.FullName, $type.Name, $property.Name, ($accessors -join ";"))
+    }
+}
+$enums = @($assembly.GetTypes() | Where-Object { $_.IsEnum -and $_.FullName -match "(?i)state|workflow|transition|entry" })
+foreach ($type in $enums) {
+    $values = @($type.GetFields($flags) | Where-Object { $_.IsLiteral } | ForEach-Object { "{0}={1}" -f $_.Name, [System.Convert]::ToInt64($_.GetRawConstantValue()) })
+    Write-Output ("ENUM: {0}: {1}" -f $type.FullName, ($values -join ", "))
+}
+$namedConstants = @(
+    foreach ($type in $assembly.GetTypes()) {
+        foreach ($field in $type.GetFields($flags)) {
+            if ($field.IsLiteral -and $field.Name -match "(?i)(no.?state|entry|initial.?state|state.?none|none.?state)") {
+                "{0}.{1}={2}" -f $type.FullName, $field.Name, $field.GetRawConstantValue()
+            }
+        }
+    }
+)
+if ($namedConstants.Count -eq 0) { Write-Output "NO_MATCH: public literal constants named for no-state, entry, or initial-state" } else { $namedConstants | ForEach-Object { Write-Output "CONSTANT: $_" } }
+'@
+& pwsh -NoProfile -Command $code
+```
+
+Exact reflection output:
+
+```text
+ASSEMBLY: Interop.MFilesAPI, Version=7.0.0.0, Culture=neutral, PublicKeyToken=f1b4733f444f7ad0
+TYPE: MFilesAPI.IStateTransition
+PROPERTY: System.Int32 IStateTransition.FromState {get;set}
+PROPERTY: System.Int32 IStateTransition.ToState {get;set}
+TYPE: MFilesAPI.StateTransition
+TYPE: MFilesAPI.IStateAdmin
+PROPERTY: System.Int32 IStateAdmin.AutomaticStateTransitionNextState_DEPRECATED {get;set}
+PROPERTY: System.String IStateAdmin.AutomaticStateTransitionAllowedByVBScript_DEPRECATED {get;set}
+PROPERTY: System.Int32 IStateAdmin.AutomaticStateTransitionInDays_DEPRECATED {get;set}
+PROPERTY: MFilesAPI.MFAutoStateTransitionMode IStateAdmin.AutomaticStateTransitionMode_DEPRECATED {get;set}
+PROPERTY: MFilesAPI.AccessControlList IStateAdmin.StateACL {get;set}
+PROPERTY: MFilesAPI.SearchConditions IStateAdmin.AutomaticStateTransitionCriteria_DEPRECATED {get;set}
+TYPE: MFilesAPI.IWorkflowAdmin
+PROPERTY: MFilesAPI.Workflow IWorkflowAdmin.Workflow {get;set}
+PROPERTY: MFilesAPI.StatesAdmin IWorkflowAdmin.States {get;set}
+PROPERTY: MFilesAPI.StateTransitions IWorkflowAdmin.StateTransitions {get;set}
+ENUM: MFilesAPI.MFOnlineTransitionResultFlags: MFOnlineTransitionResultFlagNone=0, MFOnlineTransitionResultFlagStatusChanged=1
+ENUM: MFilesAPI.MFOfflineTransitionResultFlags: MFOfflineTransitionResultFlagNone=0, MFOfflineTransitionResultFlagStatusChanged=1, MFOfflineTransitionResultFlagLoggedOut=2
+ENUM: MFilesAPI.MFAutoStateTransitionMode: MFASTModeNone=0, MFASTModeRelativeTime=1, MFASTModeAssignmentCompleteOne=2, MFASTModeAssignmentCompleteAll=3, MFASTModeCriteriaFulfilled=4, MFASTModeAllowedByScript=5, MFASTMModeAssignmentComplete=6, MFASTModeAssignmentComplete=6, MFASTModeAssignmentRejected=7
+ENUM: MFilesAPI.MFFolderUIStateLocationType: MFFolderUIStateLocationTypeUnknown=0, MFFolderUIStateLocationTypeRootFolder=1, MFFolderUIStateLocationTypeViewFoldersContainer=2, MFFolderUIStateLocationTypePropertyFoldersContainer=3, MFFolderUIStateLocationTypeObjectsContainer=4, MFFolderUIStateLocationTypeObjectFilesContainer=5, MFFolderUIStateLocationTypeTraditionalFolder=6, MFFolderUIStateLocationTypeSearchResultsContainer=7, MFFolderUIStateLocationTypeHistoryUI=8, MFFolderUIStateLocationTypeRelationshipsUIFromTab=9, MFFolderUIStateLocationTypeCollectionMembersUI=10, MFFolderUIStateLocationTypeSubobjectsUI=11, MFFolderUIStateLocationTypeClearLocalCacheUI=12, MFFolderUIStateLocationTypeLocalTemporaryItemsContainer=15, MFFolderUIStateLocationTypeRelationshipsUIToTab=13, MFFolderUIStateLocationTypeRelationshipsUIAllTab=14
+ENUM: MFilesAPI.MFTaskState: MFTaskStateWaiting=0, MFTaskStateInProgress=1, MFTaskStateCompleted=2, MFTaskStateFailed=3, MFTaskStateCanceled=4, MFTaskStateNone=5
+CONSTANT: MFilesAPI.MFTaskState.MFTaskStateNone=5
+```
+
+## Gate results
+
+Exact command:
+
+```powershell
+pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package wp3
+```
+
+| Gate check | Result |
+|---|---|
+| ASCII checker | `OK` |
+| PowerShell parser | All gate targets parsed with zero errors, including `read-entry-transitions.ps1`. |
+| `canonical` baseline | 22 baseline, 22 current, 22 identical, 0 different. |
+| `plan-canonical` baseline | 20 baseline, 20 current, 20 identical, 0 different. |
+| WP3 PowerShell suites | Passed, including the entry-transition tests. |
+| MCP suite | Exit 0; `Ran 21 tests`; `OK (skipped=1)`. |
+| Symbolic-link creation | Skipped because Administrator privilege is unavailable; simulated link checks passed. |
+| Overall | `PASS: WP3 gate completed.` |
+
+## Blockers
+
+No blocker to this offline clarification. No live marker can be verified against a vault with no workflows, and no vault query was made.
+
+## Not verified
+
+The DLL does not identify the entry-source marker. The historical numeric `0` marker is not signature- or runtime-confirmed for the current vault. The supplied zero-workflow baseline was not independently queried. The inventory script was not run.
+
+## Needs approval
+
+No source change was made. Proposed next step: make the read-only inventory print an explicit "no workflows/transitions to inspect" status when appropriate, and identify any `FromState` outside that workflow's state IDs as an unclassified non-state source. Do not label a numeric value as an entry marker unless a live read confirms it.
+
+Question before implementation: should the next step make only that reporting change, without treating `0` as an entry marker until live evidence confirms it?
+
+### Report: step 2 approved inventory reporting change, 2026-11-16 06:57 -05:00
+
+| # | Check | Result (PASS / FAIL / REFUSED / NOT RUN) | Evidence |
+|---|---|---|---|
+| 1 | User direction | PASS | Harry answered yes to the cautious reporting change proposed in the step 1 clarification. |
+| 2 | Script change | PASS | Empty workflow list now reports `ENTRY_SOURCE_STATUS=NOT_OBSERVABLE_NO_WORKFLOWS`; empty transition lists report `NO_TRANSITIONS_TO_INSPECT`; an unmatched `FromState` is marked `SOURCE_NOT_IN_WORKFLOW_UNCLASSIFIED`. |
+| 3 | No sentinel inference | PASS | No numeric value is labelled as an entry marker. |
+| 4 | WP3 gate | PASS | Exit 0; `canonical` 22/22 identical and `plan-canonical` 20/20 identical; the entry-transition suite passed; MCP reported 21 tests and one skip. |
+| 5 | Run against `testVault` | NOT RUN | Per the hard limit, no connection or vault call was made. |
+
+## Changes made
+
+Updated `scripts\spikes\read-entry-transitions.ps1` only. It now:
+
+- Reports `ENTRY_SOURCE_STATUS=NOT_OBSERVABLE_NO_WORKFLOWS` and stops inventory processing when there are no workflows.
+- Reports `ENTRY_SOURCE_STATUS=NO_TRANSITIONS_TO_INSPECT` for a workflow with no transitions.
+- Keeps the numeric `FromState` in each transition row, but marks an ID absent from that workflow's state IDs as `SOURCE_NOT_IN_WORKFLOW_UNCLASSIFIED`. It does not interpret `0` or any other value as an entry marker.
+
+The script was not executed. Harry's command, after confirming M-Files Admin is online, remains:
+
+```powershell
+pwsh -NoProfile -File scripts\spikes\read-entry-transitions.ps1
+```
+
+No vault connection, approval-file use, PRD or CLAUDE edit, commit, `git add`, or secret handling occurred.
+
+## Reflection results
+
+No API member or signature changed. The DLL reflection findings in the step 1 clarification remain: `FromState` is `System.Int32`; a named entry-source marker was not found; runtime behavior remains unverified.
+
+## Gate results
+
+Exact command:
+
+```powershell
+pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package wp3
+```
+
+| Gate check | Result |
+|---|---|
+| ASCII checker | `OK` |
+| PowerShell parser | All gate targets parsed with zero errors, including `read-entry-transitions.ps1`. |
+| `canonical` baseline | 22 baseline, 22 current, 22 identical, 0 different. |
+| `plan-canonical` baseline | 20 baseline, 20 current, 20 identical, 0 different. |
+| PowerShell tests | Passed, including the entry-transition suite. |
+| MCP suite | Exit 0; `Ran 21 tests`; `OK (skipped=1)`. |
+| Symbolic-link creation | Skipped because Administrator privilege is unavailable; simulated link checks passed. |
+| Capture directory | `scripts\spikes\baselines\wp3-gate-4`. |
+| Overall | `PASS: WP3 gate completed.` |
+
+## Blockers
+
+None for the approved offline reporting change.
+
+## Not verified
+
+The updated script was not run and its new status lines were not observed against a live vault. Whether `FromState = 0` (or any other value) denotes an entry transition on `testVault` remains unverified. No vault connection or call was made.
+
+## Needs approval
+
+No additional approval is requested for this read-only script. Before Harry runs it, confirm M-Files Admin is online. Any later change to classify a numeric source as an entry marker requires live evidence and a separately authorized step.
+
+### Report: Demo purpose and maturity labels (docs only), 2026-11-16 07:50 -05:00 (Claude, at Harry's instruction)
+
+# Step docs: Record the demo purpose (PRD D56) without duplication
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Vault connection | NOT RUN | No vault tool or command was called. |
+| 2 | Files edited | 5 | Listed below. |
+| 3 | `.ps1`, schema, blueprint, `local\`, approval files | Not touched | Docs only. |
+| 4 | Commit | Not made | Commands below, for Harry. |
+
+## Changes made
+
+| File | Change |
+|---|---|
+| `docs/PRD_MFiles_Workflow_Bridge_v2.1.md` | New decision D56 after D55; changelog block at the end. D55 and section 10 unchanged. |
+| `docs/Master_Prompt_v3.5.md` | New rule A3.19 (maturity label on every capability named); one header line. |
+| `docs/skills.md` | Section 11: stale list of levels replaced by a pointer to the tracker; five lessons added. |
+| `docs/stepsTodemo.md` | Label words on the tracker's level line; login row updated; scope log row; status block 2026-11-16 07:50 with the provisioning gates. |
+| `docs/PROGRESS.md` | This report. |
+
+Where each fact lives (one place each): purpose statement in D56; domain map in `docs/VISION-FULL-COVERAGE.md` (not edited, already covers it); current levels in the tracker in `docs/stepsTodemo.md`; the other files point to these.
+
+Commands for Harry, if he wants to commit:
+
+```powershell
+git status
+git add docs/PRD_MFiles_Workflow_Bridge_v2.1.md docs/Master_Prompt_v3.5.md docs/skills.md docs/stepsTodemo.md docs/PROGRESS.md
+git commit -m "Docs: demo purpose and maturity labels (PRD D56), Master Prompt A3.19" -m "Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>" -m "Claude-Session: https://claude.ai/code/session_01HYZm8T1B6tHbqBAEqLQ84W"
+```
+
+## Reflection results
+
+None. No API member was used.
+
+## Blockers
+
+None for this step.
+
+## Not verified
+
+- Anything live. No plan, status or readback was run today.
+- Member resolution against the vault user list: read in `scripts\bridge-plan.ps1`, not run.
+- The count of vault users in `testVault`: last known from a screenshot of 2026-11-12.
+
+## Needs approval
+
+- `docs/PRD.md` is the source of truth and does not carry D56. Harry named only the v2.1 copy. Instruction needed to apply it there too.
+- Not recorded, on purpose: a password convention for demo accounts. It conflicts with rule 6 and D55 condition (d). The credential method stays open (WP5).
+- Not done: any change to D55, to Master Prompt A3.10, A3.11 or A11, or to `docs/VISION-FULL-COVERAGE.md`.
+
+### Report: D56 widened (docs only), 2026-11-16 08:00 -05:00 (Claude, at Harry's instruction)
+
+Supersedes the D56 wording described in the 07:50 report. No vault connection. No commit.
+
+## Changes made
+
+| File | Change |
+|---|---|
+| `docs/PRD_MFiles_Workflow_Bridge_v2.1.md` | D56 rewritten: scenario (Acme requirements) and demonstration objective (platform-wide bridge coverage) are separate; analysis and discovery capabilities may be demonstrated where available; user provisioning recorded as a target demo capability, not implemented, level 0. Changelog line updated. |
+| `docs/Master_Prompt_v3.5.md` | A3.19 reworded to the same scope. |
+| `docs/skills.md` | Two section 11 lessons reworded (scenario and objective; wide scope, exact labels). |
+| `docs/stepsTodemo.md` | New tracker row "Solution intelligence" (level 0); login row reworded as target demo capability; two status rows and one scope-log row. |
+
+The commit commands in the 07:50 report still apply (same five files).
+
+## Reflection results
+
+None.
+
+## Blockers
+
+None for this step.
+
+## Not verified
+
+- Whether the existing `IngestionPropertiesMfiles` export output is current or usable as demo evidence. Not opened or run.
+- Anything live.
+
+## Needs approval
+
+- `docs/PRD.md` still does not carry D56.
+- For each discovery capability Harry wants live on Thursday: build a read-only bridge tool (Copilot), or show existing export output labelled as earlier work.
+
+### Report: WP5 credential method design, 2026-11-16 09:01:44 -05:00
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Design document | PASS | Added `WP5: credential method` to `docs\ACME-FEATURES-DESIGN.md`. |
+| 2 | Options compared | PASS | Compared existing-login reuse, Windows authentication, and M-Files authentication with human-only console entry. |
+| 3 | Reflection basis | CONFIRMED | API signatures and enum values are from the existing WP1 interop reflection record; every listed member is marked "signature confirmed; runtime behaviour not verified." |
+| 4 | Runtime/API behavior | NOT VERIFIED | No account, credential, license, mapping, or rollback operation was called. |
+| 5 | Source/code changes | NONE | No `.ps1`, schema, `mcp\server.py`, PRD, or CLAUDE file was edited. |
+| 6 | Vault operation | NOT RUN | No vault or server connection was made. |
+| 7 | Validation | NOT RUN | Documentation-only change; no code tests or gate were run. |
+
+## Changes made
+
+Added the following design section to `docs\ACME-FEATURES-DESIGN.md`:
+
+### WP5: credential method
+
+The section states that login accounts are server-wide, compares the three requested options, gives a cautious recommendation, specifies the REUSE/CREATE plan states and secret-free journal/rollback behavior, and lists reflected API signatures, license considerations, and unknowns. It states the non-negotiable boundary: the AI never sees, writes, generates, recommends, or proposes a password; no secret material or password convention is included in a blueprint, plan, journal, log, report, chat, or this repository. No credential value, format, naming rule, or example was added.
+
+### Option comparison
+
+| Option | Plan: login and vault user | Journal | Rollback | License impact | Unknowns and decision |
+|---|---|---|---|---|---|
+| 1. Reuse existing server logins; create only the vault user and memberships | Each login is `REUSE`; if a required login is absent or ambiguous, fail the whole plan. Each vault user is independently `REUSE` or `CREATE`. Each membership is independently disclosed as existing or proposed for creation. | Record the non-secret login identity, server-wide scope, `REUSE` status, vault-user disposition, membership changes, and bridge-created user/membership identifiers needed for readback and rollback. Never record credential material. | Remove only memberships and vault users created by the bridge, in reverse dependency order. Never remove or modify a reused login, reused user, or pre-existing membership. No server login is created or removed by this option. | No new server login is planned and no existing license assignment is changed. Whether adding a vault user for an existing login changes seat use is unknown. | Safest default and best fit for zero credential handling, but cannot satisfy an absent-login case. Login lookup keys, user-to-login mapping, and user-removal safety remain unverified. |
+| 2. Windows authentication login; no M-Files credential | Existing matching Windows login: `REUSE`. If absent, a server login may be `CREATE` only when the corresponding Windows identity already exists and can be uniquely resolved. The bridge does not create Windows or directory identities. The vault user is independently `REUSE` or `CREATE`. Missing or ambiguous identities fail closed. | Record the non-secret account identity, `AccountType`, server-wide scope, license selection if applicable, each `REUSE` or `CREATE` disposition, returned identity identifiers, and created membership/user/login ownership. Never record credential material or input captured from the host. | Remove bridge-created memberships, then vault user, then server login only if the journal proves ownership and no other-vault use or dependency exists. If that cannot be established, block login deletion. Never change or remove a reused login. | A newly created server login may require a license assignment and may affect server-wide seat availability. D55 requires Harry to confirm available seats before a live spike. Actual seat allocation is unknown. | Preferred candidate for an absent login only if an existing Windows identity is available and the API's string parameter is proven not to require a credential. Account matching, Windows authentication behavior, creation route, and cross-vault effects are unverified. |
+| 3. M-Files authentication with one-time secure console entry by Harry | Existing matching M-Files login: `REUSE`. Otherwise the approved plan shows the login as `CREATE`; the vault user is independently `REUSE` or `CREATE`. The console entry occurs only after approval and is never part of the plan. | Record the non-secret account identity, account type, server-wide scope, disposition, resulting identifiers, and created-item ownership. Never record console input, its value, or a derived form of it. | Remove only bridge-created memberships, vault user, and login, from journal evidence and in reverse dependency order. Block server-login removal if use by another vault or an external dependency cannot be ruled out. | A created server login may require a license assignment and affect server-wide seats. Seat consumption and assignment behavior are unknown; Harry must confirm seat availability before a live spike. | Not recommended now. The console path, non-echo behavior, process-memory handling, error/log redaction, and the meaning of the `AddLoginAccount` string parameter are unverified. A prompt alone does not establish a safe credential lifecycle. |
+
+### Reflected API surface for the options
+
+These are WP1 reflection results, not proof of target-version behavior. Every signature below is **signature confirmed; runtime behaviour not verified**.
+
+| Purpose | Exact reflected API member(s) | Applies to |
+|---|---|---|
+| Look up/list server-wide logins | `METHOD MFilesAPI.LoginAccount MFilesAPI.IServerLoginAccountOperations.GetLoginAccount(in System.String)`; `METHOD MFilesAPI.LoginAccounts MFilesAPI.IServerLoginAccountOperations.GetLoginAccounts()` | Options 1, 2, and 3. Lookup-key and matching behavior remain unverified. |
+| Create/remove a server login | `METHOD System.Void MFilesAPI.IServerLoginAccountOperations.AddLoginAccount(in MFilesAPI.LoginAccount, in System.String)`; `METHOD System.Void MFilesAPI.IServerLoginAccountOperations.RemoveLoginAccount(in System.String)` | Options 2 and 3. The second `String` parameter's meaning and safe removal semantics remain unverified. |
+| Select login type and license | `PROPERTY MFilesAPI.MFLoginAccountType MFilesAPI.ILoginAccount.AccountType {get;set}`; `PROPERTY MFilesAPI.MFLicenseType MFilesAPI.ILoginAccount.LicenseType {get;set}`; `PROPERTY System.String MFilesAPI.ILoginAccount.AccountName {get}`; `PROPERTY System.String MFilesAPI.ILoginAccount.DomainName {get;set}`; `PROPERTY System.String MFilesAPI.ILoginAccount.UserName {get;set}` | Option 2 and 3; lookup/display information for option 1. The fields' required values and runtime effects remain unverified. |
+| Windows versus M-Files account type | `MFLoginAccountTypeWindows=2`; `MFLoginAccountTypeMFiles=1` | Option 2 and 3. Enum values are reflected; authentication behavior is not verified. |
+| License categories | `MFLicenseTypeNone=0`; `MFLicenseTypeNamedUserLicense=1`; `MFLicenseTypeConcurrentUserLicense=2`; `MFLicenseTypeReadOnlyLicense=3` | All options for describing an existing login; options 2 and 3 when considering a created login. Seat consumption and assignment semantics remain unverified. |
+| Find/create/map/remove vault users | `METHOD MFilesAPI.UserAccounts MFilesAPI.IVaultUserOperations.GetUserAccounts()`; `METHOD MFilesAPI.KeyNamePairs MFilesAPI.IVaultUserOperations.GetUserList()`; `METHOD MFilesAPI.UserAccounts MFilesAPI.IVaultUserOperationsEx.SearchForUserAccount(in System.String)`; `METHOD MFilesAPI.UserAccount MFilesAPI.IVaultUserOperations.AddUserAccount(in MFilesAPI.UserAccount)`; `METHOD MFilesAPI.LoginAccount MFilesAPI.IVaultUserOperations.GetLoginAccountOfUser(in System.Int32)`; `METHOD System.Void MFilesAPI.IVaultUserOperations.RemoveUserAccount(in System.Int32)`; `PROPERTY System.String MFilesAPI.IUserAccount.LoginName {get;set}` | All options. Matching, mapping, add, and removal behavior remain unverified. |
+| Read/change group membership | `PROPERTY MFilesAPI.IDs MFilesAPI.IUserGroup.Members {get;set}`; `METHOD System.Void MFilesAPI.IVaultUserOperationsEx.AddMemberToUserGroup(in System.Int32, in System.Int32)`; `METHOD System.Void MFilesAPI.IVaultUserOperationsEx.RemoveMemberFromUserGroup(in System.Int32, in System.Int32)` | All options. Membership persistence and safe removal behavior remain unverified. |
+
+### Recommendation and approval boundary
+
+Recommend option 1 as the default: reuse a uniquely matched server-wide login and create only a missing vault user or membership. It avoids any credential input and minimizes server-wide changes. If a required login is absent, do not silently switch methods or partially apply the plan. Option 2 is the only candidate for creating a missing login without an M-Files credential, and only if a pre-existing Windows identity is available and a separately approved spike proves the correct server-level route, parameter semantics, license effect, readback, and rollback. Do not select option 3 unless a separate security design proves the complete input and memory-handling path; no such support is established here.
+
+All three options require a separate `SECURITY CHANGES` plan. For each person, the plan must separately show the login and vault user as `REUSE` or `CREATE`, and list each membership change. Harry's console approval remains required before creation. The server-sharing and license-seat checks in D55(g) precede any live spike. D55 design approval remains pending; this proposal authorizes no account operation.
+
+## Reflection results
+
+The signatures and enum values above are **confirmed** from the WP1 reflection record in `docs\ACME-FEATURES-DESIGN.md` and `docs\PROGRESS.md`; they were not re-probed during this documentation task. Runtime behavior, account existence/mapping, creation semantics, credential handling, license allocation, and rollback safety are **not verified**.
+
+## Blockers
+
+None for this design-only step.
+
+## Not verified
+
+- Which server login account API route is correct for the target version.
+- The meaning of the second `String` parameter to `IServerLoginAccountOperations.AddLoginAccount`.
+- Exact login and vault-user matching, account mapping, and ambiguity behavior.
+- Windows authentication behavior and availability on the target server.
+- Secure prompt behavior and prevention of input capture for option 3.
+- License-seat allocation and whether creating a vault user for a reused login changes seat use.
+- Readback, dependency checks, and safe rollback for created logins, users, and memberships.
+- Whether the server is shared and whether license seats are available; D55(g) requires Harry to confirm both before any live spike.
+
+## Not done
+
+No vault/server connection, account lookup, credential entry, approval, spike, apply, readback, or rollback was performed. No credential value or example was created. No `.ps1`, schema, `mcp\server.py`, PRD, or CLAUDE file was edited. No test or code gate was run; this was documentation-only.
+
+Exact timestamp check:
+
+```powershell
+Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz'
+```
+
+Output: `2026-11-16 09:01:44 -05:00`.
+
+### Report: Demo extension (PRD D57) and user provisioning chain (docs only), 2026-11-16 09:35 -05:00 (Claude, at Harry's instruction)
+
+No vault connection. No code change. No commit.
+
+## Changes made
+
+| File | Change |
+|---|---|
+| `docs/PRD_MFiles_Workflow_Bridge_v2.1.md` | New decision D57 after D56; one changelog line. |
+| `docs/ACME-FEATURES-DESIGN.md` | New section "User provisioning chain" before "SECURITY CHANGES plan and approval": chain, stages S1 to S5, dispositions, build order, rollback dependency handling, vault-user acceptance tests VU-1 to VU-17. |
+| `docs/stepsTodemo.md` | Login row split into chain links 1, 2 and 4; group row named link 3; scope-log row; status block 09:35; date target removed. |
+
+Also reviewed: Copilot's WP5 report of 09:01 (docs only; `git status` shows no script, schema or server change; no credential text found in the section).
+
+Commit command for Harry (adds the design file to the earlier list):
+
+```powershell
+git add docs/PRD_MFiles_Workflow_Bridge_v2.1.md docs/Master_Prompt_v3.5.md docs/skills.md docs/stepsTodemo.md docs/PROGRESS.md docs/ACME-FEATURES-DESIGN.md
+git commit -m "Docs: PRD D56 and D57, user provisioning chain, WP5 design, Master Prompt A3.19" -m "Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>" -m "Claude-Session: https://claude.ai/code/session_01HYZm8T1B6tHbqBAEqLQ84W"
+```
+
+## Reflection results
+
+None run. API members named in the design come from the WP1 record: signature confirmed; runtime behaviour not verified.
+
+## Blockers
+
+None for this step.
+
+## Not verified
+
+- Every rollback dependency rule: whether the API can report a user's memberships, references, object history or use of a login in other vaults.
+- Whether `vault_status` reports user and group counts.
+- Anything live.
+
+## Needs approval
+
+- The chain design, build order and acceptance tests (Harry).
+- Not adopted: `Skip`, `Update`, `Remove` dispositions; they touch items the bridge did not create.
+- "Application and add-in management" is recorded within rule 9; a wider meaning needs a rule change.
+- `docs/PRD.md` does not carry D56 or D57.
+- `docs/HANDOVER-NEXT-CHAT.md` still names the Thursday demo; not edited.
+
+### Report: Step 1 regression plan (live, read-only) and PRD D56 to D58, 2026-11-16 09:45 -05:00 (Claude)
+
+# Step 1: Regression plan on the Acme blueprint
+
+Harry confirmed M-Files Admin online at 09:37 before the vault calls.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | `bridge_status` | PASS | server 0.3.0, Python 3.13.15, pwsh 7.7.0, `writesEnabled` true |
+| 2 | `vault_status` | PASS | `testVault`: value lists 18, object types 7, properties 95, classes 7, workflows 0, metadata version 487; no errors or warnings |
+| 3 | `bridge_plan` on `blueprints\demo-acme\acme-demo-1.0.json` | PASS | plan `b114a2ab-9114-450c-b467-37522ff5dbee`; create 46, reuse 3, implicit 6, conflict 0; 55 items; errors none; warnings none; exit code 0 |
+| 4 | Same as plan 9578a9da (2026-11-15) | PASS on counts and warnings | 46 / 3 / 6 / 0 both times |
+| 5 | Item-by-item and fingerprint comparison | NOT RUN | The stored plan is in `local\`, which AI tools do not read. Command below |
+| 6 | Vault write | None | Plan only; no dry run, no apply |
+
+Fingerprint of the new plan: `29b6a3fa6cb99af6aef254ea832ca7a8a5f3e2216c53f4014de0c2246a5d76d3`.
+
+Command for Harry (read-only, local files only, no vault):
+
+```powershell
+$a = Get-Content local\plans\9578a9da-e934-4575-b2eb-4ce40dbe1122.json -Raw | ConvertFrom-Json
+$b = Get-Content local\plans\b114a2ab-9114-450c-b467-37522ff5dbee.json -Raw | ConvertFrom-Json
+"fingerprint same: " + ($a.fingerprint -eq $b.fingerprint)
+Compare-Object ($a.items | ForEach-Object { "$($_.kind)|$($_.key)|$($_.action)" }) ($b.items | ForEach-Object { "$($_.kind)|$($_.key)|$($_.action)" })
+```
+
+No output from `Compare-Object` means the item lists are the same. The property names (`fingerprint`, `items`) are taken from the MCP result, not from the file; if the file differs, the command will show empty values.
+
+## Changes made
+
+| File | Change |
+|---|---|
+| `docs/PRD.md` | At Harry's instruction: D56, D57, D58 after D55; changelog block. |
+| `docs/PRD_MFiles_Workflow_Bridge_v2.1.md` | D58; changelog line. |
+| `docs/ACME-FEATURES-DESIGN.md` | "User provisioning chain": dispositions table (D58), approved build order, demo credentials paragraph. |
+| `docs/stepsTodemo.md` | Test log row for the regression; scope-log row; status block 09:45. |
+
+A new plan file was written by the bridge to `local\plans\` (normal for `bridge_plan`).
+
+## Reflection results
+
+None.
+
+## Blockers
+
+None.
+
+## Not verified
+
+- Item-by-item and fingerprint equality with plan 9578a9da (row 5).
+- Everything in D58: no provisioning code exists beyond the group check and plan.
+
+## Needs approval
+
+- Password delivery mechanism for created logins (D58): design first, then Harry's approval, before any spike.
+- D55 condition (g) before any login spike.
+- Add `docs/PRD.md` to the commit command of the 09:35 report.
+
+### Report: D58 initial password handling revised (docs only), 2026-11-16 09:50 -05:00 (Claude, at Harry's instruction)
+
+No vault connection. No code change.
+
+## Changes made
+
+`docs/PRD.md` and `docs/PRD_MFiles_Workflow_Bridge_v2.1.md` (D58 and one changelog line each), `docs/ACME-FEATURES-DESIGN.md` (demo credentials paragraph), `docs/stepsTodemo.md` (two lines). The initial password is supplied by the administrator in his console at execution, used once, not retained. It is no longer generated by the bridge. This supersedes the password sentence in the 09:45 report.
+
+## Not verified
+
+The console entry mechanism does not exist. The meaning of the second string parameter of `AddLoginAccount` is not verified.
+
+## Needs approval
+
+- Design of the console prompt (Copilot proposes, Harry approves) before any login spike.
+- Not adopted: a password written in the blueprint. It conflicts with D55 condition (d) and rule 6, and with the conditions in Harry's own note (not stored in files, not shown in chat).
+
+### Report: PRD D59, demo boundary and execution model (docs only), 2026-11-16 10:00 -05:00 (Claude, at Harry's instruction)
+
+No vault connection. No code change.
+
+## Changes made
+
+| File | Change |
+|---|---|
+| `docs/PRD.md`, `docs/PRD_MFiles_Workflow_Bridge_v2.1.md` | New decision D59 after D58; one changelog line each. |
+| `docs/ACME-FEATURES-DESIGN.md` | Demo credentials paragraph: console-only assumption removed, three candidate entry mechanisms listed; new table "Future provisioning-platform considerations". |
+| `docs/skills.md` | Two lessons in section 11. |
+| `docs/stepsTodemo.md` | Scope-log row; open item 3 reworded. |
+
+Withdrawn: the statement in the 09:45 and 09:50 reports that the login-creating apply may have to run in the console. It was a guess about mechanism, not a requirement and not a verified limitation.
+
+## Not verified
+
+Whether the MCP server's child process can open a prompt window on the interactive desktop. This decides whether the chat-started flow works without a handoff.
+
+## Needs approval
+
+Choice of password entry mechanism, after Copilot's verification. Still excluded by rule 6 and D58: a password typed into the chat or written in a blueprint.
+
+### Report: PRD D60, demo credential convention (docs only), 2026-11-16 10:05 -05:00 (Claude, at Harry's instruction)
+
+No vault connection. No code change.
+
+## Changes made
+
+| File | Change |
+|---|---|
+| `docs/PRD.md`, `docs/PRD_MFiles_Workflow_Bridge_v2.1.md` | New decision D60; D58 password wording replaced by a pointer to D60; section 10 rule 6 gains the demo exception; changelog line. |
+| `CLAUDE.md` | Rule 6: the same demo exception, so that the VS Code AI can build and test D60. |
+| `docs/ACME-FEATURES-DESIGN.md` | "Demo credentials" paragraph rewritten for D60; future-considerations table row. |
+| `docs/skills.md`, `docs/stepsTodemo.md` | One lesson; scope-log row; open item 3 closed. |
+
+Withdrawn: the masked-prompt verification prompt for Copilot (10:00). D60 needs no password entry.
+
+## Not verified
+
+- Whether the M-Files server accepts a two-character password.
+- The second string parameter of `AddLoginAccount`.
+
+## Needs approval
+
+- `docs/Master_Prompt_v3.5.md` not changed: A3.9 and A3.10 still describe today's bridge (no user creation). To be revised when login creation exists.
+- Approval act: recorded as unchanged (`bridge-approve.ps1`); Allow or Decline in the conversation is the review step before it.
+
+### Report: D58 Stop A credential and reconciliation design, 2026-11-16 10:16:09 -05:00
+
+## Changes made
+
+Design-only work. No vault/server connection, bridge command, approval file, `local\` access, implementation, schema, script, test, PRD, or CLAUDE edit. No commit, push, or `git add`.
+
+| File | Change |
+|---|---|
+| `docs/ACME-FEATURES-DESIGN.md` | Added the Stop A optional-field, per-person SECURITY CHANGES, journal, apply/readback/rollback, reflection, and live-spike design under "User provisioning chain". Updated the related D55/D58 disposition, approval, rollback, and acceptance-test text to align with D60. |
+| `docs/PROGRESS.md` | Appended this report as the final entry. |
+
+The first patch attempt did not apply because its context did not match the current build-order sentence; it made no file changes. The relevant range was reread and the documentation patch was then applied successfully.
+
+### Proposed optional blueprint fields
+
+| Field | Proposed design | Behavior when absent |
+|---|---|---|
+| `peopleToProvision` | Optional list of objects containing only `name`. The login identifier uses D60's first-initial plus last-initial formula in lowercase; do not put a login identifier or credential in the blueprint. | No person-specific login or vault-user reconciliation; existing blueprints behave as today. |
+| `usersAndGroups` | Preserve the existing optional shape with required `group` and `members`. A member name may resolve to a planned person or an existing vault user; resolution must be unique. Missing or ambiguous names fail the whole plan with `E_MEMBER_NOT_FOUND` listing every unresolved name. | No group or membership reconciliation; existing blueprints behave as today. |
+| `usersAndGroups[].membersComplete` | Optional Boolean. `true` makes the group's list authoritative and permits `Remove` for omitted existing members. Absent or `false` is additive-only and permits `Add` or `Retain`, never `Remove`. | No removals are planned. |
+
+An identifier collision fails the complete plan before approval or writes. The schema currently has optional `usersAndGroups`, requires `group` and `members` for each entry, and has neither `peopleToProvision` nor `membersComplete`; no schema edit was made.
+
+### Per-person SECURITY CHANGES plan
+
+| Plan item | Required disclosure |
+|---|---|
+| Person | Blueprint person name. |
+| Login | D60-calculated login identifier and `Create` or `Skip`. Missing or ambiguous lookup is a plan error. |
+| Vault user | Resolved vault-user name and `Create`, `Update` or `Skip`, separate from login disposition. |
+| Association | Planned login-to-vault-user association, including the target login for a newly created vault user. |
+| Memberships | Per group, `Add`, `Remove` or `Retain`; show before/after for changes. Group disposition is `Create` or `Skip`. |
+| D60 temporary value | D60 uses the same first-initial plus last-initial formula in lowercase. The actual D60 plan displays its calculated value per person. This report contains no value; it is not journaled or logged and is recalculated when needed. |
+| Allow or Decline | `Review the SECURITY CHANGES above. Select Allow to continue to the required console approval, or Decline to make no changes.` Allow is not approval; `bridge-approve.ps1` remains the D55 approval act. |
+
+The console approval wording lists counts for login `Create`/`Skip`, vault user `Create`/`Update`/`Skip`, group `Create`/`Skip`, and membership `Add`/`Remove`/`Retain`. `Skip` and `Retain` mean already correct, not unresolved. No partial plan or apply is allowed after collision, unresolved/ambiguous identity, unsupported update, or stale before-state.
+
+### Journal, apply, readback and rollback
+
+| Kind | Journal contents |
+|---|---|
+| Login account | Non-secret calculated identifier, server-wide scope, account type/license selection, bridge-created flag and prior absence. Never journal the D60 value. |
+| Vault user | User ID, associated login identifier, disposition and bridge-created flag. For `Update`, record before and planned after values for each changed field. |
+| Group | Name, ID, disposition, bridge-created flag and prior absence for `Create`. |
+| Membership | Group/member, disposition and before/after state. `Add` false-to-true; `Remove` true-to-false; `Retain` true-to-true with no write. |
+
+| Order | Apply action | Readback |
+|---|---|---|
+| 1 | Recheck all before-states; fail stale before writes; create missing groups. | Group exists uniquely by name. |
+| 2 | Create only approved missing server-wide login accounts; never modify a reused login. | Login exists uniquely under the planned identifier. |
+| 3 | Create vault users and associate them to the planned existing or new login. | User exists; `GetLoginAccountOfUser` returns the planned login. |
+| 4 | Apply itemized vault-user updates. This remains blocked until a persistence member is identified and reflected. | Each changed field matches the approved after-state. |
+| 5 | Apply membership `Add`/`Remove`; `Retain` is a no-op. | Memberships match the declared completeness mode. |
+
+Rollback is reverse dependency order: remove bridge-added memberships and restore memberships removed by apply; restore an updated user's before-state only if its current state matches the journaled after-state; remove a bridge-created group only after memberships and other dependencies are clear; remove a bridge-created user only after dependency checks; remove a bridge-created server login last and only when its user is removed and other-vault use can be ruled out. Never modify/delete a reused login. Fail closed on a changed after-state or an unruled dependency. Permissions and roles are outside this Stop A proposal.
+
+### Reflection results
+
+**Confirmed:** PowerShell 7 loaded only `IngestionPropertiesMfiles\Interop.MFilesAPI.dll`, version 7.0.0.0. No COM object was created and no connection was made. Every present member below is **signature confirmed; runtime behaviour not verified**.
+
+| Purpose | Exact reflected signature/result |
+|---|---|
+| Server login lookup/list | `METHOD MFilesAPI.LoginAccount MFilesAPI.IServerLoginAccountOperations.GetLoginAccount(in System.String AccountName)`; `METHOD MFilesAPI.LoginAccounts MFilesAPI.IServerLoginAccountOperations.GetLoginAccounts()` |
+| Server login create/remove | `METHOD System.Void MFilesAPI.IServerLoginAccountOperations.AddLoginAccount(in MFilesAPI.LoginAccount LoginAccount, in System.String Password)`; `METHOD System.Void MFilesAPI.IServerLoginAccountOperations.RemoveLoginAccount(in System.String AccountName)` |
+| Second `AddLoginAccount` argument | Parameter metadata names it `Password`; type is `System.String`, direction `in`. This confirms signature metadata only, not runtime acceptance or policy. |
+| Login properties/enums | `ILoginAccount.AccountName {get}`; `DomainName {get;set}`; `UserName {get;set}`; `AccountType {get;set}`; `LicenseType {get;set}`. `MFLoginAccountTypeMFiles=1`; `MFLoginAccountTypeWindows=2`. Required fields and account-name construction are not established. |
+| Vault-user lookup | `METHOD MFilesAPI.UserAccounts MFilesAPI.IVaultUserOperations.GetUserAccounts()`; `METHOD MFilesAPI.KeyNamePairs MFilesAPI.IVaultUserOperations.GetUserList()`; `METHOD MFilesAPI.UserAccount MFilesAPI.IVaultUserOperations.GetUserAccount(in System.Int32 UserID)`; `METHOD MFilesAPI.UserAccounts MFilesAPI.IVaultUserOperationsEx.SearchForUserAccount(in System.String AccountName)` |
+| Vault-user create/map/remove | `METHOD MFilesAPI.UserAccount MFilesAPI.IVaultUserOperations.AddUserAccount(in MFilesAPI.UserAccount User)`; `METHOD MFilesAPI.LoginAccount MFilesAPI.IVaultUserOperations.GetLoginAccountOfUser(in System.Int32 UserID)`; `METHOD System.Void MFilesAPI.IVaultUserOperations.RemoveUserAccount(in System.Int32 UserID)`; `IUserAccount.LoginName {get;set}` |
+| Vault-user fields | `IUserAccount.ID {get;set}`; `VaultRoles {get;set}`; `Enabled {get;set}`; `InternalUser {get;set}`; `VaultLanguage {get;set}`. These setters do not establish persistence behavior. |
+| Group create/read/remove | `METHOD MFilesAPI.KeyNamePairs MFilesAPI.IVaultUserGroupOperations.GetUserGroupList()`; `METHOD MFilesAPI.UserGroupAdmin MFilesAPI.IVaultUserGroupOperations.GetUserGroupAdmin(in System.Int32 UserGroupID)`; `METHOD MFilesAPI.UserGroupAdmin MFilesAPI.IVaultUserGroupOperations.AddUserGroupAdmin(in MFilesAPI.UserGroupAdmin UserGroup)`; `METHOD System.Void MFilesAPI.IVaultUserGroupOperations.RemoveUserGroupAdmin(in System.Int32 UserGroupID)` |
+| Membership read/add/remove | `IUserGroup.Members {get;set}`; `METHOD System.Void MFilesAPI.IVaultUserOperationsEx.AddMemberToUserGroup(in System.Int32 UserGroup, in System.Int32 MemberID)`; `METHOD System.Void MFilesAPI.IVaultUserOperationsEx.RemoveMemberFromUserGroup(in System.Int32 UserGroup, in System.Int32 MemberID)` |
+| Vault-user update | `ABSENT`: no public `UpdateUserAccount` or `UpdateUser` method found. `IUserAccount` has settable properties, but no reflected persistence operation for the D58 `Update` disposition. |
+
+**Exact reflection commands:** the DLL-only check was run in a transient PowerShell 7 process using `pwsh -NoProfile -Command $code`; its assembly load was `[System.Reflection.Assembly]::LoadFrom((Resolve-Path "IngestionPropertiesMfiles\Interop.MFilesAPI.dll").Path)`. No script file was created. This minimal query reproduces the `AddLoginAccount` parameter-name check without connecting to M-Files:
+
+```powershell
+$assembly = [System.Reflection.Assembly]::LoadFrom((Resolve-Path "IngestionPropertiesMfiles\Interop.MFilesAPI.dll").Path)
+$method = $assembly.GetType("MFilesAPI.IServerLoginAccountOperations").GetMethod("AddLoginAccount")
+$method.GetParameters() | ForEach-Object { "{0} {1}" -f $_.ParameterType.FullName, $_.Name }
+```
+
+The targeted follow-up enumerated public methods named `UpdateUserAccount`, `UpdateUser`, and `SetUserAccount`; its output was:
+
+```text
+ABSENT METHOD: UpdateUserAccount
+ABSENT METHOD: UpdateUser
+METHOD: System.Void MFilesAPI.IUserOrUserGroupIDEx.SetUserAccount(System.Int32 UserAccount)
+METHOD: System.Void MFilesAPI.UserOrUserGroupIDExClass.SetUserAccount(System.Int32 UserAccount)
+```
+
+The two `SetUserAccount` results are for the user-or-user-group ID pseudo-user type, not a vault-user update persistence operation.
+
+### Commands and checks
+
+| Command/check | Result |
+|---|---|
+| Read PRD D55-D60 and section 10 rule 6; read the existing "User provisioning chain" section | Confirmed from files; no PRD edit. |
+| `rg` on `schema\blueprint-1.0.schema.json` for `usersAndGroups`, `members`, and `people` | Confirmed the existing optional group shape; no `peopleToProvision` or completeness marker. |
+| PowerShell 7 DLL reflection described above | Completed; no COM object or connection. |
+| `git status --short` | Worktree already contained unrelated modified and untracked files; only `docs/ACME-FEATURES-DESIGN.md` and this report were edited for this task. |
+| `scripts\check-ascii.ps1`, test suites, baseline gate | Not run; no `.ps1`, schema, or executable code changed, and this is Stop A design-only work. |
+| Commands Harry must run now | None. No live spike is authorized by this report. |
+
+## Reflection results
+
+- **Confirmed:** `AddLoginAccount` is on `IServerLoginAccountOperations`; the second `System.String` parameter is named `Password`.
+- **Confirmed:** group/user/member API signatures and login/license enum values listed above exist in the reflected DLL.
+- **Confirmed:** no vault-user update persistence method named `UpdateUserAccount` or `UpdateUser` exists in the probed DLL surface.
+- **Not verified:** runtime behavior for every reflected API member; account-name construction; server acceptance/policy; user update persistence through another API; licenses; group/member persistence; rollback dependency checks; end-to-end approval/apply/readback/rollback.
+
+## Blockers
+
+The requested `Update` disposition has no identified persistence API member in the reflected DLL. Do not implement or plan a vault-user `Update` as executable until an alternate applicable member is found and reflected. The rest of the chain remains design-only pending Harry's approval; before any live spike, D55(g) server-sharing and license-seat checks are required.
+
+## Not verified
+
+- No blueprint schema change or fixture exists for the proposed optional fields.
+- No plan, journal, apply, readback, rollback or offline test implementation exists for this chain.
+- No runtime behavior or live behavior was verified. Capability maturity remains unchanged; reflection is not an offline fixture gate.
+- No exact login-account object construction or required-field mapping was established from the signatures.
+
+## Needs approval
+
+- Harry's approval of the Stop A design before any implementation.
+- Harry's direction on the missing vault-user update operation: identify an alternate API member for reflection, or defer `Update` from the implementation until one is established.
+- Before a live spike, confirm M-Files Admin is online, the server-sharing check and license-seat availability under D55(g), and approve the separate spike.
+
+## Not done
+
+No code, schema, tests, or scripts changed. No implementation gate was run. No live spike or vault command was run. Permissions and roles were not designed in this Stop A scope.
+
+### Report: D58 Stop A decision, 2026-11-16 10:58:01 -05:00
+
+## Changes made
+
+| Item | Result |
+|---|---|
+| Harry's response to the Stop A update-API blocker | `defer_update` selected: defer vault-user `Update` and proceed with other supported dispositions only after design approval. |
+| `docs/PROGRESS.md` | Appended this decision report at the end. |
+
+No code, schema, tests, scripts, PRD, or other design files changed for this decision. No vault/server connection or bridge command was used. No commit, push, or `git add`.
+
+## Reflection results
+
+- **Confirmed:** vault-user `Update` remains deferred because no applicable persistence member was found in the reflected DLL.
+- **Confirmed:** this response does not itself approve implementation; the Stop A design approval remains pending.
+
+## Blockers
+
+Implementation must not start until Harry separately approves the Stop A design. Vault-user `Update` stays out of the implementation scope unless an applicable API member is identified and reflected.
+
+## Not verified
+
+No implementation, offline fixture tests, live behavior, or capability maturity change resulted from this decision.
+
+## Needs approval
+
+Harry's explicit approval of the Stop A design is still required before implementing the remaining supported dispositions.
+
+## Not done
+
+No implementation or gate was run. No live spike or vault command was run. Harry has no command to run at this stop.
+
+### Report: D58 Stop A design approval, 2026-11-16 11:03:26 -05:00
+
+## Changes made
+
+| Item | Result |
+|---|---|
+| Stop A design approval | Harry approved offline implementation of the remaining supported D58 dispositions. |
+| Vault-user `Update` | Deferred by Harry until an applicable API member is identified and reflected. |
+| Phase entry | PRD D52 permits demo-track work before the main Phase 1 gate and steps 2.1 to 2.3; no live spike is included in this authorization. |
+
+No source or schema files changed in this approval step. No vault/server connection, bridge command, commit, push, or `git add`.
+
+## Reflection results
+
+- **Confirmed:** the approved scope is offline implementation; vault-user `Update` is excluded.
+- **Not verified:** no implementation or test has run yet.
+
+## Blockers
+
+No applicable vault-user update persistence member is reflected; that disposition remains out of scope. Live operations remain prohibited.
+
+## Not verified
+
+All implementation behavior, offline test results, and live behavior remain unverified.
+
+## Needs approval
+
+No additional approval for the approved offline scope. Any live spike still requires the separate D55(g) checks, M-Files Admin online confirmation, and spike approval.
+
+## Not done
+
+Implementation has not started. No tests or gate have run. Harry must tick no checklist item; the checklist remains Harry-owned.
+
+### Report: D58 step 1 membership management, 2026-11-16 11:25 -05:00
+
+#### Changes made
+- Added optional `usersAndGroups[].membersComplete` to the blueprint schema and documented its behavior. When true, the declared list is complete and omitted existing members are planned for removal; when absent or false, no removals are planned.
+- Hardened checker validation for the optional `usersAndGroups` field, its entries, member arrays, member names, and Boolean completeness marker. Null or malformed entries return `E_SCHEMA` rather than being iterated.
+- Extended offline SECURITY CHANGES planning: groups use `Create`/`Skip`; memberships use `Add`/`Remove`/`Retain`, with before/after membership values for changes. Compatibility summary aliases remain for the existing group tests.
+- Added closed group security guards to readback and rollback before any vault connection. Existing apply guard remains closed. These changes do not implement or perform a security write, journal entry, readback, or rollback.
+- Added the synthetic fixture [user-groups-complete.json](../blueprints/spikes/user-groups-complete.json) and offline regression tests in `scripts/spikes/test-d58-step1.ps1`.
+- Extended `scripts/spikes/run-gate.ps1` to accept `d58-step1` and run the existing group tests plus the new tests.
+- Updated [BLUEPRINT.md](./BLUEPRINT.md), [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md), and [stepsTodemo.md](./stepsTodemo.md) to record the approved offline implementation and current maturity.
+- Files changed: `schema/blueprint-1.0.schema.json`, `scripts/bridge-check.ps1`, `scripts/bridge-plan.ps1`, `scripts/bridge-apply.ps1`, `scripts/spikes/run-gate.ps1`, `scripts/spikes/test-d58-step1.ps1`, `blueprints/spikes/user-groups-complete.json`, `docs/BLUEPRINT.md`, `docs/ACME-FEATURES-DESIGN.md`, `docs/stepsTodemo.md`, and this report in `docs/PROGRESS.md`.
+- No PRD or CLAUDE file was edited. No vault or server connection, approval-file access, `local\` access, credential handling, commit, push, or `git add` occurred.
+
+#### Check results
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | PowerShell ASCII check | PASS | `scripts/check-ascii.ps1` returned `OK` after the PowerShell edits. |
+| 2 | PowerShell parse check | PASS | The final gate reported zero parser errors for the bridge scripts and every script under `scripts/spikes/`. |
+| 3 | Checker baseline | PASS | 22 baseline files; 22 current; 22 identical; 0 different. |
+| 4 | Offline planner baseline | PASS | 20 baseline files; 20 current; 20 identical; 0 different. Two valid blueprints were not planned because a full plan requires a vault inventory. |
+| 5 | Seven baseline PowerShell suites | PASS | Built-in-list plan, approval-file link, apply, encoding, cycle6, plan-matching, and checker-output canonicalization suites passed. |
+| 6 | Existing group tests | PASS | `test-user-groups.ps1` passed. |
+| 7 | New D58 tests | PASS | `test-d58-step1.ps1` covered additive behavior, complete-list removal, malformed and absent fields, group/member dispositions, before/after values, and closed lifecycle guards. |
+| 8 | MCP suite | PASS | Exit 0; `Ran 21 tests`; `OK (skipped=1)`. |
+| 9 | Schema JSON parse | PASS | `ConvertFrom-Json` accepted `schema/blueprint-1.0.schema.json`. |
+| 10 | Vault / live check | NOT RUN | Offline-only scope. |
+
+The approval-file test in the gate reported that creating a symbolic link was skipped because the process lacked the required administrator privilege; the mocked symbolic-link and junction decisions passed, and the suite passed.
+
+#### Reflection results
+
+| Member or behavior | Result |
+|---|---|
+| `AddMemberToUserGroup` / `RemoveMemberFromUserGroup` | Their signatures were confirmed in the earlier offline interop reflection recorded in `ACME-FEATURES-DESIGN.md`; runtime behavior remains unverified. Neither member was invoked in this step. |
+| New COM API members | None introduced or called. |
+| Code maturity | Code written: confirmed. Tested: offline fixtures and gate passed. Verified live: no. Membership management remains level 2 (plannable); it is not promoted to a live-supported level. |
+
+#### Error handling
+
+- New closed-guard codes: `E_USER_GROUP_READBACK_GUARD_CLOSED` and `E_USER_GROUP_ROLLBACK_GUARD_CLOSED`. Offline tests confirmed both guards reject a security journal. The existing apply guard also remains closed and is tested.
+- `E_SCHEMA` covers malformed optional/list fields and null entries. `E_API` is used when existing membership data cannot be mapped to a user name. Both paths have offline negative tests; these codes are not new global codes.
+- Missing or ambiguous declared member names continue to fail planning with `E_MEMBER_NOT_FOUND` listing unresolved names, covered by the existing group tests.
+
+#### Blockers
+
+- Apply, membership journaling, readback, and rollback behavior have not been implemented or verified; the lifecycle guards intentionally remain closed.
+- The final gate passed after the final code edit. Its capture output is in `scripts/spikes/baselines/d58-step1-gate-2/`.
+
+#### Not verified
+
+- Any live plan, apply, journal, readback, rollback, M-Files Admin behavior, or server/vault behavior.
+- Membership API persistence and readback behavior.
+- D55(g) server-sharing and license-seat conditions. They are required before a live spike.
+- The new completeness marker's interaction with real M-Files membership records.
+
+#### Needs approval
+
+- This step used only the already approved offline scope. No additional live-spike approval was requested or used.
+- Harry reviews this report before the next D58 step. Any live spike requires the separate D55 prerequisites and confirmation that M-Files Admin is online before a vault-connected command.
+
+#### Commands for Harry
+
+```powershell
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-user-groups.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step1.ps1
+pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step1
+$null = Get-Content -LiteralPath .\schema\blueprint-1.0.schema.json -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop; 'Schema JSON OK'
+```
+
+No vault-connected command is authorized by this step report.
+
+### Report: D58 step 1 schema-test gate rerun, 2026-11-16 11:30 -05:00
+
+#### Changes made
+- Added a schema assertion to `scripts/spikes/test-d58-step1.ps1`, so the D58 suite itself parses the blueprint schema and verifies the optional `membersComplete` property is Boolean. This keeps schema validation inside the parse-checked offline test script.
+- No other code or documentation changed in this validation rerun.
+
+#### Reflection results
+
+| Check | Result | Evidence |
+|---|---|---|
+| PowerShell ASCII check | PASS | `pwsh -NoProfile -File .\scripts\check-ascii.ps1` returned `OK`. |
+| Schema and new tests | PASS | The D58 suite reported `blueprint schema parses and declares membersComplete as Boolean`; all D58 step 1 tests passed. |
+| Baseline comparison | PASS | Checker: 22/22 identical, 0 different. Planner: 20/20 identical, 0 different. |
+| PowerShell parser | PASS | Zero errors across the bridge scripts and scripts under `scripts/spikes/`. |
+| Existing suites | PASS | Seven baseline PowerShell suites, existing user-group tests, and configured MCP suite passed; MCP exit 0, `Ran 21 tests`, `OK (skipped=1)`. |
+| Live verification | NOT RUN | No vault or server connection occurred. |
+
+#### Blockers
+- None for this offline step. Apply, journaled security writes, readback and rollback remain unimplemented and guarded closed.
+
+#### Not verified
+- Membership behavior against a live M-Files vault and the persistence behavior of the reflected membership methods.
+
+#### Needs approval
+- Harry reviews this rerun report before starting the next D58 step. Any live spike remains outside this authorization.
+
+#### Commands
+
+```powershell
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step1
+```
+
+### Report: D58 step 1 test-command clarification, 2026-11-16 11:31 -05:00
+
+#### Changes made
+- Clarified the prior report's validation command: schema parsing and the Boolean-property assertion are now part of `scripts/spikes/test-d58-step1.ps1`; use that script or the gate rather than the earlier inline parsing command.
+- The gate used isolated temporary approval-file fixtures in `test-apply.ps1`. No existing or live approval file under `local\approvals` was read or written.
+
+#### Reflection results
+
+| Item | Result |
+|---|---|
+| Current schema validation command | `pwsh -NoProfile -File .\scripts\spikes\test-d58-step1.ps1` |
+| Current full gate command | `pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step1` |
+| Vault or server operation | None. |
+
+#### Blockers
+- None for this clarification.
+
+#### Not verified
+- No live membership behavior was checked.
+
+#### Needs approval
+- Harry reviews the step report before starting the next D58 step.
+
+### Report: D58 step 1 membership management completion, 2026-11-16 11:32 -05:00
+
+#### Changes made
+- Added optional `usersAndGroups[].membersComplete` to the blueprint schema. `true` makes the member list authoritative; absent or false preserves additive-only planning.
+- Added checker validation that prevents iteration over absent, null, or malformed `usersAndGroups`, entry, and members values. Invalid input returns `E_SCHEMA`.
+- Extended offline SECURITY CHANGES planning for group `Create`/`Skip` and member `Add`/`Remove`/`Retain`. Planned changes include before/after membership values. Existing summary aliases remain for compatibility.
+- Kept security apply closed and added closed readback and rollback guards that run before any vault connection. No membership write, journal entry, readback, or rollback implementation was executed.
+- Added synthetic `ZZ_SPIKE_` fixture and tests; updated the schema documentation, feature design, and capability status.
+- Files changed by this step: `schema/blueprint-1.0.schema.json`; `scripts/bridge-check.ps1`; `scripts/bridge-plan.ps1`; `scripts/bridge-apply.ps1`; `scripts/spikes/run-gate.ps1`; `scripts/spikes/test-d58-step1.ps1`; `blueprints/spikes/user-groups-complete.json`; `docs/BLUEPRINT.md`; `docs/ACME-FEATURES-DESIGN.md`; `docs/stepsTodemo.md`; `docs/PROGRESS.md`.
+- No PRD or CLAUDE file was edited. No vault/server connection, `local\` access, or existing approval-file access occurred. The existing apply test used isolated temporary mock approval files. No credentials were handled. No commit, push, or `git add` occurred.
+
+#### Check results
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | ASCII check | PASS | `pwsh -NoProfile -File .\scripts\check-ascii.ps1` returned `OK` after the final PowerShell edit. |
+| 2 | Parser check | PASS | The final gate parsed bridge scripts and all scripts under `scripts/spikes/` with zero errors. |
+| 3 | Checker baseline | PASS | Final run `d58-step1-gate-3`: 22 baseline, 22 current, 22 identical, 0 different. |
+| 4 | Offline planner baseline | PASS | Final run `d58-step1-gate-3`: 20 baseline, 20 current, 20 identical, 0 different. Two valid blueprints were not planned without a vault inventory. |
+| 5 | Seven baseline PowerShell suites | PASS | Built-in-list plan, approval-file link, apply, encoding, cycle6, plan-matching, and checker-output canonicalization. |
+| 6 | Existing group tests | PASS | `test-user-groups.ps1`. |
+| 7 | New D58 tests | PASS | Schema Boolean declaration; absent-field additive behavior; malformed/null fields; `Create`/`Skip`, `Add`/`Remove`/`Retain`; before/after values; closed guards. |
+| 8 | MCP suite | PASS | Exit 0; `Ran 21 tests`; `OK (skipped=1)`. |
+| 9 | Live behavior | NOT RUN | Offline-only scope. |
+
+The approval-file test reported that real symbolic-link creation was skipped because administrator privilege was unavailable. Mocked link metadata checks and junction tests passed; the suite passed.
+
+#### Reflection results
+
+| Capability item | Code written | Tested offline | Verified live |
+|---|---|---|---|
+| Membership management | Yes; check and plan only | Yes; final gate passed | No |
+| Maturity | Level 2 before this step | Level 2 now; complete-list reconciliation added | No live plan or behavior verified |
+| Membership API methods | Earlier interop reflection signatures are recorded in `ACME-FEATURES-DESIGN.md` | Not invoked | Runtime behavior unverified |
+
+New guard error codes are `E_USER_GROUP_READBACK_GUARD_CLOSED` and `E_USER_GROUP_ROLLBACK_GUARD_CLOSED`; their negative tests pass. `E_SCHEMA` and `E_API` are reused for malformed fields and unresolved existing-member data. Declared missing or ambiguous names continue to use `E_MEMBER_NOT_FOUND`.
+
+#### Blockers
+
+- Group apply, journaled membership changes, readback, and rollback remain unimplemented and guarded closed.
+- D58 step 2 has not started. The feature remains at level 2, not live-supported.
+
+#### Not verified
+
+- M-Files persistence and readback behavior for group membership operations.
+- Live membership planning or behavior, Admin visuals, or rollback behavior.
+- D55(g) server-sharing and license-seat conditions.
+
+#### Needs approval
+
+- Harry reviews this report before starting the next D58 step.
+- Any live spike requires its separate approval, D55 prerequisites, and confirmation that M-Files Admin is online before a vault-connected command.
+
+#### Commands
+
+```powershell
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-user-groups.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step1.ps1
+pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step1
+```
+
+No vault-connected command is authorized by this step report.
+
+### Report: Review of D58 step 1 and platform coverage addendum, 2026-11-16 12:00 -05:00 (Claude)
+
+#### Changes made
+- None to code, PRD or tracker. This report only.
+
+#### Reflection results
+
+| Check | Result | Evidence |
+|---|---|---|
+| Gate canonical outputs, run `d58-step1-gate-3` vs `wp0-run-2` | Confirmed identical | `diff -rq` on `canonical/` and `plan-canonical/` reported no differences; `canonical/` also identical to `wp0-run-3`. |
+| Gate raw outputs | Confirmed differences are run timestamps only | `startedAt` is the only changed field in the samples compared (`negative__wrong-target.json`, check and plan). Not every raw file was compared. |
+| Step 1 report claims (membership `Add`/`Remove`/`Retain`, `membersComplete`, closed guards) | Read in PROGRESS.md, not re-run by Claude | Copilot's evidence; Harry's commands in its 11:32 report reproduce it. |
+| Vault-user `Update` | Deferred by Harry; no persistence member in the DLL (Copilot reflection, not re-run) | PROGRESS.md 10:16 and 10:58 reports. |
+| Platform coverage addendum (Harry, 11:55) | Not added to a PRD by Claude; consistent with D56, D57 and `docs/VISION-FULL-COVERAGE.md` | Clarification only; no scope, maturity or approval change. |
+
+#### Blockers
+- None for the offline scope.
+
+#### Not verified
+- Membership behaviour in a live vault; D55 (g) server sharing and seats; two-character password acceptance; second parameter of `AddLoginAccount` is named `Password` (signature only).
+
+#### Needs approval
+- Harry: whether the platform coverage addendum is to be added to `docs/PRD.md` (Claude does not edit the PRD unless told).
+
+### Report: PRD copy renamed to v2.2, 2026-11-16 12:05 -05:00 (Claude, at Harry's instruction)
+
+#### Changes made
+
+| Item | Result |
+|---|---|
+| `docs/PRD_MFiles_Workflow_Bridge_v2.1.md` | Renamed to `docs/PRD_MFiles_Workflow_Bridge_v2.2.md` with a plain file move. Content unchanged. |
+| `docs/HANDOVER-NEXT-CHAT.md` | Line 89 now names the v2.2 file. |
+| Earlier entries in this file | Left as written. They are dated history and name the old file. |
+
+`docs/PRD.md` remains the source of truth; the v2.2 copy is still a duplicate. No code, no `git add`, no commit.
+
+#### Needs approval
+- Harry runs the commit. A rename shows in git as a deletion plus a new file; stage both paths.
+
+### Report: D58 step 2, 2026-11-16 12:24:19 -05:00
+
+#### Changes made
+
+Step D58 step 2: build, check, and offline plan only, following the approved Stop A design. No vault/server connection, live plan, `local\` access, PRD edit, CLAUDE edit, commit, push, or `git add`.
+
+| File | Change |
+|---|---|
+| `schema/blueprint-1.0.schema.json` | Added optional `peopleToProvision`, whose entries contain only a full person name. The schema rejects other fields, including login identifiers and credentials. |
+| `scripts/bridge-check.ps1` | Validates `peopleToProvision` only when the field exists; null, malformed, or one-word entries fail with `E_SCHEMA`. Duplicate normalized person names fail with `E_DUPLICATE`. |
+| `scripts/bridge-plan.ps1` | Adds offline SECURITY CHANGES planning: D60 lower-case first/last initials, server-login reuse lookup, vault-user `Create`/`Skip`, planned login association, and group-member resolution to one planned person or existing vault user. Missing logins fail with `E_LOGIN_NOT_FOUND`; collisions fail with `E_PERSON_INITIALS_COLLISION`; an existing user tied to a different login fails with `E_USER_UPDATE_DEFERRED`. No login creation or temporary-value calculation is included. |
+| `scripts/bridge-apply.ps1` | Added explicit closed guards for vault-user provisioning apply, readback, and rollback. |
+| `scripts/spikes/test-d58-step2.ps1` | Added synthetic `ZZ_SPIKE_` tests with mock inventories. No existing test was edited. |
+| `scripts/spikes/run-gate.ps1` | Added the `d58-step2` package, including the previous group and step 1 suites plus the new tests. |
+| `docs/BLUEPRINT.md` | Documented the optional name-only field, absence behavior, planning dispositions, errors, group-member resolution, and deferred update. |
+| `docs/stepsTodemo.md` | Updated the tracker row for user-provisioning chain link 2 to Level 2 (offline fixtures only; live plan unverified). |
+| `docs/PROGRESS.md` | Appended this report as the latest entry. |
+| `scripts/spikes/baselines/d58-step2-gate/` and `scripts/spikes/baselines/d58-step2-gate-2/` | Gate-generated raw/canonical captures; the second capture is the final rerun after adding the credential-field negative test. Raw outputs carry run timestamps and were not compared. |
+
+#### Reflection results
+
+**Confirmed:** PowerShell 7 loaded only `IngestionPropertiesMfiles\Interop.MFilesAPI.dll` (Interop.MFilesAPI 7.0.0.0) for reflection. No COM object was instantiated and no server or vault connection was made.
+
+| Member or field | DLL reflection result | Use and evidence boundary |
+|---|---|---|
+| `AddUserAccount` | `IVaultUserOperations.AddUserAccount(UserAccount)` returns `UserAccount`. | Signature confirmed; not called. |
+| `GetLoginAccountOfUser` | `IVaultUserOperations.GetLoginAccountOfUser(Int32 UserID)` returns `LoginAccount`. | Signature confirmed; referenced by the planning inventory to identify an existing user's login association; not run against a vault. |
+| `SearchForUserAccount` | `IVaultUserOperationsEx.SearchForUserAccount(String AccountName)` returns `UserAccounts`. | Signature confirmed; not used because account-name search semantics are not established. |
+| `GetLoginAccounts` | `IServerLoginAccountOperations.GetLoginAccounts()` returns `LoginAccounts`. `IMFilesServerApplication.LoginAccountOperations` is present and returns `ServerLoginAccountOperations`. `ILoginAccounts` implements `IEnumerable`; its `Count` and indexed `Item` members are present. | Signatures and server property confirmed; referenced by the planning inventory; not called against a server. |
+| `ILoginAccount.AccountName` | Readable `String` property. | Used as the planned lookup name in code; no live login inventory was read. |
+| `IUserAccount` fields | `AccessControlList`, `Enabled`, `ID`, `InternalUser`, `LoginName`, `VaultLanguage`, and `VaultRoles` are settable properties in the DLL. | `LoginName` is the reflected field relevant to associating an account. **No field is confirmed required**: reflection does not establish which fields `AddUserAccount` requires or their defaults. |
+| Vault roles | `VaultRoles` is of enum type `MFUserAccountVaultRole`, with named values including `None`, `LogIn`, `DefaultRoles`, and `FullControl`. | No role was assigned. Which role is required or appropriate, and the behavior of any role value, are not known. |
+
+#### Checks
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | PowerShell ASCII check | PASS | `pwsh -NoProfile -File scripts\check-ascii.ps1` returned `OK`; the required gate repeated the check. |
+| 2 | PowerShell parser | PASS | The gate parsed 28 bridge and spike `.ps1` files with zero errors. |
+| 3 | New offline D58 tests | PASS | Covered absent field, malformed/null/name-only cases, `Create`, `Skip`, login missing, initials collision, ambiguous member and group names, deferred `Update`, group-member resolution, absence of credential output, and closed lifecycle guards. |
+| 4 | Required canonical checker comparison | PASS | 22 baseline, 22 current, 22 identical, 0 different against `wp0-run-2`. |
+| 5 | Required canonical planner comparison | PASS | 20 baseline, 20 current, 20 identical, 0 different against `wp0-run-2`. Two valid blueprints were not planned without a vault inventory. |
+| 6 | Existing offline suites | PASS | Existing user-group suite, D58 step 1 suite, seven baseline PowerShell suites, and configured MCP suite passed; MCP reported 21 tests and 1 skipped. The symbolic-link creation subtest was skipped because elevation was unavailable; its mock-link cases and junction test passed. |
+| 7 | Actual M-Files behavior | NOT RUN | Offline-only scope. No server, vault, live plan, apply, readback, or rollback was run. |
+
+The gate's existing apply tests created temporary mock approval fixtures outside the repository and removed them. No actual bridge approval file was created or used.
+
+#### Blockers
+
+- The working tree changed during this task: the initial status showed `docs/PRD_MFiles_Workflow_Bridge_v2.1.md` modified; the final status shows it deleted and `docs/PRD_MFiles_Workflow_Bridge_v2.2.md` untracked. The preceding 12:05 report records the rename at Harry's instruction. This step did not touch either file; no attempt was made to restore or alter them.
+- No blocker to the offline Level 2 check/plan result. Vault-user `Update` remains deferred.
+
+#### Not verified
+
+- Login/user lookup semantics, the COM calls' runtime behavior, required `UserAccount` fields, appropriate vault roles, account persistence, or association readback against M-Files.
+- Any live plan, M-Files Admin behavior, apply, readback, rollback, or D55(g) server-sharing/license-seat condition.
+- Temporary-value behavior; this step did not compute or display the D60 temporary value.
+
+#### Needs approval
+
+- No additional approval was used or needed for this offline scope. Any live spike remains separate and requires the applicable D55(g) checks, confirmation that M-Files Admin is online before a vault-connected command, and separate approval.
+
+#### Not done
+
+- Login-account creation (D58 step 3), vault writes, apply, readback, rollback, journal implementation, or live support certification.
+- Vault-user `Update`; plans fail with `E_USER_UPDATE_DEFERRED` when the existing association would require it.
+- No existing tests, PRD, or CLAUDE file was edited. Maturity remains Level 2: offline fixtures only; live plan unverified.
+
+#### Exact commands for Harry
+
+```powershell
+pwsh -NoProfile -File scripts\check-ascii.ps1
+pwsh -NoProfile -File scripts\spikes\test-d58-step2.ps1
+pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package d58-step2
+```
+
+No vault-connected command is authorized by this report.
+
+### Report: Review of D58 step 2, 2026-11-16 13:20 -05:00 (Claude)
+
+#### Reflection results
+
+| Check | Result | Evidence |
+|---|---|---|
+| Gate `d58-step2-gate-2` vs `wp0-run-2`, `canonical/` (22 files) | Confirmed identical | `diff -rq`, no differences. |
+| Gate `d58-step2-gate-2` vs `wp0-run-2`, `plan-canonical/` (20 files) | Confirmed identical | `diff -rq`, no differences. |
+| New error codes present in `scripts/bridge-plan.ps1` | Confirmed | `E_PERSON_INITIALS_COLLISION`, `E_LOGIN_NOT_FOUND`, `E_USER_UPDATE_DEFERRED` found by search. |
+| Tests, parser, MCP suite, reflection | Not re-run by Claude | Copilot's evidence; Harry's three commands reproduce it. |
+
+#### Not verified
+- Live behaviour of every call in step 2; required `UserAccount` fields; vault roles; D55 (g).
+
+#### Needs approval
+- None for the offline scope. Maturity of chain link 2 stays level 2.
+
+### Report: D58 step 3, 2026-11-16 14:14:43 -05:00
+
+#### Changes made
+
+| File | Result |
+|---|---|
+| `scripts/bridge-plan.ps1` | Added server-login `FullName` inventory; case-insensitive identifier lookup; full-name conflict refusal (`E_LOGIN_NAME_CONFLICT`); login `Create`/`Skip` planning and counts; planned association with a new login; invalid/empty identifier refusal (`E_LOGIN_IDENTIFIER_INVALID`); and Create-only temporary-value display through a presentation copy, not a persisted field. Added per-person membership dispositions, rollback labels, and the Stop A Allow/Decline text. Vault-user `Update` remains refused with `E_USER_UPDATE_DEFERRED`. |
+| `scripts/spikes/test-d58-step3.ps1` | Added offline tests for login Create/Skip, case-insensitive lookup, full-name conflict, initials collision, invalid/empty identifier, vault-user Update refusal, Create-only display, non-persistence, membership dispositions/rollback labels, approval wording, and closed lifecycle guards. |
+| `scripts/spikes/run-gate.ps1` | Added the `d58-step3` package. It does not run the existing step 2 test because that test expects missing logins to fail with `E_LOGIN_NOT_FOUND`, which this step replaces with planned login Create. The existing test was not edited. |
+| `docs/stepsTodemo.md` | Updated chain link 1 to Level 2 and clarified link 2's current behavior. Level 2 remains offline fixtures only; live plan unverified. |
+| `scripts/spikes/baselines/d58-step3-gate/` | Generated final raw/canonical gate output. Canonical files were compared with `wp0-run-2`; the candidate-value scan found no temporary value in the generated files. Raw captures contain timestamps and are not compared. |
+| `docs/PROGRESS.md` | Added this report as the final entry. |
+
+No schema, blueprint, PRD, CLAUDE, apply, readback, rollback, journal, or approval code was changed. No existing test was edited. No commit or `git add` was run. Pre-existing staged and unstaged worktree changes were preserved.
+
+#### Reflection results
+
+Offline reflection against `IngestionPropertiesMfiles\Interop.MFilesAPI.dll` (Interop.MFilesAPI 7.0.0.0); no COM object was created and no server or vault was contacted.
+
+| Member | DLL evidence | Limits |
+|---|---|---|
+| `IServerLoginAccountOperations.AddLoginAccount` | `AddLoginAccount(LoginAccount LoginAccount, String Password) -> Void`; reflection marks the password parameter optional. | Not called. The DLL does not establish required field values, account-name construction, password policy, or acceptance of a two-character password. |
+| `IServerLoginAccountOperations.GetLoginAccounts` | Returns `LoginAccounts`. | Lookup and case-insensitive matching behavior are not runtime-verified. |
+| `ILoginAccount` properties | `AccountName` is get-only. `UserName`, `DomainName`, `AccountType`, `LicenseType`, and `FullName` are get/set. `EmailAddress`, `Enabled`, and `ServerRoles` are also exposed. `FullName` is confirmed present. | The DLL does not identify required fields or establish how `AccountName` relates to `UserName`/`DomainName`. Existing-login case-insensitivity is not verified. |
+| Login enums | `MFLoginAccountTypeMFiles=1`, `MFLoginAccountTypeWindows=2`; `MFLicenseTypeNone=0`, `MFLicenseTypeNamedUserLicense=1`, `MFLicenseTypeConcurrentUserLicense=2`, `MFLicenseTypeReadOnlyLicense=3`. | No account type or license type was selected. Enum values do not establish which license to choose or how a blank license is represented at runtime. |
+| Vault-user fields and calls | `IUserAccount` exposes `LoginName`, `ID`, `Enabled`, `InternalUser`, `VaultLanguage`, `VaultRoles`, and `AccessControlList`. `AddUserAccount`, `GetLoginAccountOfUser`, and `SearchForUserAccount` signatures were re-reflected. | The DLL does not mark required `UserAccount` fields, select vault roles, or establish runtime association behavior. No vault-user call was made. |
+
+The planner accepts only a two-letter Unicode-initial identifier and fails closed otherwise. This is a conservative plan-time check; M-Files acceptance of those characters is not verified.
+
+#### Confirmed
+
+| Check | Result |
+|---|---|
+| `pwsh -NoProfile -File scripts\check-ascii.ps1` | PASS; all edited PowerShell files are ASCII. |
+| PowerShell parser | PASS for `bridge-plan.ps1`, `run-gate.ps1`, and `test-d58-step3.ps1`; the required gate parsed the spike scripts. |
+| Focused D58 step 3 tests | PASS, including `E_LOGIN_NAME_CONFLICT`, `E_LOGIN_IDENTIFIER_INVALID`, `E_PERSON_INITIALS_COLLISION`, and `E_USER_UPDATE_DEFERRED`. |
+| Canonical checker comparison | 22 of 22 identical to `wp0-run-2`. |
+| Canonical planner comparison | 20 of 20 identical to `wp0-run-2`; two valid blueprints were not planned without a vault inventory. |
+| Configured MCP suite | 21 tests ran; 1 skipped; suite passed. |
+| Temporary-value handling | Create-only display is constructed in the output projection; Skip displays `login exists, password not changed`; persisted security items have no temporary-value field. No temporary value was found in the test fixture or final gate files. |
+| Apply/readback/rollback | Existing provisioning guards remain closed and were verified by the focused tests. |
+| Vault/server access | None. The gate's bridge/apply checks are mocked; its approval fixtures are temporary test artifacts outside the repository and were removed. The repository `local\` directory was not accessed. |
+
+#### Blockers
+
+- The first gate attempt stopped in the existing step 2 test because it extracts only the old planner functions. That test also asserts the now-superseded `E_LOGIN_NOT_FOUND` behavior. The final step 3 gate therefore leaves the test untouched and excludes it; step 3 tests cover the changed missing-login behavior.
+- Vault-user `Update` remains deferred and fails closed with `E_USER_UPDATE_DEFERRED`.
+
+#### Not verified
+
+- Runtime behavior of server login lookup, full-name matching, case-insensitive login names, login creation, or the real account fields/values in a server inventory.
+- Required login and `UserAccount` fields; how M-Files constructs `AccountName`; which license type to choose; password policy; acceptance of a two-character password; and which vault roles, if any, are required.
+- Any live plan, apply, readback, rollback, journal ownership, or D55(g) server-sharing/license-seat condition.
+
+#### Needs approval
+
+- No actual bridge approval file or approval act was used for this offline step. The general gate suite created and removed temporary mock approval fixtures outside the repository. Any live spike remains subject to D55(g), Harry's required approval, and the rule to confirm M-Files Admin is online before a vault-connected command.
+
+#### Not done
+
+- No `AddLoginAccount` or vault-user API call; no login or vault user was created. Step 4 (vault user on a new login and execution of the association) remains.
+- Apply, readback, rollback, and journal implementation remain guarded closed. No live support certification; maturity stays Level 2.
+- The historical `scripts\spikes\test-d58-step2.ps1` was not edited or included in the final step 3 package because its missing-login expectation is superseded.
+
+#### Exact commands for Harry
+
+```powershell
+pwsh -NoProfile -File scripts\check-ascii.ps1
+pwsh -NoProfile -File scripts\spikes\test-d58-step3.ps1
+pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package d58-step3
+```
+
+No vault-connected command is authorized by this report.
+
+### Report: Review of D58 step 3, 2026-11-16 14:40 -05:00 (Claude)
+
+#### Reflection results
+
+| Check | Result | Evidence |
+|---|---|---|
+| Gate `d58-step3-gate` vs `wp0-run-2`, `canonical/` (22) and `plan-canonical/` (20) | Confirmed identical | `diff -rq`, no differences. |
+| Password or temporary-value text in the gate folder | Confirmed none | Case-insensitive search for "temporary" and "password" found no file. |
+| Temporary value stays out of the stored plan | Confirmed in code | `scripts/bridge-plan.ps1`: the value is built only in the display copy (stdout); the stored plan written to `local\plans` is built from the non-display object. Not run end to end. |
+| `d58-step3` gate package | Observed | Runs the step 1 and step 3 suites; the step 2 suite is excluded (its missing-login assertion is superseded). Step 2 behaviours are covered only as far as `test-d58-step3.ps1` repeats them. |
+| Tests, parser, MCP suite, reflection | Not re-run by Claude | Copilot's evidence. |
+
+#### Not verified
+- Where the display copy goes after stdout (for example MCP or wrapper logging). D60 permits it in the plan and the conversation; not checked for logs.
+- All live behaviour; account fields, license type, password policy.
+
+#### Needs approval
+- None for the offline scope. Chain link 1 (login creation) stays level 2.
+
+### Report: D58 step 4, 2026-11-16 15:18:27 -05:00
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `scripts/lib/provisioning-apply.ps1` | Added an adapter-injected offline apply/journal path. It validates placeholders and the D60 identifier, snapshots and rechecks login, vault-user association, group, and membership before-states before writes, applies group/login/user/membership operations in order, and returns a partial journal on the first write failure. Skip and Retain are journaled without adapter writes. |
+| `scripts/bridge-apply.ps1` | Dot-sources the offline helper library. The existing production apply/readback/rollback guards were not changed; `Invoke-ApplyPlan` does not call the injected helper. |
+| `scripts/spikes/test-d58-step4.ps1` | Added offline mock tests for the full chain, stale refusal, partial journal, Skip/Retain, mock-only password argument, placeholder refusal, guard closure, and the still-valid step 2 cases. No existing test was edited. |
+| `scripts/spikes/run-gate.ps1` | Added `d58-step4`, parses the new library, and isolates this package from existing approval-file-writing tests and the configured MCP suite. |
+| `docs/PROGRESS.md` | Appended this report as the last entry. |
+| `docs/stepsTodemo.md` | Not changed; the tracker row was not updated because work stopped before the gate and tracker update. |
+
+#### Reflection results
+
+Offline reflection against `IngestionPropertiesMfiles\Interop.MFilesAPI.dll` (Interop.MFilesAPI 7.0.0.0). No COM object was created.
+
+| Member | Reflected signature | Result |
+|---|---|---|
+| `IServerLoginAccountOperations.AddLoginAccount` | `AddLoginAccount(LoginAccount LoginAccount, String Password) -> Void` (`Password` optional in reflection) | Signature confirmed; runtime behaviour not verified. |
+| `IVaultUserOperations.AddUserAccount` | `AddUserAccount(UserAccount User) -> UserAccount` | Signature confirmed; runtime behaviour not verified. |
+| `IVaultUserOperations.GetLoginAccountOfUser` | `GetLoginAccountOfUser(Int32 UserID) -> LoginAccount` | Signature confirmed; runtime behaviour not verified. |
+| `IVaultUserGroupOperations.AddUserGroupAdmin` | `AddUserGroupAdmin(UserGroupAdmin UserGroup) -> UserGroupAdmin` | Signature confirmed; runtime behaviour not verified. |
+| `IVaultUserOperationsEx.AddMemberToUserGroup` | `AddMemberToUserGroup(Int32 UserGroup, Int32 MemberID) -> Void` | Signature confirmed; runtime behaviour not verified. |
+| `IVaultUserOperationsEx.RemoveMemberFromUserGroup` | `RemoveMemberFromUserGroup(Int32 UserGroup, Int32 MemberID) -> Void` | Signature confirmed; runtime behaviour not verified. |
+| `IUserAccount` fields | `AccessControlList`, `Enabled`, `ID`, `InternalUser`, `LoginName`, `VaultLanguage`, and `VaultRoles` are exposed; `LoginName` is get/set. | The DLL does not establish required fields or default values. |
+| Group fields | `IUserGroupAdmin` exposes `UserGroup`, `AccessControlList`, `ExternalRepositoryName`, `ExternalRepositorySubjectID`, and `SemanticAliases`; `IUserGroup` exposes `ID`, `Members`, and `Name`. | Field presence confirmed; required values and runtime behavior are not verified. |
+
+The DLL does not answer these spike questions:
+
+- Which `LoginAccount` fields are required by `AddLoginAccount`?
+- How is an M-Files login's `AccountName` constructed from account fields?
+- Which login license type should be selected?
+- What password policy applies, and does the target accept a two-character password?
+- Which `UserAccount` fields are required, and which vault roles are required or appropriate?
+- Which fields are required by `AddUserGroupAdmin` and its `UserGroup`?
+
+No values for these questions were guessed. The one named `UNVERIFIED` API-field block remains placeholders; the helper returns `E_UNVERIFIED_PROVISIONING_FIELDS` before adapter calls when placeholders remain.
+
+#### Confirmed
+
+| Check | Result |
+|---|---|
+| `pwsh -NoProfile -File scripts\check-ascii.ps1` | Returned `OK` for the scanned PowerShell files. Limitation discovered below: the checker recursively enumerates repository directories and does not exclude `local\`. |
+| PowerShell parser | Passed for the helper library, `bridge-apply.ps1`, and `run-gate.ps1`; executing the focused test also parsed the new test file. |
+| `pwsh -NoProfile -File scripts\spikes\test-d58-step4.ps1` | Passed 18 focused checks, including operation order, preflight stale refusal, partial journal, Skip/Retain no writes, password argument received by the mock call, no password/temporary-value journal fields, placeholder refusal, step 2 regression cases, and closed guards. |
+| Production path | Confirmed by source test that `Assert-UserGroupApplyGuard` precedes vault connection and approval, and the production entry point does not call the injected helper. Readback and rollback guards remain closed. |
+| Approval source | Static test confirmed `E_NOT_APPROVED`, the existing `Use-ApprovalFile` route, and the single-use `FileMode.CreateNew` marker remain present. No approval file was created or accessed. |
+| Password handling | The mock login call receives the calculated value as its argument. Per Harry's clarification, the journal retains the required non-secret login identifier but has no password or temporary-value field. No value was printed or written to the report. |
+| Vault/server calls | None. No API operation, readback, rollback, or real adapter call was made. |
+
+#### Blockers
+
+- The required ASCII checker recursively walks repository directories and does not exclude `local\`. Its post-edit checks were run before this was noticed. The command emitted no local path or content, and no files were written there by this work, but it may have read `.ps1` bytes there if present. This conflicts with the hard limit. Harry chose to stop; no further repository checks or edits were made after that decision.
+- The requested `d58-step4` gate was not run. Consequently, canonical checker 22/22 and planner 20/20 comparisons to `wp0-run-2`, and the scan of every gate-written file, are not verified.
+- The tracker row for chain link 3 was not updated.
+
+#### Not verified
+
+- Whether `local\` contains PowerShell files that the ASCII checker may have read.
+- Canonical baseline identity, gate-written-file scan, and the complete `d58-step4` gate.
+- Any runtime M-Files behavior, required API fields, login name construction, license choice, password policy, two-character password acceptance, vault-role choice, or group creation requirements.
+- Live apply, journal persistence, readback, rollback, and D55 server-sharing/license-seat conditions. Maturity remains Level 2.
+
+#### Not done
+
+- No vault/server connection, approval-file operation, or `local\` write was made. No login, vault user, group, or membership was created.
+- The tracker update and requested gate did not complete.
+- No PRD or CLAUDE file was edited. No commit or `git add` was run.
+
+#### Exact commands for Harry
+
+```powershell
+pwsh -NoProfile -File scripts\spikes\test-d58-step4.ps1
+pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package d58-step4
+```
+
+The focused test command passed. Do not run the gate until the `local\` traversal conflict in `scripts\check-ascii.ps1` is resolved within the hard limits. No vault-connected command is authorized by this report.
+
+### Report: D58 step 4 completion, 2026-11-16 15:31:14 -05:00
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `scripts/check-ascii.ps1` | Applied Harry's single-line exclusion of `local` in `$skip`, so the checker prunes that directory before recursive traversal. This was the only existing-script change made in this turn. |
+| `scripts/lib/provisioning-apply.ps1` | Added the injected-adapter-only offline apply and in-memory journal path. It checks all relevant before-states before writes, applies groups, logins, vault users/associations, then memberships, and stops with a partial journal after a write failure. |
+| `scripts/bridge-apply.ps1` | Sources the offline helper; the production path remains guarded and does not call it. |
+| `scripts/spikes/test-d58-step4.ps1` | Added focused mock tests and step 2 regression assertions. No existing test was edited. |
+| `scripts/spikes/run-gate.ps1` | Added `d58-step4`; this package runs the new test and baseline comparisons without running suites that create mock approval files. |
+| `docs/stepsTodemo.md` | Updated the chain link 3 tracker row; maturity remains Level 2. |
+| `docs/PROGRESS.md` | Added this completion report as the final entry. |
+
+One-line diff for `scripts/check-ascii.ps1`:
+
+```diff
+-$skip = '[\\/](rollback|\.git|node_modules|IngestionPropertiesMfiles|IngestionPropertyDeploy)([\\/]|$)'
++$skip = '[\\/](rollback|local|\.git|node_modules|IngestionPropertiesMfiles|IngestionPropertyDeploy)([\\/]|$)'
+```
+
+#### Reflection results
+
+Offline reflection against `IngestionPropertiesMfiles\Interop.MFilesAPI.dll` (Interop.MFilesAPI 7.0.0.0). Each member below is signature-confirmed; runtime behaviour is not verified.
+
+| Member | Reflected signature |
+|---|---|
+| `IServerLoginAccountOperations.AddLoginAccount` | `AddLoginAccount(LoginAccount LoginAccount, String Password) -> Void`; reflection marks `Password` optional. |
+| `IVaultUserOperations.AddUserAccount` | `AddUserAccount(UserAccount User) -> UserAccount`. |
+| `IVaultUserOperations.GetLoginAccountOfUser` | `GetLoginAccountOfUser(Int32 UserID) -> LoginAccount`. |
+| `IVaultUserGroupOperations.AddUserGroupAdmin` | `AddUserGroupAdmin(UserGroupAdmin UserGroup) -> UserGroupAdmin`. |
+| `IVaultUserOperationsEx.AddMemberToUserGroup` | `AddMemberToUserGroup(Int32 UserGroup, Int32 MemberID) -> Void`. |
+| `IVaultUserOperationsEx.RemoveMemberFromUserGroup` | `RemoveMemberFromUserGroup(Int32 UserGroup, Int32 MemberID) -> Void`. |
+| `IUserAccount` properties | `AccessControlList`, `Enabled`, `ID`, `InternalUser`, `LoginName`, `VaultLanguage`, and `VaultRoles` are exposed; reflection does not establish requiredness. |
+
+The DLL does not answer these spike questions: which `LoginAccount` fields are required; how the M-Files login `AccountName` is constructed; which license type to select; which `UserAccount` fields and vault roles are required or appropriate; what password policy applies and whether the target accepts a two-character password; and which fields are required by `AddUserGroupAdmin` or its `UserGroup`. No values were guessed; the named `UNVERIFIED` block retains placeholders and placeholder use fails with `E_UNVERIFIED_PROVISIONING_FIELDS`.
+
+#### Confirmed
+
+| Check | Result |
+|---|---|
+| ASCII check | `pwsh -NoProfile -File scripts\check-ascii.ps1` returned `OK`. The approved skip pattern excludes `local` before recursive descent; no files under `local\` were read or listed by this step. |
+| Focused tests | `pwsh -NoProfile -File scripts\spikes\test-d58-step4.ps1` passed, including full mock order, stale refusal before writes, partial journal, Skip/Retain no writes, mock-only password argument, placeholder refusal, step 2 regressions, and closed guards. |
+| Gate | `pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package d58-step4` passed. No vault/server connection or approval-file suite was run. |
+| Canonical checker | 22 of 22 identical to `wp0-run-2`. |
+| Canonical planner | 20 of 20 identical to `wp0-run-2`. |
+| Parser | The gate parsed the bridge scripts, new library, and spike scripts successfully. |
+| Temporary-value scan | Scanned all 85 files under `scripts\spikes\baselines\d58-step4-gate` plus the new library and test (87 files total); zero contained the calculated D60 temporary value. No value was printed. |
+| Production guards | Apply/readback/rollback guards remain closed. The production apply path checks its guard before connecting and does not invoke the injected helper. |
+| Approval source | Static checks confirmed the existing `E_NOT_APPROVED` path and single-use marker remain present. No approval file was created or accessed. |
+| Maturity | Remains Level 2 (offline fixtures/mocks only; live behavior unverified). |
+
+#### Blockers
+
+- None for the requested offline scope. The prior checker traversal concern is resolved by the approved exclusion.
+
+#### Not verified
+
+- Runtime behavior of any reflected M-Files API member; required login/user/group fields; account-name construction; license selection; vault roles; login-name case-insensitivity; password policy; or acceptance of a two-character password.
+- Live apply, journal persistence, readback, rollback, and D55 server-sharing/license-seat conditions. No production API call was made.
+- Runtime approval consumption was not exercised because approval-file operations were prohibited; the existing approval implementation was not changed.
+
+#### Needs approval
+
+- No approval was used for this offline work. Any live provisioning remains subject to D55(g), its specific approval requirements, and confirmation that M-Files Admin tools are online before a vault-connected command.
+
+#### Not done
+
+- No vault/server connection, approval-file operation, or access under `local\`; no actual login, vault user, group, or membership was created.
+- No PRD or CLAUDE file edit, commit, or `git add`.
+
+#### Exact commands
+
+```powershell
+pwsh -NoProfile -File scripts\check-ascii.ps1
+pwsh -NoProfile -File scripts\spikes\test-d58-step4.ps1
+pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package d58-step4
+pwsh -NoProfile -Command '& { $ErrorActionPreference = "Stop"; $testName = "ZZ_SPIKE_Quinn Xanthus"; $parts = @($testName -split "\s+" | Where-Object { $_ -ne "" }); $value = ("{0}{1}" -f $parts[0].Substring(0, 1), $parts[-1].Substring(0, 1)).ToLowerInvariant(); $pattern = "(?i)(?<!\p{L})" + [regex]::Escape($value) + "(?!\p{L})"; $files = @(Get-ChildItem -LiteralPath "scripts\spikes\baselines\d58-step4-gate" -File -Recurse) + @(Get-Item -LiteralPath "scripts\lib\provisioning-apply.ps1", "scripts\spikes\test-d58-step4.ps1"); $matches = [System.Collections.Generic.List[string]]::new(); foreach ($file in $files) { $text = [System.IO.File]::ReadAllText($file.FullName); if ([regex]::IsMatch($text, $pattern)) { $matches.Add($file.FullName) } }; "Files scanned: $($files.Count)"; "Files containing the calculated temporary value: $($matches.Count)"; if ($matches.Count -gt 0) { exit 1 } }'
+```
+
+No vault-connected command is authorized by this report.
+
+### Report: Review of D58 step 4 stop, 2026-11-16 15:40 -05:00 (Claude)
+
+#### Reflection results
+
+| Check | Result | Evidence |
+|---|---|---|
+| Password handling in `scripts/lib/provisioning-apply.ps1` | Confirmed by reading | The only uses of the value are lines 446, 458 and 468: calculated into a local variable, passed to the adapter call, then set to null. No journal or output use found. Not run. |
+| `check-ascii.ps1` and `local\` | Confirmed by reading the script | The script skips `rollback`, `.git`, `node_modules`, `IngestionPropertiesMfiles`, `IngestionPropertyDeploy`; it does not skip `local\`. It reads raw bytes of `.ps1` files only and prints a path and byte value only on failure. It has been part of every step's checks since before today. Whether `local\` holds any `.ps1` file: not checked by Claude (rule: do not touch `local\`). |
+| Gate `d58-step4`, baseline comparison, gate-file scan, tracker | Not done by Copilot; not run by Claude | Stopped by Harry's choice. |
+
+#### Blockers
+- Gate not run until the `check-ascii.ps1` question is settled.
+
+#### Needs approval
+- Harry: option to skip `local\` in `scripts/check-ascii.ps1` (a one-word change to the skip list).
+
+### Report: Review of D58 step 4 completion, 2026-11-16 15:50 -05:00 (Claude)
+
+This supersedes the "gate not run" statements of the 15:40 entry.
+
+#### Reflection results
+
+| Check | Result | Evidence |
+|---|---|---|
+| Gate `d58-step4-gate` vs `wp0-run-2`, `canonical/` (22) and `plan-canonical/` (20) | Confirmed identical | `diff -rq`, no differences. |
+| `scripts/check-ascii.ps1` | Confirmed | Line 17: `local` is in the `$skip` pattern. One-line change as Copilot's report shows. |
+| Password text in the new library and test | Confirmed by search | Library: only the local variable and the adapter call. Test: mock parameter and the journal assertion. Gate folder: none. |
+| Copilot's temporary-value scan | Observed weakness | It searches for the two-letter calculated value of a test name as a whole word; a short value makes this scan weak evidence. The structural checks (journal field absent, value only in the mock call) are the stronger evidence. |
+| Tests, parser, MCP suite | Not re-run by Claude | Copilot's evidence. |
+
+#### Not verified
+- All live behaviour; required fields; password policy; D55 (g).
+
+#### Needs approval
+- None for the offline scope. Chain link 3 stays level 2.
+
+### Report: D58 step 5, 2026-11-16 16:01:42 -05:00
+
+# Step D58 step 5: Readback and rollback for the provisioning chain
+
+## Changes made
+
+| File or output | Change |
+|---|---|
+| `scripts/lib/provisioning-apply.ps1` | Journal group membership baseline IDs and membership group/user IDs so recovery can compare membership state to the journal. |
+| `scripts/lib/provisioning-recovery.ps1` | Added isolated adapter-injected readback and rollback helpers. Readback checks unique group/login resolution, vault-user existence and login association, and the complete journaled membership before-state plus Add/Remove/Retain deltas. Rollback uses journal ownership only, dependency checks, the requested dependency order, `W_ALREADY_ABSENT`, and partial-result reporting. |
+| `scripts/spikes/test-d58-step5.ps1` | Added offline mock tests for readback, hand-made membership drift, rollback order and ownership, dependencies, same-name replacement protection, absent and partial outcomes, output secrecy, and closed production guards. No existing test was edited. |
+| `scripts/spikes/run-gate.ps1` | Added isolated `d58-step5` package; the package does not run approval-file-writing suites, configured MCP tests, or any vault-connected command. |
+| `docs/stepsTodemo.md` | Updated the chain link 3 tracker; maturity remains Level 2. |
+| `docs/PROGRESS.md` | Appended this report as the final entry. |
+| `scripts/spikes/baselines/d58-step5-gate-2/` | Gate generated 85 baseline/canonical output files; canonical baseline files were not edited. |
+
+## Reflection results
+
+Offline reflection against `IngestionPropertiesMfiles\Interop.MFilesAPI.dll` (Interop.MFilesAPI 7.0.0.0). Each signature below is confirmed; runtime behavior is not verified.
+
+| Member | Reflected signature |
+|---|---|
+| `IServerLoginAccountOperations.RemoveLoginAccount` | `RemoveLoginAccount(String AccountName) -> Void` |
+| `IVaultUserOperations.RemoveUserAccount` | `RemoveUserAccount(Int32 UserID) -> Void` |
+| `IVaultUserGroupOperations.RemoveUserGroupAdmin` | `RemoveUserGroupAdmin(Int32 UserGroupID) -> Void` |
+| `IVaultUserOperationsEx.RemoveMemberFromUserGroup` | `RemoveMemberFromUserGroup(Int32 UserGroup, Int32 MemberID) -> Void` |
+| `IVaultUserOperationsEx.AddMemberToUserGroup` | `AddMemberToUserGroup(Int32 UserGroup, Int32 MemberID) -> Void` |
+| `IVaultUserOperations.GetLoginAccountOfUser` | `GetLoginAccountOfUser(Int32 UserID) -> LoginAccount` |
+| `IVaultUserGroupOperations.GetUserGroupAdmin` | `GetUserGroupAdmin(Int32 UserGroupID) -> UserGroupAdmin` |
+| `IVaultUserGroupOperations.GetUserGroupList` | `GetUserGroupList() -> KeyNamePairs` |
+| `IVaultUserOperations.GetUserAccounts` | `GetUserAccounts() -> UserAccounts` |
+| `IServerLoginAccountOperations.GetLoginAccounts` | `GetLoginAccounts() -> LoginAccounts` |
+| `IUserGroup.Members` | `IDs` property with get/set access; used as the membership-read surface. |
+
+The DLL does not establish how dependencies surface through these APIs, whether `RemoveLoginAccount` fails when another vault uses that login, or what a user-created-objects check can observe. Those remain live-spike questions. The recovery helpers exercise only injected mocks; no production adapter was added.
+
+## Confirmed
+
+| Check | Result |
+|---|---|
+| `pwsh -NoProfile -File scripts\check-ascii.ps1` | Returned `OK`; the approved skip pattern excludes `local\`. |
+| `pwsh -NoProfile -File scripts\spikes\test-d58-step5.ps1` | Passed all 16 focused assertions. |
+| `pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package d58-step5` | Passed; parsed the PowerShell targets, ran the focused mock suite, and completed both canonical comparisons. |
+| Checker canonical output vs `wp0-run-2` | 22 of 22 identical; 0 different. |
+| Planner canonical output vs `wp0-run-2` | 20 of 20 identical; 0 different. |
+| Secret/value scan | Scanned 85 gate files plus the new library and test (87 total); 0 secret-field hits in gate output and 0 exact boundary-matched candidate-value hits. No values were printed. |
+| Production path | Confirmed by focused source checks: readback/rollback guards precede connection; rollback still uses the existing `Confirm-Write 'rollback'` approval act; production entrypoints do not invoke the mock recovery helpers. |
+| Vault, server, approval files, and `local\` | No vault/server connection or approval-file operation occurred; no file under `local\` was read, listed, or written. |
+| Maturity | Remains Level 2 (offline tests/mocks only; live behavior unverified). |
+
+Per the prior decision, the existing journal may retain the planned login identifier as identity. No password or temporary-value field was added; readback/rollback results and this report do not emit that identifier or any calculated value.
+
+## Blockers
+
+- None for the offline scope.
+
+## Not verified
+
+- Runtime behavior of reflected M-Files members and the actual adapter path.
+- How API-visible dependencies are enumerated, whether login removal is blocked by other-vault use, and what scope a user-created-objects check covers.
+- Live apply, journal persistence, readback, rollback, M-Files Admin behavior, and D55 server-sharing/license-seat conditions.
+- PowerShell scan results apply to the gate output and the new recovery library/test only; no files under `local\` were inspected.
+
+## Not done
+
+- No vault/server connection, approval-file access or creation, production adapter, apply/readback/rollback execution, or write under `local\`.
+- No PRD or `CLAUDE.md` edit; no existing test edit; no commit or `git add`.
+- No live verification; maturity was not raised above Level 2.
+
+## Needs approval
+
+- Any future vault-connected provisioning or recovery requires D55 compliance and separate approval. Before a vault-connected command, Harry must confirm that M-Files Admin tools are online.
+
+## Exact commands for Harry
+
+```powershell
+pwsh -NoProfile -File scripts\check-ascii.ps1
+pwsh -NoProfile -File scripts\spikes\test-d58-step5.ps1
+pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package d58-step5
+```
+
+### Report: Review of D58 step 5, 2026-11-16 16:15 -05:00 (Claude)
+
+#### Reflection results
+
+| Check | Result | Evidence |
+|---|---|---|
+| Gate `d58-step5-gate-2` vs `wp0-run-2`, `canonical/` (22) and `plan-canonical/` (20) | Confirmed identical | `diff -rq`. |
+| Password or temporary text in `scripts/lib/provisioning-recovery.ps1` | See chat reply for the search result | Search by Claude. |
+| Rollback ownership, `E_IN_USE`, `W_ALREADY_ABSENT`, `partiallyRolledBack` present in the recovery library | See chat reply | Search by Claude. |
+| Tests, parser, reflection | Not re-run by Claude | Copilot's evidence. |
+
+#### Not verified
+- All live behaviour; how dependencies surface through the API; D55 (g).
+
+#### Needs approval
+- None for the offline scope. The live spike needs Harry's separate approval.
+
+### Report: Writing style rule (ASD-STE100 principles), 2026-11-16 16:30 -05:00 (Claude, at Harry's instruction)
+
+#### Changes made
+
+| Item | Result |
+|---|---|
+| `docs/skills.md` | New section 12 with the style rules and the scope. |
+| Other files | No change. `CLAUDE.md` and `docs/PRD.md` are not edited. Older text is not rewritten. |
+
+#### Not verified
+- Compliance with the ASD-STE100 specification. No approved-word-list check has run. The rules are the principles only.
+
+#### Needs approval
+- Harry: whether `CLAUDE.md` or `docs/Master_Prompt_v3.5.md` must also carry the rule.
+
+### Report: Status update added to stepsTodemo.md, 2026-11-16 16:25 -05:00 (Claude)
+
+`docs/stepsTodemo.md` has a new status block (16:25). No other file changed. The level counts come from reading the coverage tracker. Not verified: no live provisioning behaviour.
+
+### Report: D58 step 6, Stop B design, 2026-11-16 19:07:14 -05:00
+
+#### Changes made
+
+| File | Result |
+|---|---|
+| `docs/ACME-FEATURES-DESIGN.md` | Added the Stop B design for the D58 provisioning chain. |
+| `docs/stepsTodemo.md` | Updated the chain link 3 row. Maturity stays Level 2. |
+| `docs/PROGRESS.md` | Added this report as the final entry. |
+
+No script, schema, test, PRD, or CLAUDE file changed. No approval file was created or accessed. No file under `local\` was accessed. No vault or server connection occurred. No commit or `git add` occurred.
+
+#### Design summary
+
+The adapter maps each method to one reflected COM member. The adapter does not retry, fall back, or guess.
+
+| Adapter method | One reflected COM member | Use |
+|---|---|---|
+| `ReadServerLogins` | `IServerLoginAccountOperations.GetLoginAccounts()` | Read the server login list. |
+| `ReadVaultUsers` | `IVaultUserOperations.GetUserAccounts()` | Read the vault user list. |
+| `ReadUserGroups` | `IVaultUserGroupOperations.GetUserGroupList()` | Read group names. |
+| `ReadUserGroup` | `IVaultUserGroupOperations.GetUserGroupAdmin(UserGroupID)` | Read one group after name resolution. |
+| `ReadGroupMembers` | `IUserGroup.Members` getter | Read membership after group name resolution. |
+| `CreateLogin` | `IServerLoginAccountOperations.AddLoginAccount(LoginAccount, String)` | Create one approved login. |
+| `CreateVaultUser` | `IVaultUserOperations.AddUserAccount(UserAccount)` | Create one vault user. |
+| `ReadUserLogin` | `IVaultUserOperations.GetLoginAccountOfUser(UserID)` | Verify the association. |
+| `CreateGroup` | `IVaultUserGroupOperations.AddUserGroupAdmin(UserGroupAdmin)` | Create an approved group. |
+| `AddMembership` | `IVaultUserOperationsEx.AddMemberToUserGroup(UserGroup, MemberID)` | Add one approved membership. |
+| `RemoveMembership` | `IVaultUserOperationsEx.RemoveMemberFromUserGroup(UserGroup, MemberID)` | Remove one journaled membership. |
+| `RemoveVaultUser` | `IVaultUserOperations.RemoveUserAccount(UserID)` | Remove one journal-owned vault user. |
+| `RemoveGroup` | `IVaultUserGroupOperations.RemoveUserGroupAdmin(UserGroupID)` | Remove one journal-owned group. |
+| `RemoveLogin` | `IServerLoginAccountOperations.RemoveLoginAccount(AccountName)` | Remove one journal-owned login by name. |
+
+The step 4 and step 5 reports confirm these signatures. Runtime behavior is Not verified. Object construction is Not verified. Implementation must wait for reflection of a valid object factory or constructor.
+
+| Object | Reflected fields |
+|---|---|
+| `LoginAccount` | `AccountName` is get-only. `UserName`, `DomainName`, `AccountType`, and `LicenseType` are get/set. |
+| `UserAccount` | `AccessControlList`, `Enabled`, `ID`, `InternalUser`, `LoginName`, `VaultLanguage`, and `VaultRoles`. |
+| `UserGroupAdmin` | `UserGroup`, `AccessControlList`, `ExternalRepositoryName`, `ExternalRepositorySubjectID`, and `SemanticAliases`. |
+| `UserGroup` | `ID`, `Members`, and `Name`. |
+
+| Value | Harry supplies it from | Run record |
+|---|---|---|
+| Login `UserName`, `DomainName`, and `AccountType` | New Login Account dialog | Record the exact selected values. |
+| Login `LicenseType` | New Login Account dialog | Record the exact selected value. |
+| `AccountName` construction | New Login Account dialog | Record the displayed account name. Do not compose it. |
+| Required vault-user fields | New User dialog | Record each exact field and value. |
+| Vault roles | New User dialog | Record each exact selected role. |
+| Required group fields | New User Group dialog | Record each exact field and value. The first live pass uses no group. |
+| Login, vault-user, and group object construction | Reflected constructor or factory | Record the reflected member and its signature before implementation. |
+
+The DLL does not establish required fields, account-name construction, a license choice, password policy, two-character password acceptance, or required vault roles.
+
+Harry supplies login fields, account name, license type, vault-user fields, vault roles, and group fields from the matching M-Files Admin dialogs. The run records non-secret values by plan ID and field name. Apply refuses placeholders with `E_UNVERIFIED_PROVISIONING_FIELDS`.
+
+The single unresolved-value block is:
+
+```text
+UNVERIFIED:
+  loginFields: {{HARRY_LOGIN_DIALOG_VALUES}}
+  accountName: {{HARRY_DISPLAYED_ACCOUNT_NAME}}
+  licenseType: {{HARRY_LICENSE_TYPE}}
+  vaultUserFieldsAndRoles: {{HARRY_NEW_USER_DIALOG_VALUES}}
+  groupFields: {{HARRY_NEW_USER_GROUP_DIALOG_VALUES}}
+  objectFactory: {{REFLECTED_FACTORY_OR_CONSTRUCTOR}}
+```
+
+The D60 value is displayed only for a login with `Create`. Apply recalculates it at call time and passes it directly to `AddLoginAccount`. The journal, logs, and reports do not store it.
+
+#### First live pass
+
+| Order | Action | Stop condition |
+|---|---|---|
+| 1 | Check the blueprint offline. | Stop on any checker error. |
+| 2 | Record Harry's D55(g) answers and design approval. | Stop if an answer or approval is missing. |
+| 3 | Ask Harry to confirm that M-Files Admin is online. | Record the answer. Stop on `No`. |
+| 4 | Run `vault_status` and confirm the `testVault` name and recorded GUID. | Stop on a name or GUID mismatch. |
+| 5 | Capture baseline counts, users, logins, groups, memberships, and metadata version. | Stop if the inventory is incomplete. |
+| 6 | Plan one login and one vault user. | Stop unless both items are `Create`, no group is present, and no name conflict exists. |
+| 7 | Approve the plan with `bridge-approve.ps1`. | Stop without a valid single-use approval. |
+| 8 | Apply once through the deliberate guard. | Stop on the first error. Do not retry or try another value. |
+| 9 | Read back the login, vault user, and association. | Stop on a mismatch. |
+| 10 | Plan the same blueprint again. | Require login `Skip` and vault-user `Skip`. |
+| 11 | Approve rollback with `bridge-approve.ps1 -Rollback`. | Stop without a valid rollback approval. |
+| 12 | Roll back the journal-owned login and vault user. | Stop on an unexpected error. |
+| 13 | Capture after-counts and inventories. | Compare them with the baseline. |
+
+The first pass uses one fresh `ZZ_SPIKE_` person. It uses no group and no membership. The pass stops before apply if the login or vault user already exists.
+
+The plan stops with `E_LOGIN_NAME_CONFLICT` if another account has the same full name.
+
+The adapter makes one attempt per call. The adapter does not retry. The apply path stops forward work on the first error and reports the error text with secrets redacted. A separate rollback approval permits recovery of confirmed bridge-created items. Do not retry or use another value in that run.
+
+The production guard stays closed by default. The planned `-OpenProvisioningGuard` option requires an interactive PowerShell 7 console and a typed `testVault` name. The guard opens in memory for one command and closes in `finally`. Guard opening is not approval. `bridge-approve.ps1` remains the approval act.
+
+Treat each apply, readback, and rollback command as a separate guarded run.
+
+#### Pre-flight checks
+
+| Rule | Pre-flight check |
+|---|---|
+| D55(a) | Resolve each login and vault user by name. Plan only `Create` or `Skip`. Recheck each before-state before apply. |
+| D55(b) | Require a valid single-use approval from `bridge-approve.ps1`. Require the typed vault name. |
+| D55(c) | Require a separate `SECURITY CHANGES` plan. Reject metadata or workflow items. Include counts in approval wording. |
+| D55(d) | Reject secret fields in the blueprint, journal, log, and report. Apply the D60 display exception only to a `Create` login. |
+| D55(e) | Require a reflection record for each COM member and object factory before implementation. |
+| D55(f) | Require journal ownership before rollback. Reject login update, enable, or removal unless the bridge created that login. |
+| D55(g) | Require Harry's recorded answers that the server is not shared and license seats are available. |
+| D55(h) | Require Harry's recorded design approval before implementation. Do not claim support above Level 2 before live proof. |
+| Rule 1 | Require vault name `testVault` and a GUID match with the recorded `testVault` GUID. |
+| Rule 2 | Default to dry run. Permit writes only through approved apply or rollback commands. |
+| Rule 3 | Reject changes to an item that the journal does not mark bridge-created. |
+| Rule 4 | Reject calls to `build-acme-solution.ps1`, `test-acme-solution.ps1`, and `push-to-vault.ps1`. |
+| Rule 5 | Reject writes or deletes under `ProvisioningAI`. Do not use that frozen tool in this pass. |
+| Rule 6 | Reject password, key, token, or connection-string fields outside the D60 display exception. |
+| Rule 7 | Reject login enable or update actions. Reject add-in changes. |
+| Rule 8 | Restrict runtime writes to approved plan, journal, and approval paths. Do not run Git commands. |
+| Rule 9 | Reject writes to `docs/PRD.md` and `docs/ARCHITECTURE.md`. |
+| Rule 10 | Require the ASCII check after any PowerShell edit. No PowerShell edit occurs during the live pass. |
+| Rule 11 | Resolve every object by name. Use returned IDs only for the reflected API call. |
+| Rule 12 | Require exactly one `ZZ_SPIKE_` person. Reject customer names, rules, groups, and memberships. |
+| Rule 13 | Ask Harry to confirm M-Files Admin is online before the first vault-connected command. Record the answer. Stop on `No`. |
+
+Code cannot verify D55(g), D55(h), or Rule 13 without Harry. Harry records each answer, time, and plan ID before the first write.
+
+#### Evidence and rollback
+
+| Evidence | Before apply | After rollback |
+|---|---|---|
+| `vault_status` counts | Record all returned counts. | Compare every returned count with the baseline. |
+| Vault-user list | Record normalized names and non-secret fields. | Compare the list with the baseline. |
+| Server-login list | Record account names and non-secret fields. | Compare the list with the baseline. |
+| Metadata version | Record the returned version. | Record the returned version and its delta. |
+| Groups and memberships | Record every group name and its members. | Compare every group and membership with the baseline. |
+
+Matching counts and normalized lists show that the captured provisioning state returned to baseline. They do not prove that every vault datum is unchanged. Metadata-version behavior is Not verified. Report its delta. Do not use equality as the only rollback test.
+
+Use the step 5 journal and rollback rules. The journal alone proves ownership. Roll back memberships first, then vault users, groups, and logins.
+
+If `RemoveUserAccount` returns `E_IN_USE`, keep the vault user and its login. Mark the journal `partiallyRolledBack`. Roll back other safe items. Harry inspects the dependency in M-Files Admin and chooses whether to leave it or request a separately approved manual change.
+
+Record the second plan ID and its `Skip` results. Do not apply the second plan.
+
+#### Facts and maturity
+
+| Fact | Maturity if the live pass succeeds |
+|---|---|
+| Login creation applies once on the tested M-Files version. | Level 3 |
+| Vault-user creation and login association apply once. | Level 3 |
+| Readback confirms the login, vault user, and association. | Level 4 only after rollback also passes. |
+| The second plan returns `Skip` for both items and writes nothing. | Level 4 only after rollback also passes. |
+| Rollback restores the recorded baseline and removes journal-owned items. | Level 4 |
+| The D60 value is accepted by the login call. | Level 3 for call acceptance only. Authentication is Not verified. |
+| Group and membership behavior. | Remains Level 2. This pass creates no group. |
+
+#### Exact commands for Harry
+
+Run the offline check first.
+
+```powershell
+pwsh -NoProfile -File scripts\bridge-check.ps1 -BlueprintPath "{{SPIKE_BLUEPRINT_PATH}}"
+```
+
+After design approval and implementation, run these commands in order:
+
+```powershell
+pwsh -NoProfile -File scripts\bridge-apply.ps1 -Status -Json
+pwsh -NoProfile -File scripts\bridge-plan.ps1 -BlueprintPath "{{SPIKE_BLUEPRINT_PATH}}" -Json
+pwsh -NoProfile -File scripts\bridge-approve.ps1 -PlanId "{{PLAN_ID}}"
+pwsh -NoProfile -File scripts\bridge-apply.ps1 -PlanId "{{PLAN_ID}}" -Apply -ApprovalFile "{{APPLY_APPROVAL_FILE}}" -OpenProvisioningGuard -Json
+pwsh -NoProfile -File scripts\bridge-apply.ps1 -Readback "{{PLAN_ID}}" -OpenProvisioningGuard -Json
+pwsh -NoProfile -File scripts\bridge-plan.ps1 -BlueprintPath "{{SPIKE_BLUEPRINT_PATH}}" -Json
+pwsh -NoProfile -File scripts\bridge-approve.ps1 -PlanId "{{PLAN_ID}}" -Rollback
+pwsh -NoProfile -File scripts\bridge-apply.ps1 -Rollback "{{PLAN_ID}}" -Apply -ApprovalFile "{{ROLLBACK_APPROVAL_FILE}}" -OpenProvisioningGuard -Json
+pwsh -NoProfile -File scripts\bridge-apply.ps1 -Status -Json
+```
+
+The placeholders require values from the approved run. The guard switch does not exist today. Do not run these commands before Harry approves the design and implementation.
+
+#### Reflection results
+
+The step 4 and step 5 reports confirm the listed operation signatures. Each signature is confirmed. Runtime behavior is not verified. This step did not load the DLL or connect to M-Files.
+
+#### Confirmed
+
+| Check | Result |
+|---|---|
+| Design scope | Documentation only. |
+| Tracker maturity | Chain link 3 remains Level 2. |
+| Vault or server access | None. |
+| Approval file or `local\` access | None. |
+| Code, schema, and test changes | None. |
+
+#### Blockers
+
+- Harry must approve the Stop B design before implementation.
+- Object construction remains blocked until reflection confirms a factory or constructor.
+- The guard switch and real adapter do not exist. Do not run the future command sequence.
+
+#### Not verified
+
+- Runtime behavior of every reflected COM member.
+- Case-insensitive login-name lookup.
+- Required account fields, account-name construction, license choice, vault roles, and group fields.
+- Object construction, login creation, vault-user association, and authentication.
+- Dependency reporting, `E_IN_USE` behavior on the target server, and metadata-version behavior after rollback.
+- D55(g), M-Files Admin availability, and the recorded `testVault` GUID for a live run.
+- Full inventory capture through the future real adapter.
+- Compliance with the ASD-STE100 approved word list.
+
+#### Not done
+
+- No implementation, tests, live plan, apply, readback, or rollback.
+- No vault or server connection.
+- No approval file operation.
+- No access to `local\`.
+- No PRD, CLAUDE, script, schema, or test edit.
+- No commit or `git add`.
+
+#### Needs approval
+
+- Harry must approve the Stop B design before implementation.
+- Harry must confirm D55(g) before a live spike.
+- Harry must confirm M-Files Admin is online before any vault-connected command.
+- Any blocked dependency needs Harry's separate decision before a manual change.
+
+#### Exact commands for Harry
+
+Run the offline check first:
+
+```powershell
+pwsh -NoProfile -File scripts\bridge-check.ps1 -BlueprintPath "{{SPIKE_BLUEPRINT_PATH}}"
+```
+
+Before the first vault-connected command, record Harry's D55(g) answers and design approval. Ask Harry to confirm that M-Files Admin is online. Wait for `Yes`. Stop on `No`.
+
+After design approval and implementation, run these commands in order:
+
+```powershell
+pwsh -NoProfile -File scripts\bridge-apply.ps1 -Status -Json
+pwsh -NoProfile -File scripts\bridge-plan.ps1 -BlueprintPath "{{SPIKE_BLUEPRINT_PATH}}" -Json
+pwsh -NoProfile -File scripts\bridge-approve.ps1 -PlanId "{{PLAN_ID}}"
+pwsh -NoProfile -File scripts\bridge-apply.ps1 -PlanId "{{PLAN_ID}}" -Apply -ApprovalFile "{{APPLY_APPROVAL_FILE}}" -OpenProvisioningGuard -Json
+pwsh -NoProfile -File scripts\bridge-apply.ps1 -Readback "{{PLAN_ID}}" -OpenProvisioningGuard -Json
+pwsh -NoProfile -File scripts\bridge-plan.ps1 -BlueprintPath "{{SPIKE_BLUEPRINT_PATH}}" -Json
+pwsh -NoProfile -File scripts\bridge-approve.ps1 -PlanId "{{PLAN_ID}}" -Rollback
+pwsh -NoProfile -File scripts\bridge-apply.ps1 -Rollback "{{PLAN_ID}}" -Apply -ApprovalFile "{{ROLLBACK_APPROVAL_FILE}}" -OpenProvisioningGuard -Json
+pwsh -NoProfile -File scripts\bridge-apply.ps1 -Status -Json
+```
+
+The guard switch does not exist today. These commands are future command shapes. Do not run them before Harry approves the design and implementation.
+
+### Report: Review of D58 step 6 Stop B design, 2026-11-16 evening, time not read from the clock (Claude)
+
+#### Reflection results
+
+| Check | Result | Evidence |
+|---|---|---|
+| Code, schema or blueprint files changed since step 5 | Confirmed none | File-time search of `scripts`, `schema`, `blueprints` and `mcp` (excluding baselines) found no file changed in the last 4.5 hours (see chat reply for the exact list). |
+| Design content | Read in full | Adapter table, value table, first live pass (13 steps), pre-flight table, evidence table, maturity table, command list. |
+
+#### Findings
+
+| # | Finding | Effect |
+|---|---|---|
+| 1 | The command list uses one placeholder `{{PLAN_ID}}` for the apply plan, the second (Skip) plan and the rollback. These are different plan IDs. | Rollback must name the apply plan. Use two placeholders. |
+| 2 | `-OpenProvisioningGuard` needs an interactive console and a typed vault name. D59 and D60 prefer a conversational run without a console step. | Harry decides: console for the first spike, conversational later (Claude recommends this). |
+| 3 | The D60 login identifier for a `ZZ_SPIKE_` person does not carry the `ZZ_SPIKE_` text. A leftover login is hard to recognise. | Record the exact login identifier and vault user name in PROGRESS.md before apply. |
+| 4 | Object construction is blocked until a factory or constructor is reflected. | Reflect first, offline. |
+
+#### Not verified
+- Runtime behaviour of every COM member; required values; D55 (g).
+
+#### Needs approval
+- Harry: Stop B design, with findings 1 to 3.
+
+### Report: Dialog observations recorded, 2026-11-16 evening, time not read from the clock (Claude, at Harry's request)
+
+#### Changes made
+
+| Item | Result |
+|---|---|
+| `docs/ACME-FEATURES-DESIGN.md` | New block "Dialog observations for the Stop B values" at the end of the Stop B section. Two tables: what the three Admin screenshots show, and proposed values for the first live pass. |
+| Other files | No change. |
+
+#### Not verified
+- Every value is "Observed in the dialog" or "Proposed". No API call ran. Seat use of a "No license" login, and vault login of such an account, are not verified.
+- Harry's message "vault Mfiles admin online" (23:43) is recorded here. No vault-connected command ran. Claude asks again before each vault call.
+
+#### Needs approval
+- Harry: approve or change each proposed value before step 7 uses it.
+
+### Report: D58 step 7, stopped after offline reflection, 2026-11-16 23:46:51 -05:00
+
+#### Changes made
+
+| File | Result |
+|---|---|
+| `docs/PROGRESS.md` | Added this blocker report as the final entry. |
+| Scripts, tests, schema, design, and tracker | No change. |
+
+No vault or server connection occurred. No approval file was used. No file under `local\` was accessed. No PRD or CLAUDE file changed. No commit or `git add` occurred.
+
+#### Reflection results
+
+The offline reflection loaded `IngestionPropertiesMfiles\Interop.MFilesAPI.dll` with `Assembly.LoadFrom`. The reflection created no COM object.
+
+| Member | Reflected signature | Result |
+|---|---|---|
+| `MFilesAPI.LoginAccountClass::.ctor()` | `Void .ctor()`; public; zero parameters | Signature confirmed; runtime behaviour not verified. |
+| `MFilesAPI.UserAccountClass::.ctor()` | `Void .ctor()`; public; zero parameters | Signature confirmed; runtime behaviour not verified. |
+| `MFilesAPI.UserGroupAdminClass::.ctor()` | `Void .ctor()`; public; zero parameters | Signature confirmed; runtime behaviour not verified. |
+
+Each coclass is a COM-imported type. The reflection search found no matching public static factory method.
+
+#### Blockers
+
+- D60 uses the same calculated value for the login identifier and temporary password.
+- The requested exact identifier in `docs/PROGRESS.md` would also record the temporary password.
+- CLAUDE rule 6 and PRD D55(d) and D60 prohibit that value in a report or the repository.
+- I will not implement code that writes the value to `docs/PROGRESS.md`.
+- The existing final progress entry is dated 23:55. The host clock returned 23:46:51. This report has an earlier timestamp than that entry.
+
+#### Confirmed
+
+| Check | Result |
+|---|---|
+| Offline constructor reflection | Found public parameterless constructors for all three coclasses. |
+| Constructor runtime behavior | Not tested. |
+| PowerShell, test, and gate changes | None. |
+| Maturity | Remains Level 2. |
+
+#### Not verified
+
+- Whether the reflected constructors can create usable COM objects at runtime.
+- The real adapter behavior and the closed-guard behavior.
+- The D55 human answers and any vault-connected behavior.
+- The gate output and canonical checker and planner comparisons.
+- The source of the progress timestamp that is later than the host clock.
+
+#### Not done
+
+- No adapter, guard switch, pre-flight checks, or evidence capture was implemented.
+- No new or existing test was run or changed.
+- No `scripts\check-ascii.ps1` run was needed because no PowerShell file changed.
+- No tracker row changed.
+- Maturity was not raised above Level 2.
+
+#### Needs approval
+
+- Harry must replace the exact-identifier report requirement with a non-secret reference before implementation.
+- Harry must resolve the progress timestamp ordering before the next report.
+
+#### Exact commands for Harry
+
+No command is authorized now. The requested commands were not run:
+
+```powershell
+pwsh -NoProfile -File scripts\spikes\test-d58-step7.ps1
+pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package d58-step7
+```
+
+### Report: Scope clarifications recorded, 2026-11-16 evening, time not read from the clock (Claude)
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `docs/ACME-FEATURES-DESIGN.md` | License row reworded; scope decision on password policy; VU-17 not blocked; VU-17 table row notes the Concurrent license. |
+| `docs/stepsTodemo.md` | New status block (23:58) with the clarifications and a replacement open-items list. |
+| `docs/PRD.md` | Not edited. |
+
+#### Not verified
+- That M-Files enforces no password policy. The decision does not need this: the bridge reports what the API returns.
+- That a No license account cannot log in. Earlier statement in the 23:55 chat reply ("impossible") was too strong.
+
+#### Needs approval
+- Harry: whether to record the decision as D61 in `docs/PRD.md`.
+
+### Report: Review of D58 step 7 stop and corrections, 2026-11-16 23:58 -05:00 (Claude)
+
+#### Reflection results
+
+| Check | Result | Evidence |
+|---|---|---|
+| Copilot's blocker: the exact login identifier equals the D60 password | Confirmed correct | PRD D60: the identifier and the temporary password use the same formula. The D60 exception covers the plan and the conversation only. It does not cover `docs/PROGRESS.md`. |
+| Code, tests, gate | None changed or run by Copilot | Copilot report; consistent with its "Changes made" table. |
+
+#### Corrections by Claude
+
+| # | Correction |
+|---|---|
+| 1 | Claude's change 3 to the Stop B design ("record the exact login identifier in PROGRESS.md before apply") was wrong. It would record the D60 password in the repository. It is withdrawn. |
+| 2 | Replacement: record the vault user name, the login Full name (both carry the `ZZ_SPIKE_` text) and the plan ID. The login identifier appears only in the plan output in the conversation. The login list in M-Files Admin shows the Full name, so a leftover login is recognisable. A hash does not help: a two-letter value is easy to recover from a hash. |
+| 3 | The three Claude report headings written after the 23:32 message carried times that Claude had estimated. They are now marked "time not read from the clock". Claude reads the clock from now on. |
+
+#### Not verified
+- That the journal in `local\` holds the identifier (Harry's earlier decision allows it). Not checked: Claude does not read `local\`.
+
+#### Needs approval
+- None for this report.
+
+### Report: D55 condition g answer recorded, 2026-11-17 00:03 -05:00 (Claude, from Harry's message)
+
+#### Changes made
+
+| Item | Result |
+|---|---|
+| This entry | Records Harry's answer to D55(g). |
+| `docs/stepsTodemo.md` | Open item 1 in the 23:58 block now points to this entry. |
+| `docs/PRD.md` | Not edited. D55(g) text is unchanged. |
+
+#### Harry's statement (chat, 2026-11-17 00:03)
+The M-Files server is not shared. It is Harry's local server on his workstation, for development and demonstration. Accounts that the bridge creates can be created and removed without effect on other users.
+
+#### Not verified
+- Claude did not check the statement. The Admin tree shows "Local Computer"; that is the only supporting evidence seen.
+- The seat half of D55(g) ("license seats are available") was not stated. The first pass uses No license. Whether a No license login uses a seat is not verified.
+
+#### Needs approval
+
+- None. The harness still records a typed D55(g) answer, the time and the plan ID before a write.
+
+### Report: D58 step 7 reflection, 2026-11-17 00:05:26 -05:00 (Copilot)
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `docs/PROGRESS.md` | Added this reflection report. |
+| Other files | No change. |
+
+#### Reflection results
+
+| Item | Confirmed result |
+|---|---|
+| `LoginAccountClass` | Public parameterless constructor. Signature confirmed; runtime behaviour not verified. |
+| `UserAccountClass` | Public parameterless constructor. Signature confirmed; runtime behaviour not verified. |
+| `UserGroupAdminClass` | Public parameterless constructor. Signature confirmed; runtime behaviour not verified. |
+| `ILoginAccount` | `AccountName` is read-only. `FullName`, `EmailAddress`, `DomainName`, `UserName`, `AccountType`, `LicenseType`, `ServerRoles`, and `Enabled` are read/write properties. |
+| Login enums | `MFLoginAccountTypeMFiles=1`; `MFLicenseTypeNone=0`; `MFLoginServerRoleNone=0`. |
+| `IUserAccount` | `ID`, `LoginName`, `VaultRoles`, `InternalUser`, `AccessControlList`, `VaultLanguage`, and `Enabled` are read/write properties. `VaultLanguage` is `System.Int16`. |
+| `MFUserAccountVaultRole` | `None=0`; `FullControl=1`; `LogIn=2`; `CreateObjects=4`; `SeeAllObjects=8`; `UndeleteObjects=16`; `DestroyObjects=32`; `ForceUndoCheckout=64`; `ChangeObjectSecurity=128`; `ChangeMetadataStructure=256`; `ManageUserAccounts=512`; `InternalUser=1024`; `ManageTraditionalFolders=2048`; `DefineTemplates=4096`; `ManageCommonViews=8192`; `ManageWorkflows=16384`; `CannotManagePrivateViews=32768`; `DefaultRoles=3078`. |
+| Dialog checkbox mapping | The design names `Full control`, `See and read all vault content`, `External user`, `User account is disabled`, and three unnamed create limits. It summarizes the other administrative rights as “and others.” No dialog image exists under `docs\`. |
+
+#### Blockers
+
+- The design does not list every New User checkbox label.
+- I cannot map the unnamed checkboxes without guessing.
+- `MFUserAccountVaultRole` contains named flags. The DLL does not map those flags to every dialog label.
+
+#### Confirmed
+
+- Offline reflection found the three public parameterless constructors.
+- Offline reflection found the listed login and vault-user properties and enum values.
+- I did not connect to a vault or server.
+- I did not read or write anything under `local\`.
+- I did not create or access an approval file.
+
+#### Not verified
+
+- Runtime behavior of the constructors, property setters, and enum values.
+- The exact labels and API mapping for every New User checkbox.
+- The numeric value for the dialog's Default language choice.
+- Any real adapter, guard, pre-flight, evidence, or API behavior.
+- The test and gate results, including the canonical checker and planner comparisons.
+
+#### Not done
+
+- No adapter, guard switch, pre-flight checks, or evidence capture was implemented.
+- No test or gate was run.
+- No PowerShell file changed. `scripts\check-ascii.ps1` was not needed.
+- No tracker row changed.
+- Maturity remains Level 2.
+
+#### Needs approval
+
+- Harry must provide the full New User checkbox labels, by screenshot or exact transcription, before I map each label.
+
+#### Exact commands for Harry
+
+No command is ready. The test and gate files do not exist yet. Do not run these commands until the checkbox mapping is resolved and implementation is complete:
+
+```powershell
+pwsh -NoProfile -File scripts\spikes\test-d58-step7.ps1
+pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package d58-step7
+```
+
+#### Maturity
+
+- Level 2.
+
+### Report: D58 step 7 implementation pause, 2026-11-17 00:20:17 -05:00 (Copilot)
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `docs/ACME-FEATURES-DESIGN.md` | Corrected the two membership signatures to the reflected `Int32, Int32` signatures. |
+| `scripts/lib/provisioning-live.ps1` | Added offline guard, first-pass preflight, run-record, evidence-comparison, and error-redaction helpers. |
+| `scripts/lib/provisioning-real-adapter.ps1` | Added the 14 reflected adapter calls and constructor-based login and vault-user builders. |
+| `docs/PROGRESS.md` | Added this pause report. |
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| Membership calls | The DLL signatures take two `Int32` values. Harry approved the design correction. |
+| Constructors | Public parameterless constructors exist for `LoginAccountClass`, `UserAccountClass`, and `UserGroupAdminClass`. Signature confirmed; runtime behaviour not verified. |
+| First-pass roles | Harry approved no checked roles. The DLL exposes `MFUserAccountVaultRoleNone=0`. |
+| Checkbox labels | The full set of labels is absent. Harry approved recording the individual mapping as Not verified. |
+
+#### Blockers
+
+- Harry confirmed that the no-file check applies to the new docs run-record and evidence files.
+- The existing journal behavior and step 5 test remain unchanged.
+
+#### Confirmed
+
+- `pwsh -NoProfile -File scripts\check-ascii.ps1` returned `OK` after the PowerShell edits.
+- PowerShell parsed both new library files without errors.
+- Harry approved the no-file check scope for the docs run-record and evidence files only.
+- I did not connect to a vault or server.
+- I did not read or write anything under `local\`.
+- I did not create or access an approval file.
+
+#### Not verified
+
+- The real adapter's runtime behavior.
+- Production guard integration and guard closure in `bridge-apply.ps1`.
+- Human-answer capture and evidence-file writing in the live command path.
+- The new step 7 tests, gate, and canonical checker and planner comparisons.
+
+#### Not done
+
+- `bridge-apply.ps1` does not load or call the new helpers.
+- `scripts\spikes\test-d58-step7.ps1` was not created.
+- `scripts\spikes\run-gate.ps1` was not changed.
+- No existing test changed.
+- No tracker row changed.
+- Maturity remains Level 2.
+
+#### Needs approval
+
+- None.
+
+#### Exact commands for Harry
+
+Do not run a command now. The step 7 test and gate are not ready.
+
+#### Maturity
+
+- Level 2.
+
+### Report: D58 step 7 adapter reflection stop, 2026-11-17 00:12:27 -05:00 (Copilot)
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `docs/PROGRESS.md` | Added this reflection stop report. |
+| Other files | No change. |
+
+#### Reflection results
+
+| Member | Stop B table | Interop DLL reflection |
+|---|---|---|
+| `AddMemberToUserGroup` | `AddMemberToUserGroup(UserGroup, MemberID)` | `AddMemberToUserGroup(Int32, Int32)`. Signature confirmed; runtime behaviour not verified. |
+| `RemoveMemberFromUserGroup` | `RemoveMemberFromUserGroup(UserGroup, MemberID)` | `RemoveMemberFromUserGroup(Int32, Int32)`. Signature confirmed; runtime behaviour not verified. |
+
+The reflected signatures do not match the approved Stop B table. The code must not use the table signature.
+
+| New User item | Confirmed result |
+|---|---|
+| First-pass role selection | Harry confirmed that all checkboxes stay clear unless the request asks for elevated rights. `MFUserAccountVaultRoleNone=0` is present in the DLL. |
+| Known role labels | `Full control` and `See and read all vault content` have apparent enum-name matches. The UI-to-enum mapping is Not verified. |
+| Non-role properties | `InternalUser` and `Enabled` are `IUserAccount` properties. They are not `MFUserAccountVaultRole` values. |
+| Other checkbox labels | The design does not list every label. Harry approved use of no roles for this first pass and recording the individual mapping as Not verified. |
+
+The earlier reflection report in this file records the constructors, login properties, user properties, and enum values. No API method ran.
+
+#### Blockers
+
+- Stop before implementation because two approved method signatures conflict with the Interop DLL.
+- Harry must approve a corrected Stop B table before the adapter uses these methods.
+
+#### Confirmed
+
+- The DLL signatures take two `Int32` values for each membership operation.
+- Harry approved correction of the two Stop B table rows to match the DLL.
+- The default first-pass role selection is clear, as Harry stated.
+- I did not connect to a vault or server.
+- I did not read or write anything under `local\`.
+- I did not create or access an approval file.
+
+#### Not verified
+
+- Runtime behavior of either membership method.
+- The individual mapping for every New User checkbox.
+- Any real adapter, guard, pre-flight, evidence, or API behavior.
+- The test and gate results, including the canonical checker and planner comparisons.
+
+#### Not done
+
+- No adapter, guard switch, pre-flight checks, or evidence capture was implemented.
+- No test or gate was run.
+- No PowerShell file changed. `scripts\check-ascii.ps1` was not needed.
+- No tracker row changed.
+- Maturity remains Level 2.
+
+#### Needs approval
+
+- None.
+
+#### Exact commands for Harry
+
+Do not run a command now. The adapter and test do not exist. After Harry approves the corrected table and implementation is complete, run:
+
+```powershell
+pwsh -NoProfile -File scripts\spikes\test-d58-step7.ps1
+pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package d58-step7
+```
+
+#### Maturity
+
+- Level 2.
+
+### Report: D55 condition (g) amended and style requirement added, 2026-11-17 00:07 -05:00 (Claude, at Harry's instruction)
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `docs/PRD.md` and `docs/PRD_MFiles_Workflow_Bridge_v2.2.md` | D55 condition (g) reworded: server sharing, license seats and capacity are the administrator's concern, not a bridge check or a gate. D60 wording follows. One changelog bullet. The other D55 conditions are unchanged. |
+| `docs/ACME-FEATURES-DESIGN.md` | Four references to D55(g) updated (Stop B pre-flight row, first-pass step 2, the sentence under the pre-flight table, the command note, and two earlier mentions). |
+| `docs/stepsTodemo.md` | Two "Next step" cells and open item 1 updated. |
+| `docs/PROGRESS.md` | Open item O18 added: ASD-STE100 style for all new and changed text, going forward. This entry. |
+
+#### Not changed
+- The D55 conditions (a) to (f) and (h). The approval act (`bridge-approve.ps1`). Hard rules 1 to 13. Earlier dated entries in this file, which name D55(g) as it was then.
+
+#### Not verified
+- That every reference to D55(g) is updated. Claude searched the PRD files, the design doc and the tracker only. Older PROGRESS.md entries and Copilot's source-code comments were not searched.
+- Compliance with the ASD-STE100 approved word list.
+
+#### Needs approval
+- None.
+
+### Report: D58 step 7, 2026-11-17 00:47:27 -05:00
+
+# Step D58 step 7: Spike harness, offline
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | PowerShell encoding | PASS | `scripts\check-ascii.ps1` returned `OK`. |
+| 2 | Offline step 7 test | PASS | `test-d58-step7.ps1` passed guard, preflight, evidence, and redaction checks. |
+| 3 | Step 4 regression test | PASS | `test-d58-step4.ps1` passed after the guard and mock-field fixes. |
+| 4 | Step 5 regression test | PASS | `test-d58-step5.ps1` passed after the guard fix. |
+| 5 | Canonical checker baseline | PASS | 22 of 22 outputs matched `wp0-run-2`. |
+| 6 | Canonical planner baseline | PASS | 20 of 20 outputs matched `wp0-run-2`. |
+| 7 | Output secret scan | PASS | The scan found no synthetic D60 value, secret JSON field, or provisioning marker in gate outputs. |
+| 8 | Real adapter in tests | PASS | The step 4, step 5, and step 7 tests do not invoke a real adapter. |
+| 9 | Vault or server connection | NOT RUN | No vault or server command ran. |
+| 10 | Approval file | NOT RUN | No approval file was created, read, or changed. |
+| 11 | `local\` access | NOT RUN | No file under `local\` was read, listed, or opened. |
+
+## Changes made
+
+| File | Change |
+|---|---|
+| `scripts\bridge-apply.ps1` | Added the default-closed provisioning guard switch. The switch requires an interactive PowerShell 7 console and the exact typed vault name. A `finally` block closes the in-memory guard. The existing approval act remains required. |
+| `scripts\lib\provisioning-live.ps1` | Added guard scope, human-answer checks, first-pass preflight, a restricted docs run record, evidence capture, evidence comparison, and error-redaction helpers. |
+| `scripts\lib\provisioning-real-adapter.ps1` | Added the 14 reflected adapter calls. Added constructor-based login-account and vault-user builders. |
+| `scripts\lib\provisioning-apply.ps1` | Kept unresolved API fields behind the placeholder refusal. Kept API error text while redacting the submitted password. |
+| `scripts\spikes\test-d58-step7.ps1` | Added offline mock tests for the guard, preflight, evidence, run record, and redacted errors. |
+| `scripts\spikes\run-gate.ps1` | Added the `d58-step7` package. The package skips configured MCP tests. |
+| `docs\ACME-FEATURES-DESIGN.md` | Recorded the approved run-record limit, approved dialog values, console guard, evidence limit, and plan placeholders. |
+| `docs\stepsTodemo.md` | Updated the login, vault-user, and group-membership tracker rows. Maturity remains Level 2. |
+| `scripts\spikes\baselines\d58-step7-gate\` | Added the first gate output. |
+| `scripts\spikes\baselines\d58-step7-gate-2\` | Added the final gate output. |
+| `docs\PROGRESS.md` | Added this report. |
+
+The existing step 4 and step 5 tests remain unchanged. The run record stores the vault user name, login full name, plan ID, typed answers, and answer times. The evidence file stores login full names and non-secret fields. Neither new docs file stores a login identifier or D60 value. The existing journal format remains unchanged.
+
+## Reflection results
+
+The Interop DLL is `IngestionPropertiesMfiles\Interop.MFilesAPI.dll`. Reflection confirmed one public parameterless constructor for each class below. Runtime behavior is Not verified.
+
+| Class | Constructor | Result |
+|---|---|---|
+| `LoginAccountClass` | Public, parameterless | Signature confirmed; runtime behavior not verified. |
+| `UserAccountClass` | Public, parameterless | Signature confirmed; runtime behavior not verified. |
+| `UserGroupAdminClass` | Public, parameterless | Signature confirmed; runtime behavior not verified. |
+
+The login-account and vault-user builders use the reflected constructors. The first pass does not create a group.
+
+The adapter contains 14 methods. Each method makes one reflected COM call or one reflected property read.
+
+| Adapter method | Reflected member and signature | Result |
+|---|---|---|
+| `ReadServerLogins` | `IServerLoginAccountOperations.GetLoginAccounts()` | Signature confirmed; runtime behavior not verified. |
+| `ReadVaultUsers` | `IVaultUserOperations.GetUserAccounts()` | Signature confirmed; runtime behavior not verified. |
+| `ReadUserGroups` | `IVaultUserGroupOperations.GetUserGroupList()` | Signature confirmed; runtime behavior not verified. |
+| `ReadUserGroup` | `IVaultUserGroupOperations.GetUserGroupAdmin(Int32)` | Signature confirmed; runtime behavior not verified. |
+| `ReadGroupMembers` | `IUserGroup.Members` getter | Signature confirmed; runtime behavior not verified. |
+| `CreateLogin` | `IServerLoginAccountOperations.AddLoginAccount(LoginAccount, String)` | Signature confirmed; runtime behavior not verified. |
+| `CreateVaultUser` | `IVaultUserOperations.AddUserAccount(UserAccount)` | Signature confirmed; runtime behavior not verified. |
+| `ReadUserLogin` | `IVaultUserOperations.GetLoginAccountOfUser(Int32)` | Signature confirmed; runtime behavior not verified. |
+| `CreateGroup` | `IVaultUserGroupOperations.AddUserGroupAdmin(UserGroupAdmin)` | Signature confirmed; runtime behavior not verified. |
+| `AddMembership` | `IVaultUserOperationsEx.AddMemberToUserGroup(Int32, Int32)` | Signature confirmed; runtime behavior not verified. |
+| `RemoveMembership` | `IVaultUserOperationsEx.RemoveMemberFromUserGroup(Int32, Int32)` | Signature confirmed; runtime behavior not verified. |
+| `RemoveVaultUser` | `IVaultUserOperations.RemoveUserAccount(Int32)` | Signature confirmed; runtime behavior not verified. |
+| `RemoveGroup` | `IVaultUserGroupOperations.RemoveUserGroupAdmin(Int32)` | Signature confirmed; runtime behavior not verified. |
+| `RemoveLogin` | `IServerLoginAccountOperations.RemoveLoginAccount(String)` | Signature confirmed; runtime behavior not verified. |
+
+Reflection found these `MFUserAccountVaultRole` values: `None`, `FullControl`, `LogIn`, `CreateObjects`, `SeeAllObjects`, `UndeleteObjects`, `DestroyObjects`, `ForceUndoCheckout`, `ChangeObjectSecurity`, `ChangeMetadataStructure`, `ManageUserAccounts`, `InternalUser`, `ManageTraditionalFolders`, `DefaultRoles`, `DefineTemplates`, `ManageCommonViews`, `ManageWorkflows`, and `CannotManagePrivateViews`. The DLL does not map the Admin dialog labels to these values.
+
+| New User checkbox | Reflected candidate | Mapping |
+|---|---|---|
+| External user | `InternalUser` property or role name | Not verified. |
+| User account is disabled | `Enabled` property; no disabled role name | Not verified. |
+| User cannot create documents or other objects | `CreateObjects` | Not verified. |
+| User cannot create or modify traditional folders | `ManageTraditionalFolders` | Not verified. |
+| User cannot create or modify private views or notification rules | `CannotManagePrivateViews` | Not verified. |
+| Full control of vault | `FullControl` | Not verified. |
+| See and read all vault content, including deleted objects | `SeeAllObjects`; deleted-object scope is unclear | Not verified. |
+| See and undelete deleted objects | `UndeleteObjects` | Not verified. |
+| Destroy objects | `DestroyObjects` | Not verified. |
+| Force undo checkout | `ForceUndoCheckout` | Not verified. |
+| Change permissions for all objects | `ChangeObjectSecurity` | Not verified. |
+| Change metadata structure | `ChangeMetadataStructure` | Not verified. |
+| Manage workflows | `ManageWorkflows` | Not verified. |
+| Manage user accounts | `ManageUserAccounts` | Not verified. |
+| Manage common views and notification rules | `ManageCommonViews` | Not verified. |
+
+The first pass leaves every checkbox clear. The selected role value is `None`. The DLL confirms that enum value. It does not prove that the dialog accepts it.
+
+## Confirmed
+
+- The step 7 test passed with mocked inventories and an injected mock adapter.
+- The test proves that the default guard is closed. It also proves that the guard closes after an error.
+- The test proves that a non-interactive guard request stops before command execution.
+- The test covers the vault name and GUID, one `ZZ_SPIKE_` person, Create dispositions, no group, no membership, and no existing login or vault user.
+- The test proves that unresolved placeholders stop preflight.
+- The test proves that evidence comparison reports changed data.
+- The test proves that the run record contains the approved names, plan ID, typed answers, and answer times.
+- The test proves that the new run-record and evidence files omit the login identifier and D60 value.
+- The test proves that an API error can be reported without its submitted password.
+- The final gate captured 22 checker results and 20 planner results. All outputs matched `wp0-run-2`.
+- The scan covered 170 gate output files and six implementation or test files. It found zero synthetic D60-value matches, zero secret JSON-field matches, and zero provisioning or temporary-value markers in gate outputs.
+- The step 4 and step 5 offline regression tests passed.
+- I did not edit an existing test.
+- I did not connect to a vault or server.
+- I did not create, read, or change an approval file.
+- I did not read, list, or open anything under `local\`.
+- I did not stage or commit changes.
+
+## Blockers
+
+None for the offline step.
+
+## Not verified
+
+- Runtime behavior of all reflected COM members.
+- Whether M-Files accepts the constructed login or vault-user objects.
+- Which API fields M-Files requires.
+- Account-name construction and the numeric value for Default language.
+- The mapping from every New User checkbox to a role or other API field.
+- Whether a two-character value is accepted by M-Files. Password policy is not a bridge responsibility.
+- Live evidence capture, apply, association readback, rollback, and second-plan Skip behavior.
+- Any real M-Files Admin online state.
+
+## Not done
+
+- No vault-connected plan, apply, readback, rollback, or status command ran.
+- No live apply or rollback approval was created.
+- No group or membership call ran.
+- The actual live pass remains untested. The guard remains closed by default.
+- The code refuses unresolved `UNVERIFIED` fields.
+- The group-membership link gains no evidence from this no-group pass.
+
+## Exact commands for Harry
+
+Run these commands only to repeat the offline checks:
+
+```powershell
+pwsh -NoProfile -File scripts\check-ascii.ps1
+pwsh -NoProfile -File scripts\spikes\test-d58-step7.ps1
+pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package d58-step7
+```
+
+Do not run the live commands during this offline step. Harry must first approve the live run. Before the first vault-connected command, ask Harry whether the M-Files Admin tools are online. Wait for `Yes`. Stop on `No`.
+
+The approved live command order uses two plan placeholders:
+
+```powershell
+pwsh -NoProfile -File scripts\bridge-check.ps1 -BlueprintPath "{{SPIKE_BLUEPRINT_PATH}}"
+pwsh -NoProfile -File scripts\bridge-apply.ps1 -Status -Json
+pwsh -NoProfile -File scripts\bridge-plan.ps1 -BlueprintPath "{{SPIKE_BLUEPRINT_PATH}}" -Json
+# Record the first plan ID as PLAN_ID_APPLY.
+pwsh -NoProfile -File scripts\bridge-approve.ps1 -PlanId "{{PLAN_ID_APPLY}}"
+pwsh -NoProfile -File scripts\bridge-apply.ps1 -PlanId "{{PLAN_ID_APPLY}}" -Apply -ApprovalFile "{{APPLY_APPROVAL_FILE}}" -OpenProvisioningGuard -Json
+pwsh -NoProfile -File scripts\bridge-apply.ps1 -Readback "{{PLAN_ID_APPLY}}" -OpenProvisioningGuard -Json
+pwsh -NoProfile -File scripts\bridge-plan.ps1 -BlueprintPath "{{SPIKE_BLUEPRINT_PATH}}" -Json
+# Record the second plan ID as PLAN_ID_CHECK. Confirm Skip for both items. Do not apply it.
+pwsh -NoProfile -File scripts\bridge-approve.ps1 -PlanId "{{PLAN_ID_APPLY}}" -Rollback
+pwsh -NoProfile -File scripts\bridge-apply.ps1 -Rollback "{{PLAN_ID_APPLY}}" -Apply -ApprovalFile "{{ROLLBACK_APPROVAL_FILE}}" -OpenProvisioningGuard -Json
+pwsh -NoProfile -File scripts\bridge-apply.ps1 -Status -Json
+```
+
+The apply command records the vault user name, login full name, plan ID, and typed answers in `docs\` before it connects to the vault. Each guarded command requires Harry to type `testVault`. The guard is not approval. `bridge-approve.ps1` remains the approval act.
+
+## Needs approval
+
+- Harry must approve a separate live run before any vault connection or write.
+- Harry must provide any unresolved API values from the M-Files Admin dialogs. The bridge must not guess these values.
+- Harry must confirm that M-Files Admin is online before the first vault-connected command.
+
+## Maturity
+
+- Level 2. The tests use offline fixtures and mocks only.
+
+### Report: D58 step 7 pre-flight correction, 2026-11-17 00:55:33 -05:00
+
+# Step D58 step 7: Remove D55(g) from pre-flight
+
+This report supersedes the prior step 7 report where it says the harness asks for or checks D55(g). D55(g) is not a gate. The harness must not ask for it, check it, or record it.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | D55(g) prompt and check | PASS | Production apply asks only for D55(h) and Admin-online confirmation. |
+| 2 | Human-answer record | PASS | The record stores both typed answers, their times, and the plan ID. It stores no D55(g) answer. |
+| 3 | Step 7 offline test | PASS | The test checks the guard, pre-flight, records, evidence, and redaction. |
+| 4 | ASCII and parse checks | PASS | The required ASCII check and gate parser passed. |
+| 5 | Canonical checker | PASS | 22 of 22 outputs matched `wp0-run-2`. |
+| 6 | Canonical planner | PASS | 20 of 20 outputs matched `wp0-run-2`. |
+| 7 | Final gate-output scan | PASS | The scan found no secret JSON fields or provisioning markers in the 85 output files. |
+| 8 | Vault or server connection | NOT RUN | No vault or server command ran. |
+| 9 | Approval file | NOT RUN | No approval file was created, read, or changed. |
+| 10 | `local\` access | NOT RUN | No file under `local\` was read, listed, or opened. |
+
+## Changes made
+
+| File | Change |
+|---|---|
+| `scripts\bridge-apply.ps1` | Removed the D55(g) question and answer field. |
+| `scripts\lib\provisioning-live.ps1` | Removed D55(g) from human-answer validation. |
+| `scripts\spikes\test-d58-step7.ps1` | Added checks for D55(h), Admin-online, answer timestamps, and the absence of a D55(g) prompt or record. |
+| `docs\ACME-FEATURES-DESIGN.md` | Clarified that D55(g) is not asked or recorded. |
+| `docs\stepsTodemo.md` | Closed the old D55(g) open items. |
+| `docs\PROGRESS.md` | Added this correction as the final report. |
+
+## Confirmed
+
+- The command asks Harry whether the Stop B design is approved.
+- The command asks Harry whether M-Files Admin is online.
+- The command records each answer, time, and plan ID in `docs\`.
+- The command does not ask for, check, or record a D55(g) answer.
+- `test-d58-step7.ps1` passed.
+- `run-gate.ps1 -Package d58-step7` passed.
+- The gate preserved the canonical 22-of-22 checker and 20-of-20 planner outputs.
+- I did not edit an existing test.
+- I did not connect to a vault or server.
+- I did not create, read, or change an approval file.
+- I did not access `local\`.
+
+## Blockers
+
+None for the offline correction.
+
+## Not verified
+
+- Runtime behavior of the COM adapter.
+- Live apply, readback, rollback, and second-plan Skip behavior.
+- M-Files Admin online state.
+
+## Not done
+
+- No live command ran.
+- No live approval file was used.
+- Maturity remains Level 2.
+
+## Exact commands for Harry
+
+Run these commands to repeat the offline checks:
+
+```powershell
+pwsh -NoProfile -File scripts\check-ascii.ps1
+pwsh -NoProfile -File scripts\spikes\test-d58-step7.ps1
+pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package d58-step7
+```
+
+## Needs approval
+
+- Harry must approve a separate live run before any vault connection or write.
+- Harry must confirm that M-Files Admin is online before the first vault-connected command.
+
+## Maturity
+
+- Level 2. This correction adds no live evidence.
+
+### Report: Review of D58 step 7, 2026-11-17 00:58 -05:00 (Claude)
+
+#### Reflection results
+
+| Check | Result | Evidence |
+|---|---|---|
+| Gate `d58-step7-gate-3` vs `wp0-run-2`, `canonical/` (22) and `plan-canonical/` (20) | Confirmed identical | `diff -rq`, no differences. |
+| `-OpenProvisioningGuard` switch | Confirmed present | `scripts/bridge-apply.ps1` lines 9, 2121 to 2146: interactive console check, typed vault name, guard scope. Not run. |
+| Placeholder refusal | Confirmed present | `scripts/lib/provisioning-apply.ps1` lines 13 to 30 hold seven `{{UNVERIFIED_...}}` values. Line 392 refuses to run while they remain. |
+| Spike blueprint with `peopleToProvision` | Confirmed absent | Search of `blueprints/` found none. |
+| Tests, parser, MCP suite, reflection | Not re-run by Claude | Copilot's evidence. |
+
+#### Blockers for a live pass
+- Seven UNVERIFIED values are unresolved.
+- No spike blueprint exists.
+
+#### Not verified
+- All live behaviour.
+
+#### Needs approval
+- Harry: the values proposed in the chat reply, then the live run.
+
+### Report: Docs updated for step 8 plan, 2026-11-17 01:05 -05:00 (Claude, at Harry's instruction)
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `docs/skills.md` | New section 13: nine lessons from the D58 build (rule 6 check for record rules, clock, gate comparison, mock vs live, governance, discovery items, unverified limits, login vs vault user, existing login names). |
+| `docs/stepsTodemo.md` | New status block: steps 1 to 7 done, 8a and 8b split, blockers, Harry's decisions, maturity counts, open items. |
+| `docs/PROGRESS.md` | This entry. |
+| `docs/ACME-FEATURES-DESIGN.md` | Not edited by Claude. The step 8a prompt tells Copilot to record the two approved statements (Default Language, Account Name). |
+| `docs/PRD.md` | Not edited. |
+
+#### Not verified
+- All live behaviour. Maturity counts come from reading the coverage tracker.
+
+### Report: D58 step 8a, 2026-11-17 01:23:20 -05:00
+
+## Step D58 step 8a: Offline preparation for the live pass
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `scripts/lib/provisioning-apply.ps1` | Added approved first-pass values and strict validation. The validator accepts `not applicable` only for declared fields. It rejects placeholders, unknown values, and empty values. |
+| `scripts/lib/provisioning-real-adapter.ps1` | Set login `UserName` at call time. The builder does not set `AccountName` or `VaultLanguage`. |
+| `scripts/bridge-apply.ps1` | Routed the first-pass apply through the approved-value validator. The production guard remains closed by default. |
+| `blueprints/spikes/provision-one-person.json` | Added one `ZZ_SPIKE_` person for `testVault`. The blueprint has no group or membership. |
+| `scripts/spikes/test-d58-step8.ps1` | Added offline tests for approved values, placeholder refusal, `not applicable`, adapter assignments, blueprint checking, and file scans. |
+| `scripts/spikes/run-gate.ps1` | Added the `d58-step8` package. |
+| `scripts/spikes/baselines/d58-step8-gate/` | Captured raw and canonical outputs for the gate. |
+| `docs/ACME-FEATURES-DESIGN.md` | Recorded the approved values, the two approved statements, and the nine-stage evidence plan. |
+| `docs/stepsTodemo.md` | Updated the link 1 and link 2 tracker rows. Maturity remains Level 2. |
+| `docs/PROGRESS.md` | Added this report as the final entry. |
+
+Harry selected the existing plan and journal formats for step 8a. This step did not change those formats. The test confirmed that the run record and evidence file omit the runtime identifier and temporary value.
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| `LoginAccountClass`, `UserAccountClass`, and `UserGroupAdminClass` constructors | Confirmed in step 7. Signature confirmed; runtime behaviour not verified. |
+| Login builder `AccountName` assignment | No assignment found. |
+| Vault-user builder `VaultLanguage` assignment | No assignment found. |
+| Approved enum and property acceptance by M-Files | Not verified. |
+
+#### Test results
+
+| Check | Result |
+|---|---|
+| `scripts/check-ascii.ps1` | PASS. |
+| `scripts/spikes/test-d58-step8.ps1` | PASS. |
+| `scripts/spikes/test-d58-step7.ps1` | PASS. |
+| Offline `bridge-check` for the one-person blueprint | PASS. |
+| `d58-step8` gate | PASS. |
+| Checker comparison with `wp0-run-2` | 22 of 22 outputs identical. |
+| Planner comparison with `wp0-run-2` | 20 of 20 outputs identical. |
+| Runtime-value scan | Scanned 91 files. Found zero matches. |
+| `git diff --check` | PASS. |
+
+#### Exact offline commands for Harry
+
+Run these commands from the repository root:
+
+```powershell
+pwsh -NoProfile -File scripts\check-ascii.ps1
+pwsh -NoProfile -File scripts\bridge-check.ps1 -BlueprintPath blueprints\spikes\provision-one-person.json
+pwsh -NoProfile -File scripts\spikes\test-d58-step8.ps1
+pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package d58-step8
+```
+
+#### Blockers
+
+None for offline preparation.
+
+#### Not verified
+
+- M-Files acceptance of the login and vault-user values.
+- Account Name behavior.
+- Live login creation, vault-user creation, and association.
+- Readback, second-plan Skip, and rollback.
+- The final live comparison with the starting state.
+- M-Files Admin online status.
+
+#### Not done
+
+- No vault or server command ran.
+- No live plan, apply, readback, rollback, or status command ran.
+- No real adapter ran in a test.
+- No approval file was created, read, or changed.
+- No file under `local\` was read, listed, or opened.
+- No existing test was edited.
+- The step 4 and step 5 regression tests were not run.
+- No change was made to `docs/PRD.md` or `CLAUDE.md`.
+- No commit or `git add` ran.
+- Maturity remains Level 2.
+
+#### Needs approval
+
+Harry must approve the live run before any vault-connected command. Harry must confirm that M-Files Admin is online before the first vault-connected command. The existing `bridge-approve.ps1` act remains required.
+
+### Report: Review of D58 step 8a, 2026-11-17 01:27 -05:00 (Claude)
+
+#### Reflection results
+
+| Check | Result | Evidence |
+|---|---|---|
+| Gate `d58-step8-gate` vs `wp0-run-2`, `canonical/` (22) and `plan-canonical/` (20) | Confirmed identical | `diff -rq`, no differences. |
+| Spike blueprint | Confirmed present | `blueprints/spikes/provision-one-person.json`. Content not read by Claude. |
+| Step 4 and step 5 regression tests in step 8a | Not run by Copilot | Copilot's "Not done" list. Harry runs both before the live pass. |
+| Tests, parser, offline `bridge-check`, value scan | Not re-run by Claude | Copilot's evidence. |
+
+#### Not verified
+- All live behaviour. Account Name behaviour. M-Files acceptance of the values.
+
+#### Needs approval
+- Harry: the live run (step 8b). Admin online before the first vault-connected command.
+
+### Report: D58 step 8b start, baseline (live, read-only), 2026-11-17 07:41 -05:00 (Claude)
+
+#### Reflection results
+
+| Check | Result | Evidence |
+|---|---|---|
+| Harry's offline tests (step 4, 5, 8a) and ASCII check | Passed, as Harry reported | Harry's console output in chat; Claude did not run them. |
+| Admin online | Confirmed by Harry in chat, 2026-11-17 07:41 | Harry's message. |
+| `bridge_status` | `writesEnabled: true`, server 0.3.0 | MCP call. |
+| `vault_status` (baseline) | testVault: value lists 18, object types 7, properties 95, classes 7, workflows 0, metadata version 487 | MCP call, read-only. Same as the 2026-11-16 baseline. |
+| `bridge_check` on `blueprints/spikes/provision-one-person.json` | ok; warning `W_DESIGN_NOT_APPROVED` | MCP call, offline. |
+
+#### Blockers
+- Apply refuses while `approval.design` is false in the blueprint (`bridge-apply.ps1`, E_NOT_APPROVED). Harry sets it, then plans.
+
+#### Not verified
+- Live provisioning behaviour. No plan has run yet. Vault user and login lists not yet captured (the harness captures evidence at apply).
+
+#### Needs approval
+- Harry: set `approval.design` to true in the spike blueprint.
+
+### Report: D58 step 8b, first live plan fails on a bridge bug, 2026-11-17 07:44 -05:00 (Claude)
+
+#### Changes made
+
+| Item | Result |
+|---|---|
+| `blueprints/spikes/provision-one-person.json` | `approval` set to design true, approvedBy Harry, date 2026-11-17, at Harry's instruction in chat (07:44). The empty `usersAndGroups` array removed. |
+| Scripts, tests, PRD | Not edited by Claude. |
+
+#### Reflection results
+
+| Call | Result |
+|---|---|
+| `bridge_check` after the edit | ok, no errors, no warnings. |
+| `bridge_plan` (read-only, 2 runs) | The item is correct: one person, login `create`, vault user `create`, association planned, rollback label "yes". The plan returns `ok: false` with `E_SCHEMA: usersAndGroups must be an array`, with the field empty and with the field absent. Plan IDs 43e934a3 and 910cb6be exist in `local\plans` and cannot be approved. |
+| Cause (read in `scripts/bridge-plan.ps1`) | `Add-SecurityChanges` tests `$Declarations -isnot [array]`. An empty or absent `usersAndGroups` arrives as null, so a one-person blueprint with no group always fails. The offline tests did not cover this case. |
+
+#### Blockers
+- Plan cannot reach `ok: true` until Copilot fixes the null handling.
+
+#### Not verified
+- No write ran. No approval ran. Live provisioning behaviour is unproven.
+
+#### Needs approval
+- None. Harry sends the fix prompt to Copilot.
+
+### Report: D58 step 8b optional-list fix, 2026-11-17 07:51:57 -05:00
+
+## Step D58 step 8b: Fix optional security lists offline
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `scripts/bridge-plan.ps1` | Normalize null group and person function parameters to empty arrays. Preserve array shape at the group call site. |
+| `scripts/bridge-check.ps1` | Normalize null `usersAndGroups` before schema validation. Keep malformed non-array values as `E_SCHEMA`. |
+| `scripts/spikes/test-d58-step8b.ps1` | Add regression tests using the real planner functions and production security block with a mock inventory. |
+| `scripts/spikes/run-gate.ps1` | Add `d58-step8b`. Run the step 4, 5, 7, 8, and new step 8b tests. |
+| `docs/BLUEPRINT.md` | Document optional-list handling and the existing explicit-null person validation rule. |
+| `scripts/spikes/baselines/d58-step8b-gate/` | Capture offline baseline outputs. |
+| `docs/PROGRESS.md` | Append this report. |
+
+The planner now accepts absent, null, and empty group lists. Direct assignment preserves single-entry arrays and empty arrays.
+
+The person planner also accepts a null function parameter as an empty list. The checker still rejects explicit null `peopleToProvision`.
+
+The other optional-list checks read values directly from dictionaries. Those checks have no function-parameter array loss. Their validation remains unchanged.
+
+#### Confirmed
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | One person with groups absent | PASS | Real planner functions and production security block plan both Create dispositions. |
+| 2 | One person with an empty group array | PASS | Offline checker and mock-inventory planning succeed. |
+| 3 | One person with null groups | PASS | Offline checker and mock-inventory planning succeed. |
+| 4 | No person and no group | PASS | Offline checker succeeds. The production security block adds no items. |
+| 5 | One person with one group | PASS | Planning preserves the group array and person Create dispositions. |
+| 6 | String and object group values | PASS | Checker and planner retain `E_SCHEMA`. |
+| 7 | Empty person function parameters | PASS | Null and empty parameters produce no items. |
+| 8 | Invalid person values | PASS | Non-array parameters retain `E_SCHEMA`. Explicit null blueprint input still fails checking. |
+| 9 | Step 4, 5, 7, and 8 regression tests | PASS | All unchanged tests pass in the new gate. |
+| 10 | New step 8b regression test | PASS | Standalone test and gate execution pass. |
+| 11 | ASCII check | PASS | The check returns `OK` after each edit. |
+| 12 | Canonical checker comparison | PASS | 22 of 22 outputs match `wp0-run-2`. |
+| 13 | Canonical planner comparison | PASS | 20 of 20 outputs match `wp0-run-2`. |
+| 14 | Scoped whitespace check | PASS | `git diff --check` reports no whitespace errors for changed tracked files. |
+
+The gate compares canonical outputs only. Raw outputs contain timestamps. A separate comparison repeats the same matching results.
+
+#### Reflection results
+
+No COM member changed. No COM call ran. This fix changes list handling only.
+
+#### Exact commands for Harry
+
+Run these commands from the repository root:
+
+```powershell
+pwsh -NoProfile -File scripts\check-ascii.ps1
+pwsh -NoProfile -File scripts\spikes\test-d58-step8b.ps1
+pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package d58-step8b
+pwsh -NoProfile -File scripts\spikes\compare-baseline.ps1 -Baseline wp0-run-2 -Current d58-step8b-gate
+```
+
+The gate runs all five requested test files. The gate skips configured MCP tests.
+
+#### Blockers
+
+None for this offline fix.
+
+#### Not verified
+
+- A new live plan against `testVault`.
+- Live provisioning, readback, second-plan Skip, or rollback.
+- M-Files Admin online status.
+- Formal ASD-STE100 compliance.
+
+#### Not done
+
+- No vault or server connection occurred.
+- No approval file was created, read, or changed.
+- No file under `local\` was read, listed, or opened.
+- No existing test was edited.
+- No production guard or approval mechanism was changed.
+- No PRD or `CLAUDE.md` edit occurred.
+- No commit or `git add` ran.
+- Maturity remains Level 2.
+
+#### Needs approval
+
+Harry must start a separate live verification step. Confirm M-Files Admin is online before any vault-connected command. Production guards remain closed by default.
+
+### Report: D58 step 8b, live plan ok after fix, 2026-11-17 07:56 -05:00 (Claude)
+
+#### Changes made
+- None. Read-only plan only. No approval, no apply.
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| Gate folder `d58-step8b-gate` vs `wp0-run-2` | Canonical 22 of 22 identical. Plan-canonical 20 of 20 identical. Confirmed by Claude. |
+| Admin online | Harry confirmed at 07:56. |
+| `bridge_plan` on `blueprints\spikes\provision-one-person.json` | ok true, no errors, no warnings. Plan ID (PLAN_ID_APPLY): e6ee3f07-0311-4acf-9717-b7930bd90ba2. Fingerprint c8d7b66d...1030. |
+| Plan item | Vault user name: ZZ_SPIKE_Morgan Wexler. Login: create. Vault user: create. Rollback label for both: yes. |
+| Plan summary | loginAccounts create 1, vaultUsers create 1, groups 0, memberships 0. |
+
+#### Blockers
+- None.
+
+#### Not verified
+- M-Files acceptance of the login and vault user objects at apply.
+- Account Name behaviour, rollback dependency result, seat use.
+
+#### Needs approval
+- Harry: Allow in the plan, then console approval (`bridge-approve.ps1`).
+
+### Report: D58 step 8b scope-check investigation, 2026-11-17 08:07:36 -05:00
+
+## Step D58 step 8b: Investigate the apply scope refusal offline
+
+#### Changes made
+
+Only this report changed. No script or test changed. Harry approved offline investigation only.
+
+#### Confirmed
+
+| Check | Result | Evidence |
+|---|---|---|
+| Planner output shape | Confirmed | `Add-PeopleToProvision` adds the person to top-level `items`. The saved plan also contains `securityChanges.items`. |
+| Scope-check defect | Confirmed | Both scope functions classify every top-level item as a metadata change. A person item therefore causes refusal. |
+| Offline reproduction | Confirmed | PowerShell 7 invokes both real scope functions with synthetic plans. Both reject the planner-shaped person-only plan. |
+| Test-shape difference | Confirmed | Both functions accept a synthetic plan containing only `securityChanges.items`, without top-level `items`. |
+| Duplicate scope functions | Confirmed | `scripts/bridge-apply.ps1` and `scripts/lib/provisioning-live.ps1` both define `Test-ProvisioningFirstPassPlanShape`. |
+| Refusal order | Confirmed from source | `Invoke-ApplyPlan` calls the scope guard before `Invoke-ProvisioningLiveApply`. The latter contains approval consumption and the provisioning connection. |
+
+The reported error does not prove that the plan contains metadata changes. The scope check confuses a top-level person item with metadata.
+
+The step 7 mock plan omits top-level `items`. That shape does not exercise this failure.
+
+#### Reflection results
+
+No COM member changed or ran. The investigation uses source parsing and synthetic in-memory plans only.
+
+#### Blockers
+
+The scope check rejects the planner's normal person-only shape. Do not retry apply before a separate fix passes offline tests.
+
+#### Proposed fix
+
+Classify top-level items by kind instead of rejecting every item. Keep metadata, group, membership, and multiple-person refusals.
+
+Keep both scope definitions consistent, or use one shared definition. Test the production plan shape in a new test file.
+
+Preserve the console guard and existing approval acts. Do not edit an existing test.
+
+#### Exact commands for Harry
+
+None now. Do not run apply or create another approval during this investigation.
+
+#### Not verified
+
+- The stored plan and approval-file contents. Neither file was accessed.
+- Approval consumption or vault state from either reported attempt.
+- Live provisioning, readback, second-plan Skip, or rollback.
+- M-Files Admin online status.
+
+#### Not done
+
+- No code fix or new test was implemented.
+- No gate ran during this investigation.
+- No vault or server connection occurred.
+- No approval file was created, read, or changed.
+- No file under `local\` was read, listed, or opened.
+- No PRD or `CLAUDE.md` edit occurred.
+- No commit or `git add` ran.
+- Production guards remain closed by default.
+- Maturity remains Level 2.
+
+#### Needs approval
+
+Harry must authorize the offline code fix and new regression tests before implementation.
+
+### Report: D58 step 8b2, 2026-11-17 08:21:06 -05:00
+
+## Step D58 step 8b2: Fix the real-plan scope check offline
+
+#### Changes made
+
+Harry authorizes this offline fix and new regression tests. The report time comes from the host clock.
+
+| File | Change in this step |
+|---|---|
+| [provisioning-live.ps1](../scripts/lib/provisioning-live.ps1) | Classify top-level items by kind. Accept the person item. Keep one scope-check definition in this library. |
+| [bridge-apply.ps1](../scripts/bridge-apply.ps1) | Remove the duplicate scope check. Reject journals whose provisioning filter hides other entries. |
+| [test-d58-step8b2.ps1](../scripts/spikes/test-d58-step8b2.ps1) | Add 162 offline checks. Build plans with real planner functions and the real spike blueprint. |
+| [run-gate.ps1](../scripts/spikes/run-gate.ps1) | Add package `d58-step8b2`. Run steps 4, 5, 7, 8, 8b, and 8b2. Skip connected MCP tests. |
+| [PROGRESS.md](./PROGRESS.md) | Append this final report. |
+| [d58-step8b2-gate](../scripts/spikes/baselines/d58-step8b2-gate) | Generate checker and offline planner baseline evidence. Raw results contain timestamps. |
+
+No existing test changed. The spike blueprint did not change.
+
+The scope check permits at most one top-level person. The SECURITY CHANGES list must resolve to one person.
+When both lists contain a person, the name, vault user name, login association field, and dispositions must match.
+Every other top-level kind remains refused. Groups and memberships remain refused.
+The person name must start with `ZZ_SPIKE_`. Both account dispositions must be `create`.
+
+#### Confirmed
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Required gate | PASS | `pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package d58-step8b2`; exit 0. |
+| 2 | Checker canonical comparison | PASS | Baseline 22; current 22; identical 22; different 0. Baseline: `wp0-run-2`. |
+| 3 | Planner canonical comparison | PASS | Baseline 20; current 20; identical 20; different 0. Baseline: `wp0-run-2`. |
+| 4 | Existing step 4 suite | PASS | Mock apply, ownership, stale-state, deferred Update, and approval guard checks pass. |
+| 5 | Existing step 5 suite | PASS | Mock readback and rollback checks pass. |
+| 6 | Existing step 7 suite | PASS | Guard, pre-flight, human-answer, evidence, and redaction checks pass. |
+| 7 | Existing step 8 suite | PASS | Approved fields and offline blueprint checks pass. |
+| 8 | Existing step 8b suite | PASS | Optional-list checks pass. |
+| 9 | New step 8b2 suite | PASS | 162 checks pass in the gate and the final targeted rerun. |
+| 10 | ASCII | PASS | `pwsh -NoProfile -File scripts\check-ascii.ps1` returns `OK` after script edits. |
+| 11 | Tracked script whitespace | PASS | Scoped `git diff --check` returns exit 0. |
+| 12 | Production guard defaults | PASS | Apply, readback, and rollback refuse while closed. The mock guard scope closes after success and failure. |
+
+Raw timestamped outputs are not compared. The gate compares canonical outputs only.
+Two valid metadata blueprints remain unplanned without a vault, as in the existing offline capture.
+
+#### Real planner and apply-path checks
+
+The new test reads [provision-one-person.json](../blueprints/spikes/provision-one-person.json).
+The test extracts real planner functions and the production security block with the PowerShell AST.
+The test executes the production summary and plan-envelope assignments. The mock inventory starts empty.
+The test does not substitute a hand-built base plan.
+Negative cases alter copies of the real-planner plan.
+
+The test executes `Invoke-ApplyPlan`, `Invoke-ProvisioningLiveApply`, and the real provisioning apply engine.
+The test binds extracted command functions to the original script directory.
+
+| Check on the one-person route | Result |
+|---|---|
+| Person appears in both planner item lists | Confirmed; the scope check accepts the plan. |
+| Metadata, two persons, group, membership, extra top-level person, or top-level group | Confirmed; scope refusal occurs before any mocked external call. |
+| Different person copies, missing spike prefix, login Skip, vault user Skip, or vault user Update | Confirmed; scope refusal occurs before any mocked external call. |
+| Plan target and connected target name or GUID | Confirmed; incorrect values return `E_VAULT_NOT_ALLOWED`. |
+| Existing journal | Confirmed; returns `E_PLAN_STALE`. |
+| Blueprint file and checksum | Confirmed; real file checks reject a missing file or changed checksum. |
+| Plan and blueprint design approval | Confirmed; false approval returns `E_NOT_APPROVED`. |
+| Required apply switch | Confirmed; missing switch returns `E_PROVISIONING_APPLY_REQUIRED`. |
+| Approved API fields and placeholder refusal | Confirmed with real-planner items. |
+| Interactive-console requirement | Confirmed with mocked console availability. |
+| D55(h), Admin-online, and invalid typed answers | Confirmed with mocked console input. D55(g) remains absent. |
+| Run-record failure | Confirmed; returns `E_RUN_RECORD` before a connection boundary. |
+| Verification failure, conflict summary, refused disposition, unsupported create | Confirmed; the real apply gates refuse. |
+| First and second snapshots: read error or missing snapshot | Confirmed; returns `E_API_READ` before a provisioning write. |
+| Existing login identifier, existing login Full name, existing vault user | Confirmed; returns `E_PLAN_STALE`. |
+| Evidence failure | Confirmed; returns `E_EVIDENCE_WRITE` before a provisioning write. |
+| Missing approval or mocked approval refusal | Confirmed; no provisioning write occurs. |
+| Missing adapter operation or invalid runtime association field | Confirmed; no provisioning write occurs. |
+| Login create failure | Confirmed; stops with a partial journal and redacted API text. |
+| Vault user create failure, missing returned user ID, association read error, or association mismatch | Confirmed; stops with the expected error. |
+| Successful mocked apply | Confirmed; creates login then vault user, verifies the mapping, and saves two journal entries in memory. |
+| Run record and evidence | Confirmed; generated objects omit the runtime identifier and temporary value. |
+
+Every check on the accepted one-person route runs with the real-planner plan.
+Console availability, console input, stored-state access, verification transport, connection, adapter construction, approval consumption, and persistence are mocked.
+The real blueprint file and checksum checks run without mocks.
+Real approval-file validation and real COM execution do not run.
+
+#### Journal guard finding and fix
+
+The existing journal check validates only entries returned by a provisioning filter.
+That filter omits metadata and legacy group entries. A mixed journal can therefore appear to contain only one person.
+The fix requires the filtered count to equal the full entry count.
+The existing collection-type, entry-count, kind, disposition, and duplicate-kind checks remain in place.
+
+| Journal check | Result |
+|---|---|
+| Journal produced by the real apply engine with mocks | Confirmed; accepted by both open recovery guards. |
+| Same journal after in-memory JSON serialization | Confirmed; accepted by both open recovery guards. |
+| Mixed metadata, legacy group, legacy membership, group, or membership entries | Confirmed; both open guards refuse. |
+| One login plus an unknown entry | Confirmed; refused. The unknown entry cannot disappear through filtering. |
+| Partial one-login journal | Confirmed; remains eligible for guarded recovery. |
+| Duplicate login entries or scalar entries | Confirmed; remain refused. |
+| Real readback engine using the produced journal | Confirmed with mocks; both entries match. |
+| Real rollback engine using the produced journal | Confirmed with mocks; removes the vault user before the login. The mock state returns to empty. |
+
+No further production defect is confirmed on the mocked one-person route.
+The configured DLL path and repository DLL path both exist. No DLL-path change was needed.
+Live adapter behaviour remains not verified.
+
+Initial targeted runs exposed two test setup errors.
+The extracted functions had no script directory, and one fixture retained a previous target value.
+The test now binds the original script directory and resets the target before planning.
+The final targeted suite and required gate pass.
+
+#### Reflection results
+
+No COM API member changed or ran. No constructor, adapter mapping, or API field changed.
+This fix changes plan classification and journal classification only.
+Runtime COM behaviour remains not verified.
+
+#### Blockers
+
+No offline blocker remains for this fix.
+The offline result does not authorize a live apply or prove a successful live pass.
+
+#### Exact commands for Harry
+
+These commands are offline. Run these commands from the repository root.
+
+```powershell
+pwsh -NoProfile -File scripts\check-ascii.ps1
+pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package d58-step8b2
+```
+
+For a targeted rerun:
+
+```powershell
+pwsh -NoProfile -File scripts\spikes\test-d58-step8b2.ps1
+```
+
+No live command is supplied. A later live procedure must keep separate `PLAN_ID_APPLY` and `PLAN_ID_CHECK` placeholders.
+
+#### Not verified
+
+- Current vault or server state.
+- Stored plan contents or approval-file state.
+- M-Files Admin online status.
+- Live login creation, vault user creation, mapping, Account Name behaviour, or API acceptance.
+- Live readback, second-plan Skip, rollback dependencies, or final-state equality.
+- Real approval consumption or journal and evidence persistence during a live run.
+- Full ASD-STE100 compliance. No approved-word-list check ran.
+
+#### Not done
+
+- No vault or server connection occurred.
+- No approval file was created, read, or changed.
+- Nothing under `local\` was read, listed, opened, or changed.
+- No existing test was edited.
+- The new test writes no file. Journals and new run records stay in memory during that test.
+- No real adapter code ran in the new test.
+- No PRD or `CLAUDE.md` edit occurred.
+- No commit or `git add` ran.
+- No live plan, apply, readback, second plan, or rollback ran.
+- No production guard default or approval mechanism changed.
+- Maturity remains Level 2.
+
+#### Needs approval
+
+Harry starts the next live step separately.
+Confirm M-Files Admin is online before any vault-connected command.
+Keep the separate approval act and the interactive `-OpenProvisioningGuard` requirements.
+Do not treat this offline gate as live approval.
+
+### Report: D58 step 8b, live apply, 2026-11-17 08:32 -05:00 (Claude)
+
+#### Changes made
+
+| Item | Result |
+|---|---|
+| Apply on plan e6ee3f07-0311-4acf-9717-b7930bd90ba2 | Run by Harry in the console at about 08:31. Output: ok true, status complete, writtenCount 2, no errors. Vault user name: ZZ_SPIKE_Morgan Wexler. Login Full name: ZZ_SPIKE_Morgan Wexler. |
+| Earlier refusals (no write) | 08:04 E_PROVISIONING_FIRST_PASS_SCOPE (fixed in step 8b2). 08:28 E_NOT_APPROVED (approval older than 15 minutes). 08:29 E_RUN_RECORD (run record and evidence files from the 08:28 attempt already existed). |
+| Claude action | Moved the two stale files from the 08:28 attempt to `docs\_attempts\` (renamed, not deleted). |
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| `vault_status` after apply | Confirmed read-only. Counts unchanged: value lists 18, object types 7, properties 95, classes 7, workflows 0, metadata version 487. User and login changes are not metadata, so this was expected. |
+| `bridge_readback` by MCP | Refused: E_USER_PROVISIONING_READBACK_GUARD_CLOSED. The guard is closed by design. Readback needs the console command with -OpenProvisioningGuard. |
+| Evidence file in `docs\` | Holds the "before" snapshot only (2 vault users, 12 logins, 2 groups). "after" and "comparison" are empty until readback. |
+
+#### Blockers
+- None.
+
+#### Not verified
+- That the login and vault user exist in M-Files (needs console readback or the Admin tool).
+- Account Name, license type, seat use, rollback dependency result.
+
+#### Findings for Copilot (not blocking)
+- Run record and evidence file names use the plan ID and are written before the approval check. A failed apply blocks a retry of the same plan until the files move. Fix: one name per attempt, or write after approval.
+- Apply output shows `items: []` and `counts: {}`; the real result is in `provisioning`.
+
+#### Needs approval
+- None.
+
+### Report: D58 step 9a, 2026-11-17 08:47:51 -05:00
+
+## Step D58 step 9a: Separate attempt files and add the apply summary
+
+#### Harry action needed
+
+- NONE
+
+#### Changes made
+
+This step is offline. The report time comes from the host clock.
+Harry reports a complete live apply with two written objects. That live result is not independently verified here.
+No live command ran during this step. Do not repeat the successful apply because of these output fixes.
+Readback, the second plan, and rollback remain pending Harry's live procedure.
+Level stays 2. Harry decides maturity after the live readback.
+
+| File | Change in this step |
+|---|---|
+| [provisioning-live.ps1](../scripts/lib/provisioning-live.ps1) | Add paired attempt paths and the shared newest-evidence selector. |
+| [bridge-apply.ps1](../scripts/bridge-apply.ps1) | Use attempt paths. Add the provisioning apply summary. Select newest evidence for readback and rollback. |
+| [test-d58-step9a.ps1](../scripts/spikes/test-d58-step9a.ps1) | Add 34 offline checks with real planner functions, the real spike blueprint, and mock adapters. |
+| [run-gate.ps1](../scripts/spikes/run-gate.ps1) | Add `d58-step9a`. Include steps 4, 5, 7, 8, 8b, 8b2, and 9a. |
+| [PROGRESS.md](./PROGRESS.md) | Append this report as the last entry. |
+| [d58-step9a-gate](../scripts/spikes/baselines/d58-step9a-gate) | Generate raw and canonical offline gate evidence. |
+
+No existing test changed. No blueprint, planner, approval command, real adapter, or shared guard changed.
+
+#### Decisions and reasons
+
+| Decision | Reason |
+|---|---|
+| Use one suffix for each run-record and evidence pair. | Keep the two files associated with one attempt. |
+| Format the suffix as UTC seconds followed by 12 random hexadecimal characters. | Keep filenames readable and separate attempts within the same second. |
+| Keep `CreateNew` and the existing file bodies. | Refuse an actual path collision without overwriting prior evidence. |
+| Select by `LastWriteTimeUtc`, newest first. Break equal-time ties by filename, descending. | Define newest explicitly. Keep selection deterministic. |
+| Search only the exact plan's files in the docs directory, without recursion. | Exclude other plans and archive directories. |
+| Accept both the original unsuffixed filename and the new attempt filename. | Preserve access to evidence from the completed live apply. No migration or rename is needed. |
+| Report the selected evidence filename in readback output. | Make selection visible without changing account or mapping checks. |
+| Update the selected evidence file after rollback. | Do not use an older journal path when newer evidence exists. |
+| Refuse missing evidence before connection or approval consumption. | Report `E_EVIDENCE_MISSING` before any live recovery action. |
+| Count entries marked `bridgeCreated` with disposition `create`. | Report known creations, including partial apply results. Do not count attempted or reused objects. |
+
+Harry permits the existing gate-only `bridge-plan` invocation for invalid offline fixtures.
+The gate's 20 invalid fixtures fail checker validation before the connection code.
+The two valid metadata fixtures remain unplanned. No connected planner run occurred.
+
+New filename forms:
+
+```text
+docs\d58-step7-run-<PLAN_ID_APPLY>-<UTC_SECONDS>-<RANDOM>.json
+docs\d58-step7-evidence-<PLAN_ID_APPLY>-<UTC_SECONDS>-<RANDOM>.json
+```
+
+The original run-record and evidence content builders remain unchanged.
+Existing repository run records and evidence files were not opened, moved, renamed, or changed.
+
+#### Apply JSON summary
+
+The summary is additive. Existing `items`, `counts`, `provisioning`, and other result fields stay present.
+The summary reports the result when the provisioning apply engine runs.
+
+| Top-level summary field | Mock success | Mock partial failure |
+|---|---|---|
+| `summary.loginCreatedCount` | 1 | 1 |
+| `summary.vaultUserCreatedCount` | 1 | 0 |
+| `summary.status` | `complete` | `partial` |
+| `summary.evidenceFile` | Current attempt filename only | Current attempt filename only |
+
+No account name, login identifier, or temporary value is added to the summary.
+The partial test creates the login through a mock adapter, then fails the vault user creation.
+
+#### Confirmed
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Required gate | PASS | `pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package d58-step9a`; exit 0. |
+| 2 | Checker canonical comparison | PASS | Baseline 22; current 22; identical 22; different 0. Baseline: `wp0-run-2`. |
+| 3 | Planner canonical comparison | PASS | Baseline 20; current 20; identical 20; different 0. Baseline: `wp0-run-2`. |
+| 4 | Existing step 4, 5, 7, 8, and 8b suites | PASS | All five suites pass in the required gate. |
+| 5 | Existing step 8b2 suite | PASS | All 162 checks pass without a test edit. |
+| 6 | New step 9a suite | PASS | All 34 checks pass in the targeted run and required gate. |
+| 7 | ASCII | PASS | The ASCII check returns `OK` after each script edit. The gate also runs the check. |
+| 8 | Tracked script whitespace | PASS | Scoped `git diff --check` returns exit 0. |
+| 9 | Guard default | PASS | The provisioning guard ends closed in both regression suites. |
+
+Raw timestamped outputs are not compared. The gate compares canonical outputs only.
+
+| New regression case | Result |
+|---|---|
+| Expired mock approval, followed by a successful retry of the same real-planner plan | Confirmed; creates two separate run-record and evidence pairs. |
+| File suffix | Confirmed; each new filename contains the plan ID, UTC seconds, and a random suffix. |
+| Existing file protections | Confirmed; duplicate run-record and evidence paths are refused. Prior bytes remain unchanged. |
+| Successful apply JSON | Confirmed; exact four-field summary reports one login and one vault user. Existing fields remain unchanged. |
+| Partial apply JSON | Confirmed; summary reports one login, no vault user, and status `partial`. |
+| Readback selection | Confirmed; selects the newest evidence file even when the journal points to the older file. Mock matching remains two entries. |
+| Rollback dry run | Confirmed; reports the newest filename without approval consumption or connection. |
+| Rollback selection | Confirmed; updates the newest evidence file. The older evidence remains unchanged. |
+| Rollback result | Confirmed with mocks; removes two objects and reports no final evidence difference. |
+| Missing evidence | Confirmed; readback, rollback, and rollback dry run return `E_EVIDENCE_MISSING` before approval or connection. |
+| Original unsuffixed evidence filename | Confirmed; remains eligible without a rename. |
+| Output scan | Confirmed; success, partial failure, expired approval, readback, rollback, run records, and evidence omit runtime credential values. |
+
+The test uses the real spike blueprint and real planner functions.
+The test executes the production security block, summary assignment, and plan-envelope assignment.
+The test executes the real apply, readback, and rollback engines with mock adapters.
+The test executes the production JSON output statements without their process exit.
+No command entry point or real adapter runs in the new test.
+
+The new test writes only to its own generated operating-system temporary directory.
+The test removes that directory in `finally`.
+The new selector is exercised against temporary evidence files, not repository evidence.
+
+The initial targeted test had an AST setup error before any temporary directory was created.
+The test now obtains output statements from the function's `EndBlock`.
+The targeted suite and required gate then pass.
+
+#### Reflection results
+
+No COM API member, constructor, or mapping changed. No COM call ran.
+The two fixes use file paths, file metadata, and existing in-memory journal fields only.
+
+#### Blockers
+
+No offline blocker remains for these two fixes.
+The offline gate is not proof of the pending live readback, second plan, or rollback.
+
+#### Exact commands for Harry
+
+No command is required for this completed offline step.
+For an optional offline rerun, use the repository root:
+
+```powershell
+pwsh -NoProfile -File scripts\check-ascii.ps1
+pwsh -NoProfile -File scripts\spikes\test-d58-step9a.ps1
+pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package d58-step9a
+```
+
+These commands need no typed answer.
+The gate uses the approved exception for invalid offline planner fixtures only.
+No live command is supplied or authorized by this report.
+A later live procedure keeps separate `PLAN_ID_APPLY` and `PLAN_ID_CHECK` placeholders.
+
+#### Not verified
+
+- The reported live apply and current vault or server state.
+- The stored plan, journal, approval file, or repository evidence contents.
+- M-Files Admin online status.
+- Live evidence selection for the completed plan.
+- Live readback, second-plan Skip, rollback dependencies, or final-state equality.
+- Full ASD-STE100 compliance. No approved-word-list check ran.
+
+#### Not done
+
+- No vault or server connection occurred.
+- No live apply, approval, plan, readback, or rollback command ran.
+- No approval file was created, read, or changed. Approval operations in tests are in-memory mocks.
+- Nothing under `local\` was read, listed, opened, or changed.
+- No repository file under `docs\_attempts\` or matching `docs\d58-step7-*` was opened or changed.
+- No existing test was edited.
+- No PRD or `CLAUDE.md` edit occurred.
+- No commit or `git add` ran.
+- No guard default, approval requirement, account verification rule, or rollback ownership rule changed.
+- No capability tracker or maturity level changed. Level stays 2.
+
+#### Needs approval
+
+None for this offline step.
+Harry alone starts any pending live command under the existing approval and console guard requirements.
+
+### Report: D58 step 8b, readback and second plan, 2026-11-17 08:51 -05:00 (Claude)
+
+#### Changes made
+- None by Claude. Harry ran the readback in the console at about 08:50.
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| Console readback of plan e6ee3f07-0311-4acf-9717-b7930bd90ba2 | ok true, status matched. Login matched, vault user matched. Matched 2, mismatched 0. Confirmed from Harry's pasted output. |
+| Second plan (PLAN_ID_CHECK cc61671d-b8cb-48cc-99e6-ce14d84846bc, read-only, not applied) | ok true. Login Skip, vault user Skip, rollback label "no (not created by the bridge)" for both. Vault user ID 3. Create counts 0. Confirmed. |
+| Idempotency | Confirmed: a second run of the same blueprint makes no create. |
+| Evidence file | "after" and "comparison" are still null after readback. Readback does not fill them. The comparison is expected at rollback. Not verified. |
+
+#### Blockers
+- None.
+
+#### Not verified
+- Rollback result and `E_IN_USE` behaviour.
+- Final state equals starting state.
+- Account Name, license type, seat use.
+
+#### Needs approval
+- Harry: rollback approval and rollback apply (typed console acts). Do not apply plan cc61671d.
+
+### Report: D58 step 8b, rollback approval refused, 2026-11-17 08:53 -05:00 (Claude)
+
+#### Changes made
+- None. No approval file written. No vault write. Test objects (login and vault user for plan e6ee3f07) remain in testVault.
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| `bridge-approve.ps1 -Rollback` (Harry, console, about 08:52) | Refused. The dry run returned E_USER_PROVISIONING_ROLLBACK_GUARD_CLOSED, then E_NOT_APPROVED. "journal entries by kind" listed no entry lines. |
+| `bridge-apply.ps1 -Rollback ... -Apply` | E_NOT_APPROVED, approval file not found. Expected, no file existed. |
+| Cause (read in `scripts/bridge-approve.ps1` line 94) | The dry run calls `bridge-apply.ps1 -Rollback <id>` with no `-OpenProvisioningGuard`. The script has no switch to pass the guard. A provisioning rollback cannot be approved. Confirmed by source reading. |
+| Entry listing (line 91) | Not verified why it prints no lines for a journal with login and vaultUser entries. |
+
+#### Blockers
+- Rollback approval path needs a fix (step 9b, Copilot).
+
+#### Not verified
+- Rollback behaviour, `E_IN_USE`, final state.
+
+#### Needs approval
+- None. Harry runs approve and rollback after the fix.
+
+### Report: D58 step 9b, 2026-11-17 09:13:16 -05:00
+
+## Step D58 step 9b: Repair provisioning rollback approval and journal reporting
+
+#### Harry action needed
+
+**Safety limit:** The real recovery adapter currently reports unknown dependencies.
+If the login and vault user remain present, the existing safety checks retain them with `E_IN_USE`.
+This fix does not bypass those checks. A successful mock rollback does not prove live cleanup.
+
+Confirm that M-Files Admin tools are online before these commands. Stop if the tools are offline.
+Use the repository root in an interactive console.
+Run the two commands back to back. Approval is valid for 15 minutes and one use.
+Do not run Step 2 if Step 1 fails.
+Do not apply `PLAN_ID_CHECK`.
+
+- **Step 1: Approve rollback.** Run:
+
+```powershell
+$PLAN_ID_APPLY = 'e6ee3f07-0311-4acf-9717-b7930bd90ba2'
+$PLAN_ID_CHECK = 'cc61671d-b8cb-48cc-99e6-ce14d84846bc'
+pwsh -NoProfile -File scripts\bridge-approve.ps1 -PlanId $PLAN_ID_APPLY -Rollback -OpenProvisioningGuard
+```
+
+Type `testVault` at the guard prompt.
+Type `testVault` again at the separate rollback approval prompt.
+Keep the complete console output.
+
+- **Step 2: Run the approved rollback immediately.** Run in the same console:
+
+```powershell
+pwsh -NoProfile -File scripts\bridge-apply.ps1 -Rollback $PLAN_ID_APPLY -Apply -ApprovalFile ".\local\approvals\${PLAN_ID_APPLY}.rollback.json" -OpenProvisioningGuard -Json
+```
+
+Type `testVault` at the new guard prompt.
+Paste the complete Step 1 console output and Step 2 JSON back to Claude.
+Include all errors and warnings, especially `E_IN_USE` or `W_ALREADY_ABSENT`.
+Do not paste approval-file contents, a login identifier, or a temporary value.
+If rollback returns `E_IN_USE`, stop. Do not retry or weaken dependency checks.
+
+The approval path above follows the command's existing filename rule. No real approval file was inspected.
+
+#### Changes made
+
+The report time comes from the host clock.
+The last progress entries show step 9a complete.
+Harry reports that live apply, readback, and the second-plan Skip check passed.
+Those live results were not independently verified during this step.
+Maturity stays Level 2. Harry decides maturity.
+
+| File | Change in this step |
+|---|---|
+| [bridge-approve.ps1](../scripts/bridge-approve.ps1) | Add `-OpenProvisioningGuard`. Forward the switch to rollback dry run. Refuse a missing switch early. Fix entry listing and dry-run counts. |
+| [bridge-apply.ps1](../scripts/bridge-apply.ps1) | Count pending rollback-owned entries. Persist removal markers. Refuse an incomplete final evidence snapshot. |
+| [test-d58-step9b.ps1](../scripts/spikes/test-d58-step9b.ps1) | Add 87 offline checks across real approval, apply, rollback, and final-status control flow. |
+| [run-gate.ps1](../scripts/spikes/run-gate.ps1) | Add `d58-step9b`. Run steps 4, 5, 7, 8, 8b, 8b2, 9a, and 9b. |
+| [PROGRESS.md](./PROGRESS.md) | Append this full report as the last entry. |
+| [d58-step9b-gate](../scripts/spikes/baselines/d58-step9b-gate) | Capture the final checker and offline planner regression evidence. |
+
+No existing test changed. The planner, blueprint, real adapter, and shared guard did not change.
+Step 9a needs no further code change.
+
+#### Defects found and disposition
+
+| Finding | Result |
+|---|---|
+| Rollback approval does not forward the deliberate guard switch. | Fixed. Without the switch, provisioning journals produce `E_PROVISIONING_GUARD_REQUIRED` before dry run or status transport. The error names the switch. |
+| A captured native child process redirects stdout, which conflicts with the interactive console guard. | Fixed for guarded calls. Run the guarded script in the current PowerShell console. Capture PowerShell JSON output without redirecting a native child's stdout. |
+| Entry listing filters the metadata field `rollback`; provisioning entries use `rollbackOwned`. | Fixed. List login and vault user counts with explicit ownership status. Keep the legacy metadata-field fallback. |
+| Approval prints zero removals because provisioning dry run reports `provisioning.entries`, not metadata `items` with action `delete`. | Fixed. Read the correct result shape. The count excludes entries already marked removed and entries not owned for rollback. |
+| Provisioning recovery returns removal results, but the wrapper does not mark the journal entries removed. | Fixed. Match recovery kind and sequence. Persist `status=removed`, `rollbackStatus`, and `removedAt` for removed or already-absent entries. |
+| An incomplete final snapshot can reach evidence construction without a clear failure. | Fixed. Return `E_EVIDENCE_WRITE` through the existing evidence error path. Do not write a success-shaped comparison. |
+| Apply approval path | No equivalent guarded dry-run gap. Apply approval verifies the plan and reads status; it does not call provisioning apply as a dry run. Preserve that behavior. |
+| Real adapter dependency discovery | Not fixed. `GetUserDependencies` and `GetLoginDependencies` return `known=false`. Deletion remains blocked while dependency safety is unknown. |
+
+The listing does not print entry names, account names, or runtime credentials.
+It prints the kind, count, and `rollbackOwned` status only.
+Removed entries no longer appear as pending.
+
+The dry-run count identifies pending owned candidates.
+The count is not proof that dependency checks will permit deletion.
+
+#### Decisions and reasons
+
+| Decision | Reason |
+|---|---|
+| Use the current console only for the guarded dry-run transport. | Preserve the real guard prompt and avoid native stdout redirection. Other transport calls retain their existing process behavior. |
+| Keep the guard prompt and approval prompt separate. | Opening a guard is not approval. Harry must complete both acts. |
+| Do not require the new switch for ordinary apply approval. | The source and end-to-end test show no guarded dry-run call on that path. |
+| Mark already-absent owned entries as removed, with `rollbackStatus=alreadyAbsent`. | Record observed absence without claiming a delete call occurred. Preserve `W_ALREADY_ABSENT`. |
+| Do not mark retained or blocked entries removed. | Preserve ownership and dependency safety. |
+| Keep runtime identities in memory during the new test. | The test must use real engine objects without writing runtime credentials to files. |
+| Use redacted temporary plan and journal storage fixtures. | Test actual approval-file checksums and consumption while keeping runtime identity fields out of files. |
+| Leave dependency discovery unchanged. | Implementing it needs separate verified API work. Changing it here would change what live rollback may remove. |
+
+#### Confirmed
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Final combined gate | PASS | `pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package d58-step9b`; exit 0. |
+| 2 | Checker canonical comparison | PASS | Baseline 22; current 22; identical 22; different 0. Baseline: `wp0-run-2`. |
+| 3 | Planner canonical comparison | PASS | Baseline 20; current 20; identical 20; different 0. Baseline: `wp0-run-2`. |
+| 4 | Existing step 4, 5, 7, 8, and 8b suites | PASS | All pass in the final gate. |
+| 5 | Existing step 8b2 suite | PASS | 162 checks pass without editing the test. |
+| 6 | Existing step 9a suite | PASS | 34 checks pass without editing the test. |
+| 7 | New step 9b suite | PASS | 87 checks pass in the targeted run and final gate. |
+| 8 | ASCII | PASS | The check returns `OK` after script edits and during the final gate. |
+| 9 | Tracked script whitespace | PASS | Scoped `git diff --check` returns exit 0. |
+| 10 | Guard default | PASS | Direct rollback still refuses without opening the guard. All test command scopes close the guard. |
+
+The final gate covers both 9a and 9b.
+The existing gate-only exception permits invalid offline planner validation.
+All 20 planner fixtures fail validation before connection.
+Two valid metadata fixtures remain unplanned without a vault.
+Raw timestamped outputs are not compared.
+
+#### End-to-end test boundaries
+
+The test uses the real spike blueprint and real planner functions.
+The test reuses pure fixture builders from the existing 9a test without executing or editing that test.
+The real apply engine produces the provisioning journal.
+The test executes every approval statement and the real approval transport dispatch.
+Only external command transport, console input and availability, vault access, adapter construction, and stored plan/journal access are mocked.
+The apply dispatcher, approval-file validation, consumption markers, expiry, checksum binding, recovery engines, and JSON output statements run.
+
+Temporary approval files are real test files.
+The real approval writer creates them.
+The real consumer checks and consumes them.
+The tests do not create or inspect real repository approval files.
+
+The real plan and journal identities remain in memory.
+Mock storage serves those objects to the real command control flow.
+Physical temporary plan and journal fixtures replace runtime identities with an opaque marker.
+Checksum tests bind those redacted storage bytes.
+No live journal format or production persistence format changed.
+
+| Scenario | Offline result |
+|---|---|
+| Apply approval with a real-planner plan | Confirmed; succeeds without a provisioning guard because no guarded dry run occurs. |
+| Real apply engine with that approval | Confirmed; creates two mock objects and produces the journal. |
+| Provisioning rollback approval without the new switch | Confirmed; early `E_PROVISIONING_GUARD_REQUIRED`, no dry-run transport, no approval file. |
+| Provisioning rollback approval with the switch | Confirmed; guard and approval prompts both run. One approval file exists. |
+| Wrong guard answer or wrong approval answer | Confirmed; approval is refused and no rollback approval file is written. |
+| Non-interactive approval | Confirmed; refused. |
+| Approval lifetime and binding | Confirmed; 15 minutes, matching journal checksum, and matching plan. |
+| Second use | Confirmed; the consumed approval is refused without another removal. |
+| Expired approval | Confirmed; refused before removal. |
+| Changed journal bytes | Confirmed; checksum binding refuses before removal. |
+| Clear dependencies | Confirmed with mocks; remove vault user before login. Journal status becomes `rolledBack`; both entries receive removal markers. |
+| Final status | Confirmed with mocks; original metadata counts and empty starting user/login inventories match. |
+| Unknown dependencies | Confirmed with mocks; `E_IN_USE`, no removals, no removal markers, and a recorded evidence difference. |
+| Entry not owned for rollback | Confirmed; listing reports false ownership, dry run counts only owned entries, and rollback preserves the unowned object. |
+| Already-absent objects | Confirmed; `W_ALREADY_ABSENT`, no delete calls, and absence recorded in the journal. |
+| Incomplete after-snapshot | Confirmed; `E_EVIDENCE_WRITE`, not a false successful comparison. |
+| Output and file scan | Confirmed; command output and every temporary file omit the runtime identifier and temporary value. |
+
+The temporary directory is removed in `finally`.
+No real script entry point, external bridge process, vault connection, or COM adapter runs in the new test.
+The initial test used a culture-dependent timestamp assertion.
+The test now uses the existing production timestamp parser. No production expiry rule changed.
+
+#### Evidence capture
+
+The step 7 design requires the final inventory capture after rollback.
+That capture already exists in `Invoke-ProvisioningLiveRollback`; it is not a readback side effect.
+The new end-to-end test reaches that capture through approved rollback.
+The latest evidence file receives `after`, `comparison`, and `finishedAt`.
+The comparison contains before and after counts, user names, login full names, groups, and metadata version.
+The test checks structure counts and the lengths of both user and login collections.
+For unknown dependencies, the comparison records the objects that remain.
+
+#### Reflection results
+
+No COM API member, constructor, mapping, dependency probe, or delete operation changed.
+No COM call ran.
+The fixes use existing journal fields, console dispatch, and file operations only.
+
+#### Blockers
+
+The approval transport and listing defects are fixed offline.
+The real recovery adapter still cannot prove dependencies clear.
+If the reported objects remain present, expect safe retention with `E_IN_USE`, not successful cleanup.
+Resolving dependency discovery needs a separate step. This step does not authorize bypassing the check.
+Actual in-console dispatch and live rollback remain not verified.
+
+#### Exact offline commands for Harry
+
+The Harry-only live commands are in the first section.
+For an optional offline rerun:
+
+```powershell
+pwsh -NoProfile -File scripts\check-ascii.ps1
+pwsh -NoProfile -File scripts\spikes\test-d58-step9b.ps1
+pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package d58-step9b
+```
+
+These offline reruns need no typed answer.
+
+#### Not verified
+
+- Current live vault, server, journal, approval, or evidence state.
+- The reported live readback and second-plan Skip results.
+- Native console prompt behavior in Harry's actual host.
+- Live rollback results, deletion safety, final inventory equality, or cleanup.
+- A production dependency-discovery implementation.
+- Full ASD-STE100 compliance. No approved-word-list check ran.
+
+#### Not done
+
+- No vault or server connection occurred.
+- No real apply, approval, rollback, status, readback, or connected planner command ran.
+- No real approval file was created, read, or changed. Only isolated temporary test approvals were used.
+- Nothing under the real repository `local\` folder was read, listed, opened, or changed.
+- No repository file under `docs\_attempts\` or matching `docs\d58-step7-*` was opened or changed.
+- No existing test was edited.
+- No PRD or `CLAUDE.md` edit occurred.
+- No commit or `git add` ran.
+- No guard default, dependency rule, rollback ownership rule, or deletion order changed.
+- No capability tracker or maturity level changed. Maturity stays Level 2.
+
+#### Needs approval
+
+Harry must complete the live console acts listed first.
+The commands do not authorize any dependency-check bypass.
+Any dependency-discovery implementation needs its own approved step.
+
+### Report: D58 step 8b, rollback approval dry run fails on argument binding, 2026-11-17 09:27 -05:00 (Claude)
+
+#### Changes made
+- None. No approval file written. No vault write. Test objects for plan e6ee3f07 remain in testVault.
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| `bridge-approve.ps1 -Rollback -OpenProvisioningGuard` (Harry, console, about 09:26) | Entry listing works: login 1 and vaultUser 1, both rollbackOwned=True. Guarded dry run fails: E_SCHEMA "Use exactly one of -PlanId, -Rollback, -Readback or -Status." Then E_NOT_APPROVED, no approval file. |
+| Cause (source read, `scripts/bridge-approve.ps1` Invoke-BridgeJson, guarded branch) | The call `& script @Arguments -Json` splats an array. An array splat passes positional strings, not named parameters. `bridge-apply.ps1` gets no -Rollback value. Confirmed by source reading. Not run. |
+| Why tests missed it | The step 9b test mocked this call at the transport boundary. The real argument binding never ran. |
+
+#### Blockers
+- Step 9c (Copilot): hashtable splat and a real-binding test.
+
+#### Not verified
+- Rollback behaviour, `E_IN_USE`, final state.
+
+#### Needs approval
+- None. Harry runs the rollback after step 9c.
+
+### Report: D58 step 9c, 2026-11-17 09:48:08 -05:00
+
+## Step D58 step 9c: Repair guarded script parameter binding
+
+#### Harry action needed
+
+**Warning:** Real dependency discovery still returns unknown.
+If the test objects remain present, rollback can retain the objects with `E_IN_USE`.
+Do not bypass the dependency checks.
+
+Confirm that M-Files Admin tools are online before these commands.
+Stop if the tools are offline.
+Use an interactive console at the repository root.
+Run approval and rollback back to back.
+Approval is valid for 15 minutes and one use.
+Do not run Step 2 if Step 1 fails.
+Do not apply `PLAN_ID_CHECK`.
+
+- **Step 1: Approve rollback.** Run:
+
+```powershell
+$PLAN_ID_APPLY = 'e6ee3f07-0311-4acf-9717-b7930bd90ba2'
+$PLAN_ID_CHECK = 'cc61671d-b8cb-48cc-99e6-ce14d84846bc'
+pwsh -NoProfile -File scripts\bridge-approve.ps1 -PlanId $PLAN_ID_APPLY -Rollback -OpenProvisioningGuard
+```
+
+Type `testVault` at the guard prompt.
+Type `testVault` again at the separate approval prompt.
+Keep the complete console output.
+
+- **Step 2: Run the approved rollback immediately.** Run in the same console:
+
+```powershell
+pwsh -NoProfile -File scripts\bridge-apply.ps1 -Rollback $PLAN_ID_APPLY -Apply -ApprovalFile ".\local\approvals\${PLAN_ID_APPLY}.rollback.json" -OpenProvisioningGuard -Json
+```
+
+Type `testVault` at the new guard prompt.
+Paste the complete approval output and rollback JSON back to Claude.
+Include all errors and warnings.
+**If `E_IN_USE` appears, stop and paste the output.**
+Do not paste approval-file contents, a login identifier, or a temporary value.
+
+The approval path follows the existing filename rule.
+No real approval file was inspected.
+These are Harry-only commands. No live command ran during this step.
+
+#### Changes made
+
+The report time comes from the host clock.
+Maturity stays Level 2. Harry decides maturity.
+
+| File | Change |
+|---|---|
+| [bridge-approve.ps1](../scripts/bridge-approve.ps1) | Build a hashtable for the guarded rollback dry run. Bind `Rollback`, `OpenProvisioningGuard`, and `Json` by name. |
+| [test-d58-step9c.ps1](../scripts/spikes/test-d58-step9c.ps1) | Add 22 offline checks. Run real script binding, native transport, verification transport, and pure adapter wrappers. |
+| [test-d58-step9b.ps1](../scripts/spikes/test-d58-step9b.ps1) | Change one transport-match string, with Harry's explicit approval. Keep every assertion. |
+| [run-gate.ps1](../scripts/spikes/run-gate.ps1) | Add `d58-step9c`. Include steps 4, 5, 7, 8, 8b, 8b2, 9a, and 9b. Keep connected MCP tests excluded. |
+| [PROGRESS.md](./PROGRESS.md) | Append this report as the last entry. |
+| [d58-step9c-gate](../scripts/spikes/baselines/d58-step9c-gate) | Save the first combined gate results. |
+| [d58-step9c-gate-2](../scripts/spikes/baselines/d58-step9c-gate-2) | Save the final combined gate results, including the exact old-binding assertion. |
+
+No production apply, planner, recovery, adapter, or guard library changed.
+The non-guarded child `pwsh` call remains unchanged.
+No approval lifetime, checksum, consumption, ownership, or dependency rule changed.
+
+#### Confirmed root cause
+
+The new test runs the production function against a temporary script.
+The temporary script uses the exact parameter block extracted from the real apply script.
+The temporary script reports bound parameters and positional leftovers as JSON.
+The test does not replace the script invocation or argument binding.
+
+The old array form passes option names as positional values.
+The test confirms a more precise failure than "no Rollback value":
+
+| Parameter | Old array result |
+|---|---|
+| `PlanId` | Receives the literal string `-Rollback`. |
+| `Rollback` | Receives the plan ID. |
+| `Readback` | Receives the literal string `-OpenProvisioningGuard`. |
+| `OpenProvisioningGuard` | Does not bind. |
+
+The old form selects three command modes.
+The exactly-one-mode check therefore returns `E_SCHEMA`.
+The guard prompt cannot run through that invalid command.
+
+The corrected call binds only `Rollback`, `OpenProvisioningGuard`, and `Json`.
+The two switches bind as switches.
+No positional argument remains.
+The guarded stub runs in the caller's process.
+The stub also executes `exit 0`; control returns to the caller.
+
+Unexpected guarded argument shapes fail with `E_SCHEMA`.
+The private transport accepts the exact argument order built by its rollback caller.
+The code does not introduce a general command-line parser.
+
+#### Approved existing-test diff
+
+Harry approved this exception after the source check found the exact-text dependency.
+Only this string changes in the existing 9b test:
+
+```diff
+-                '& (Join-Path $PSScriptRoot $Script) @Arguments -Json',
++                '& (Join-Path $PSScriptRoot $Script) @guardedParameters',
+```
+
+Reason: the old match no longer identifies the production invocation.
+The 9b test still replaces transport for its isolated command-flow tests.
+The 9c test separately runs the real invocation and parameter binding.
+No assertion was removed, changed, or weakened.
+All 87 checks in the 9b test still pass.
+
+#### Invocation audit
+
+An AST scan examines all 47 PowerShell files under the scripts folder.
+The scan finds eight splatted command sites.
+A separate source search checks call operators, array expressions, and process argument lists.
+
+| Site | Binding contract | Result |
+|---|---|---|
+| Guarded call in approval | Named parameters to an in-process script | Fixed with a hashtable. The new test runs the real binding. |
+| Non-guarded call in approval | Argument tokens to a child `pwsh` process | Correct. Real child-process tests bind `Status` and `Verify` to temporary scripts. |
+| `Invoke-PlanVerify` in apply | Explicit named tokens to child `pwsh` | Correct. The new test runs this production wrapper against the temporary planner script. |
+| Gate runner | Array tokens after native `pwsh -File` | Correct. The combined gate runs through this path. |
+| Cycle test runner | Array tokens after native `pwsh -File` | Correct by source inspection. Not an in-process named-parameter splat. |
+| Apply CLI combination tests | Array expression after native `pwsh -File` | Correct by source inspection. Not changed or run separately in this step. |
+| Provisioning and recovery dispatch helpers | Positional arguments to adapter scriptblocks | Correct. The new test runs both dispatch helpers with real wrapper functions. |
+| 9b storage reader | `PSBoundParameters` dictionary to `Get-Content` | Already a named-parameter dictionary. |
+| 9b apply test command | Hashtable to a PowerShell function | Already a named-parameter hashtable. |
+| Baseline and MCP process launchers | Native process `ArgumentList` entries | Not PowerShell script splatting. No matching defect found. |
+| Direct canonicalizer calls | Explicit named script arguments | No argument array or matching defect. |
+| Other library call operators | Explicit positional values or no arguments | No named-option strings passed through an array splat. |
+
+No second production binding defect was found.
+The scan does not prove connected API behavior.
+No connected command ran for this audit.
+
+#### Mock boundary audit: approve to rollback
+
+The 9b test covers command flow with real planner plans and an apply-generated journal.
+That test does not prove every implementation behind a mock.
+The following table separates new coverage from remaining limits.
+
+| Mock boundary in 9b | Real code now exercised | Real code or behavior still not verified |
+|---|---|---|
+| Guarded command transport | Production `Invoke-BridgeJson`, argument validation, hashtable construction, real script binding, JSON parsing, and script exit return. | Complete production script entry in a human console. The target in 9c is a stub, not a connected apply command. |
+| Native approval status transport | Production child-process call and real binding of `Status` and `Json`. | Connected status inventory. The 9c child target is a stub. |
+| Native approval verification transport | Production child-process call and real binding of `Verify` and `Json`. | Connected planner verification. The invalid-blueprint gate fixtures do not cover the connected Verify path. |
+| Apply `Invoke-PlanVerify` mock | Production wrapper, native invocation, JSON parsing, and returned-object validation. | Actual live verification behind the temporary planner script. |
+| Console input and console availability | Existing 9b tests retain correct-answer, wrong-answer, and non-interactive cases. | Real `Read-Host`, console redirection detection, host detection, and typed answers in an automated interactive test. |
+| `Connect-BridgeVault` | No new execution. | Real COM activation, administrative connection, vault lookup, and login. Those operations remain outside automated offline tests. |
+| `New-ProvisioningMFilesAdapter` | No real M-Files adapter construction or operation execution. | Real COM operation capture, collection behavior, and method invocation behind the raw-operation mocks. |
+| `New-ProvisioningRecoveryAdapter` | Production factory and all returned forwarding methods. Real dispatch passes positional values to raw-operation fakes. Dependency methods return unknown. | COM calls behind raw-operation fakes, marshalling, permissions, and actual deletion outcomes. |
+| `New-ProvisioningApplyAdapter` | Production factory and snapshot reads. Real dispatch returns the expected login, vault user, group, and membership inventory shapes. | COM object constructors, live creation, and server values. Those creation paths are not part of this binding fix. |
+| `Get-Counts` | Existing 9b status control flow still uses mock counts. | Real metadata collection calls and live counts. |
+| Stored plan and journal reads | Existing 9b tests still parse real engine objects supplied from memory. Checksums bind redacted temporary storage bytes. | Unredacted, complete provisioning journal persistence through the real file reader and writer on this rollback path. |
+| `Save-Journal` | Existing metadata apply tests use the real writer. The 9b provisioning flow still replaces the writer with redacted temporary storage. | A real provisioning journal round trip through that writer and subsequent human-run command entry. |
+| Final JSON and evidence | Existing 9b tests execute production JSON statements and evidence writes. | Production process exit behavior on a connected failure and live before/after comparison. |
+
+No automated test in this step executes the real M-Files calls behind the listed connection and raw-operation boundaries.
+No automated test supplies a human console answer.
+The new stub tests close the argument-binding gap without claiming those live operations passed.
+
+#### Decisions and reasons
+
+| Decision | Reason |
+|---|---|
+| Use a fixed hashtable for the internal rollback argument shape. | The caller builds one known guarded command. Avoid a new generic argument parser. |
+| Keep the native path unchanged. | Native `pwsh -File` correctly interprets the existing argument tokens. |
+| Copy production parameter blocks into temporary stubs. | Prevent the regression test from drifting to a different parameter order or type. |
+| Extract the complete production transport function by AST. | Exercise argument construction, invocation, and JSON parsing without loading a live command entry point. |
+| Replace only the target directory in the extracted function. | Direct the real invocation to a harmless script. Do not mock binding again. |
+| Reproduce the old invocation in a separate probe. | Show that the regression detects the reported defect. |
+| Exercise pure recovery and snapshot wrappers with raw-operation fakes. | Close inexpensive transport gaps without a COM or vault connection. |
+| Make the approved 9b match-only edit. | Keep every existing assertion and retain the full prior regression package. |
+| Retain the approved offline gate exceptions. | Harry explicitly permits invalid-blueprint planner runs and temporary mock approval files in existing tests. |
+| Leave dependency discovery unchanged. | Unknown dependencies must continue to prevent unsafe deletion. |
+
+#### Confirmed
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Targeted 9c test | PASS | 22 checks. Real binding runs against temporary scripts. |
+| 2 | Final combined gate | PASS | `pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package d58-step9c`; exit 0. |
+| 3 | Checker canonical comparison | PASS | 22 baseline, 22 current, 22 byte-identical, 0 different. |
+| 4 | Planner canonical comparison | PASS | 20 baseline, 20 current, 20 byte-identical, 0 different. |
+| 5 | Independent final comparison | PASS | Run `compare-baseline.ps1` again against `wp0-run-2` and `d58-step9c-gate-2`; exit 0. |
+| 6 | Steps 4, 5, 7, 8, and 8b | PASS | All complete in the final gate. |
+| 7 | Step 8b2 | PASS | 162 checks. |
+| 8 | Step 9a | PASS | 34 checks. |
+| 9 | Step 9b | PASS | 87 checks. Only the approved transport-match string changes. |
+| 10 | ASCII | PASS | Run after each source edit. The gate also returns `OK`. |
+| 11 | Scoped tracked whitespace | PASS | `git diff --check` returns exit 0. |
+| 12 | Source audit | PASS | Parse 47 script files. Inspect eight splatted command sites and other invocation forms. |
+| 13 | Guard behavior | PASS | Prior closed-default and wrong-answer tests still pass. No production guard change. |
+
+The final package includes all requested earlier suites.
+The first gate passes with 21 new checks.
+The final gate passes after adding an exact old-binding assertion and explicit stub exit.
+Canonical comparisons use bytes, not timestamps.
+Raw timestamped outputs are not compared.
+The new test removes its exact temporary directory in `finally`.
+
+#### Exact offline commands for Harry
+
+The live commands are in the first section.
+For an optional offline rerun:
+
+```powershell
+pwsh -NoProfile -File scripts\check-ascii.ps1
+pwsh -NoProfile -File scripts\spikes\test-d58-step9c.ps1
+pwsh -NoProfile -File scripts\spikes\run-gate.ps1 -Package d58-step9c
+pwsh -NoProfile -File scripts\spikes\compare-baseline.ps1 -Baseline wp0-run-2 -Current d58-step9c-gate-2
+```
+
+The comparison command checks the saved final run.
+A later gate chooses a new unused output folder.
+No typed answer is needed for these offline commands.
+
+#### Reflection results
+
+No COM API member, constructor, enum, or field mapping changed.
+No COM call ran.
+The new wrapper tests stop at raw-operation scriptblock fakes.
+No new reflection result is claimed.
+
+#### Blockers
+
+The argument-binding defect is fixed and verified offline.
+Live console behavior and connected rollback remain not verified.
+The real recovery adapter still returns `known=false` for dependency discovery.
+The new test executes and confirms that conservative return value.
+If rollback returns `E_IN_USE`, Harry must stop and paste the result.
+This fix does not authorize removal with unknown dependencies.
+
+#### Not verified
+
+- Current live object, journal, approval, or evidence state.
+- The complete connected approve-to-rollback path after this fix.
+- The reported live 9b listing result. Harry supplied that result.
+- Real COM methods, collections, conversions, and deletion permissions behind the mocked boundaries.
+- Full provisioning file persistence and human-console execution listed in the boundary table.
+- Live cleanup, before/after equality, or maturity advancement.
+- Full ASD-STE100 compliance. No approved-word-list check ran.
+
+#### Not done
+
+- No vault or server connection occurred.
+- No production apply, approve, rollback, readback, or status command ran.
+- Only the explicitly permitted invalid-blueprint planner checks ran inside the offline gate.
+- No real approval file was created, read, or changed.
+- Existing gate tests use temporary mock approvals under Harry's explicit exception.
+- The new 9c test creates no approval file.
+- Nothing under the real repository `local\` folder was read, listed, opened, or changed.
+- No repository file under `docs\_attempts\` or matching `docs\d58-step7-*` was opened or changed.
+- No other existing test changed.
+- No PRD or `CLAUDE.md` edit occurred.
+- No commit, push, or `git add` ran.
+- No production guard, dependency, rollback ownership, deletion order, or evidence-selection rule changed.
+- No tracker or maturity change occurred. Maturity stays Level 2.
+
+#### Needs approval
+
+Harry must complete the two live console commands listed first.
+No live approval is inferred from this report.
+Any dependency-discovery implementation needs a separate approved step.
+
+### Report: D58 step 8b, live rollback blocked by E_IN_USE, 2026-11-17 10:46 -05:00 (Claude)
+
+#### Changes made
+
+| Item | Result |
+|---|---|
+| Rollback approval (Harry, console, about 10:42) | Approved. Dry run: would remove 2. Counts now 18/7/95/7/0, metadata version 487. |
+| Rollback apply (Harry, console, about 10:43) | ok false, status partiallyRolledBack, removed 0, kept 2. Vault user kept: E_IN_USE "dependency could not be ruled out". Login kept: E_IN_USE "still used by a vault user or another vault". No object was removed. Approval was used. |
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| Evidence file, before vs after (read by Claude from `docs\`) | Counts and metadata version matched (18/7/95/7/0, 487). Groups matched. Users: after = before plus ZZ_SPIKE_Morgan Wexler. Logins: after = before plus the ZZ_SPIKE login. Harry's own user and login are unchanged. Comparison: matched 5, different 2 (the two added objects). Confirmed. |
+| Fail-safe | Confirmed on a live server: the bridge kept both objects because it could not prove "no dependency". It did not guess. |
+| Console paste showed "HarryJoseph" | Copy artifact. The evidence file reads "Harry Joseph". Confirmed from the file. |
+
+#### Blockers
+- Real dependency discovery returns "unknown" (known=false) for users and logins. Rollback cannot remove these objects until the bridge can rule out dependencies, or Harry removes them by hand.
+
+#### Not verified
+- Whether the API has a member that proves "no dependency".
+- Whether M-Files refuses to delete a referenced user or login.
+- Seat use, Account Name.
+
+#### Findings
+- Status label "partiallyRolledBack" appears with removed 0, kept 2. A clearer label such as "rollbackBlocked" may fit better. Copilot to evaluate.
+
+#### Needs approval
+- Harry decides how to clean up the test objects (see chat).
+
+### Report: D58 step 9d, 2026-11-17 10:59:58 -05:00
+
+## Step D58 step 9d: Dependency discovery for provisioning rollback
+
+#### Harry action needed
+
+**NONE for this offline reflection and design step.**
+
+Do not retry rollback with the unchanged dependency adapter.
+The adapter still reports unknown dependencies.
+No new cleanup command is proposed.
+No manual deletion is authorized by this report.
+
+**Recommendation: Option 1, facts-based discovery, for a separately approved implementation step.**
+Keep every unknown as a block.
+Do not use Option 2 as a fallback.
+Option 3 remains available if Harry separately chooses manual cleanup.
+
+No option is implemented in this step.
+Harry must approve the next implementation or cleanup step.
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| [PROGRESS.md](./PROGRESS.md) | Append the reflection results, limits, design options, and recommendation as the last entry. |
+
+No code or test changed.
+No guard or dependency check changed.
+Maturity stays Level 2. Harry decides maturity.
+The report time comes from the host clock.
+
+Harry reports a live rollback with zero removals and two retained objects.
+This step does not independently verify that live result.
+This step does not open the live journal or evidence files.
+
+#### Task A: Reflection method and limits
+
+Confirmed by offline checks:
+
+| Check | Result |
+|---|---|
+| Assembly | `Interop.MFilesAPI, Version=7.0.0.0, Culture=neutral, PublicKeyToken=f1b4733f444f7ad0` |
+| Primary inspected DLL | [Interop.MFilesAPI.dll](../IngestionPropertiesMfiles/Interop.MFilesAPI.dll) |
+| SHA256 | `AC60788935B74E538841AE54D1E93CF7AAE9743096999F0896FA0BBA8BB80EC8` |
+| Second repository copy | [Interop.MFilesAPI.dll](../IngestionPropertyDeploy/Interop.MFilesAPI.dll): same SHA256. |
+| Sibling copy used by the apply adapter path | [Interop.MFilesAPI.dll](../../IngestionPropertiesMfiles/Interop.MFilesAPI.dll): same SHA256. |
+| Interface scan | Examine metadata for all 679 reflected interfaces. |
+| Scan categories | Dependency, reference, usage, deletion preflight, account-scoped reads, ACL properties, search, history, workflows, vaults, and sessions. |
+| DLL loading | Use `Assembly.LoadFrom`, `GetTypes`, `GetMethods`, `GetProperties`, and parameter metadata. |
+| M-Files execution | None. No COM activation, API object construction, member invocation, or connection. |
+| Adjacent XML documentation | Neither repository copy has an adjacent `Interop.MFilesAPI.xml` file at the checked paths. |
+
+Reflection confirms that signatures exist.
+Reflection does not establish operational behavior, search completeness, access rights, or deletion safety.
+The CLR runs reflection only. No M-Files runtime operation runs.
+
+All declaring interface names below belong to `MFilesAPI`.
+Return and parameter types use their reflected names.
+`[optional=...]` records the reflected optional default.
+Property entries show the exact property type and name.
+Only reads are considered; no setter use is proposed.
+Collection aliases and ordinary `Count`/`Item` members are not separate dependency proofs.
+Every member in a grouped row shares that row's runtime status and limits.
+
+##### A1. Identity and group membership
+
+| Reflected signature or property | Potential fact after runtime validation | Cannot prove | Runtime status |
+|---|---|---|---|
+| `MFilesAPI.UserAccounts IVaultUserOperations.GetUserAccounts()` | Enumerate vault users and correlate login associations. | Other vaults, object use, or ACL references. Enumeration completeness remains unproved. | Not verified at runtime |
+| `MFilesAPI.UserAccount IVaultUserOperations.GetUserAccount(System.Int32 UserID)` | Read one resolved user's current fields. | Journal ownership, generation identity, or absence of dependencies. | Not verified at runtime |
+| `MFilesAPI.KeyNamePairs IVaultUserOperations.GetUserList()` | Resolve names in a vault. | Complete security inventory or dependency absence. | Not verified at runtime |
+| `MFilesAPI.LoginAccount IVaultUserOperations.GetLoginAccountOfUser(System.Int32 UserID)` | Correlate a resolved vault user with a login account. | Whether that login has another vault user. | Not verified at runtime |
+| `MFilesAPI.UserAccounts IVaultUserOperationsEx.SearchForUserAccount(System.String AccountName)` | Find candidate mappings for an account name. | Exact matching, completeness, or cross-vault absence without validation. | Not verified at runtime |
+| `System.Int32 IUserAccount.ID`<br>`System.String IUserAccount.LoginName`<br>`MFilesAPI.MFUserAccountVaultRole IUserAccount.VaultRoles` | Compare current identity, association, and roles with approved state. | Creation ownership or absence of references. Roles are not a dependency index. | Not verified at runtime |
+| `MFilesAPI.UserGroups IVaultUserGroupOperations.GetGroupsOfUserOrGroup(System.Int32 UserOrGroupID, System.Boolean IsGroup)` | Candidate direct membership query. | Whether results include every nested, implicit, directory, or dynamic membership. | Not verified at runtime |
+| `MFilesAPI.UserGroups IVaultUserGroupOperations.GetUserGroups()`<br>`MFilesAPI.KeyNamePairs IVaultUserGroupOperations.GetUserGroupList()`<br>`MFilesAPI.UserGroupsAdmin IVaultUserGroupOperations.GetUserGroupsAdmin()`<br>`MFilesAPI.UserGroupsAdmin IVaultUserGroupOperations.GetUserContainersAdmin()` | Enumerate candidate group containers for an independent membership scan. | Equality of these inventories or complete coverage. | Not verified at runtime |
+| `MFilesAPI.UserGroup IVaultUserGroupOperations.GetUserGroup(System.Int32 UserGroupID)`<br>`MFilesAPI.UserGroupAdmin IVaultUserGroupOperations.GetUserGroupAdmin(System.Int32 UserGroupID)` | Read each resolved group's current membership and administration state. | Object, workflow, or other-vault references. | Not verified at runtime |
+| `MFilesAPI.UserGroup IUserGroupAdmin.UserGroup`<br>`MFilesAPI.IDs IUserGroup.Members` | Inspect raw member references. | Nested-member encoding, implicit membership, or external directory expansion without validation. | Not verified at runtime |
+
+Resolve objects by name or alias first.
+Use returned IDs only for the corresponding API calls and journal cross-checks.
+Do not substitute a guessed numeric identity.
+
+##### A2. ACL inspection and permission references
+
+| Reflected signature or property | Potential fact after runtime validation | Cannot prove | Runtime status |
+|---|---|---|---|
+| `MFilesAPI.NamedACLs IVaultNamedACLOperations.GetNamedACLs()`<br>`MFilesAPI.NamedACLsAdmin IVaultNamedACLOperations.GetNamedACLsAdmin()`<br>`MFilesAPI.NamedACLsAdmin IVaultNamedACLOperations.GetNamedACLsByTypeAdmin(MFilesAPI.MFNamedACLType Type [optional=MFNamedACLTypeNormal])` | Enumerate named ACL definitions. | All object-specific, internal, inactive, or automatic ACL references from one default call. | Not verified at runtime |
+| `MFilesAPI.NamedACL IVaultNamedACLOperations.GetNamedACL(System.Int32 NamedACLID)`<br>`MFilesAPI.NamedACLAdmin IVaultNamedACLOperations.GetNamedACLAdmin(System.Int32 NamedACLID)` | Read a resolved named ACL. | Where every ACL or principal is used. | Not verified at runtime |
+| `MFilesAPI.NamedACLs IVaultNamedACLOperations.GetNamedACLsWithRefresh(System.Boolean RefreshFromServer [optional=False])`<br>`MFilesAPI.NamedACL IVaultNamedACLOperations.GetNamedACLWithRefresh(System.Int32 NamedACLID, System.Boolean RefreshFromServer [optional=False])` | Request refreshed named ACL state. | Global completeness or an atomic snapshot. | Not verified at runtime |
+| `MFilesAPI.AccessControlList INamedACL.AccessControlList`<br>`MFilesAPI.AccessControlList INamedACL.AccessControlListForNamedACL`<br>`MFilesAPI.AccessControlList INamedACLAdmin.AccessControlListForNamedACL` | Inspect content ACLs and ACL-administration permissions. | ACLs stored on other resource types. | Not verified at runtime |
+| `MFilesAPI.AccessControlEntry IAccessControlList.GetACEByUserOrGroupID(System.Int32 UserOrGroupID, System.Boolean IsGroup)`<br>`System.Int32 IAccessControlList.GetACEIndexByUserOrGroupID(System.Int32 UserOrGroupID, System.Boolean IsGroup)` | Locate a principal in one supplied ACL. | Vault-wide absence. Not-found behavior is not established by the signature. | Not verified at runtime |
+| `MFilesAPI.AccessControlEntryData IAccessControlListComponent.GetACEByUserOrGroupID(System.Int32 UserOrGroupID, System.Boolean IsGroup)`<br>`MFilesAPI.AccessControlEntryKey IAccessControlListComponent.GetACEKeyByUserOrGroupID(System.Int32 UserOrGroupID, System.Boolean IsGroup)` | Inspect a principal in one ACL component. | Other components or unresolved pseudo-users. | Not verified at runtime |
+| `MFilesAPI.AccessControlListComponent IAccessControlList.CustomComponent`<br>`MFilesAPI.AccessControlListComponentContainer IAccessControlList.AutomaticComponents`<br>`System.Boolean IAccessControlList.IsFullyAuthoritative` | Inspect explicit and automatic components and the reported authority flag. | That every resource ACL was enumerated. The flag's runtime meaning remains unverified. | Not verified at runtime |
+| `MFilesAPI.AccessControlListComponentKeys IAccessControlListComponentContainer.GetKeys()`<br>`MFilesAPI.AccessControlListComponent IAccessControlListComponentContainer.At(MFilesAPI.AccessControlListComponentKey AccessControlListComponentKey)` | Walk supplied automatic ACL components. | Missing resources or unreported components. | Not verified at runtime |
+| `MFilesAPI.AccessControlEntryContainer IAccessControlListComponent.AccessControlEntries`<br>`MFilesAPI.AccessControlEntryKeys IAccessControlEntryContainer.GetKeys()`<br>`MFilesAPI.AccessControlEntryKeys IAccessControlEntryContainer.GetKeysWithPseudoUserDefinitions()`<br>`MFilesAPI.AccessControlEntryData IAccessControlEntryContainer.At(MFilesAPI.AccessControlEntryKey AccessControlEntryKey)` | Enumerate concrete and pseudo-user ACE definitions in a component. | Complete resolution in every object context. | Not verified at runtime |
+| `System.Int32 IAccessControlEntryKey.UserOrGroupID`<br>`System.Boolean IAccessControlEntryKey.IsGroup`<br>`System.Boolean IAccessControlEntryKey.IsPseudoUser`<br>`System.Boolean IAccessControlEntryKey.HasConcreteUserOrGroupID`<br>`MFilesAPI.IndirectPropertyID IAccessControlEntryKey.PseudoUserID`<br>`MFilesAPI.UserOrUserGroupIDs IAccessControlEntryKey.GetResolvedPseudoUserOrGroupIDs()` | Distinguish concrete references from indirect definitions and inspect returned resolutions. | That unresolved or context-dependent definitions cannot reference the user. | Not verified at runtime |
+| `System.Int32 IAccessControlEntry.UserOrGroupID`<br>`System.Boolean IAccessControlEntry.IsGroup`<br>`System.Int32 IAccessControlList.CheckedOutToUserID`<br>`System.Boolean IAccessControlList.HasCheckedOutToUserID` | Inspect legacy ACE identity and ACL checkout binding. | Every automatic permission source or historical reference. | Not verified at runtime |
+| `System.Boolean IAccessControlListComponent.IsActive`<br>`System.Boolean IAccessControlListComponent.HasPseudoUsers`<br>`System.Int32 IAccessControlListComponent.NamedACLLink`<br>`System.Boolean IAccessControlListComponent.HasNamedACLLink`<br>`System.Int32 IAccessControlListComponent.CurrentUserBinding`<br>`System.Boolean IAccessControlListComponent.HasCurrentUserBinding` | Identify component activation, links, and current-user bindings. | That inactive definitions are harmless or a binding resolves identically elsewhere. | Not verified at runtime |
+| `MFilesAPI.ObjectVersionPermissions IVaultObjectOperations.GetObjectPermissions(MFilesAPI.ObjVer ObjVer)`<br>`MFilesAPI.AccessControlList IObjectVersionPermissions.AccessControlList`<br>`MFilesAPI.NamedACL IObjectVersionPermissions.NamedACL`<br>`System.Boolean IObjectVersionPermissions.CustomACL` | Inspect one object's version permissions. | Other objects, versions, destroyed data, or metadata ACLs. | Not verified at runtime |
+
+Inspect both allow and deny entries.
+An effective-access test is not a reference scan.
+A user can have access through groups without a direct ACE.
+A denied or inactive reference can still be a stored reference.
+Do not discard either category without a verified rule.
+
+##### A3. Metadata ACL sources
+
+| Reflected signature or property | Potential fact after runtime validation | Cannot prove | Runtime status |
+|---|---|---|---|
+| `MFilesAPI.ObjTypesAdmin IVaultObjectTypeOperations.GetObjectTypesAdmin()`<br>`MFilesAPI.ObjTypeAdmin IVaultObjectTypeOperations.GetObjectTypeAdmin(System.Int32 ObjectType)`<br>`MFilesAPI.ObjTypesAdmin IVaultValueListOperations.GetValueListsAdmin()`<br>`MFilesAPI.ObjTypeAdmin IVaultValueListOperations.GetValueListAdmin(System.Int32 ValueListID)` | Enumerate object-type and value-list definitions. | References stored on objects, classes, or value-list items. | Not verified at runtime |
+| `MFilesAPI.ObjType IObjectTypeAdmin.ObjectType`<br>`MFilesAPI.AccessControlList IObjectType.AccessControlList`<br>`MFilesAPI.AccessControlList IObjectType.DefaultAccessControlList`<br>`MFilesAPI.AccessControlList IObjectTypeAdmin.DefaultAccessControlList`<br>`MFilesAPI.AutomaticPermissions IObjectTypeAdmin.DefaultForAutomaticPermissions` | Inspect type administration, default ACLs, and automatic permission defaults. | Completeness of propagated or overridden object permissions. | Not verified at runtime |
+| `MFilesAPI.ObjectClasses IVaultClassOperations.GetAllObjectClasses()`<br>`MFilesAPI.ObjectClassesAdmin IVaultClassOperations.GetAllObjectClassesAdmin()`<br>`MFilesAPI.ObjectClass IVaultClassOperations.GetObjectClass(System.Int32 ObjectClass)`<br>`MFilesAPI.ObjectClassAdmin IVaultClassOperations.GetObjectClassAdmin(System.Int32 Class)` | Enumerate class definitions and their administration forms. | Object-specific permissions or arbitrary application configuration. | Not verified at runtime |
+| `MFilesAPI.AccessControlList IObjectClass.AccessControlList`<br>`MFilesAPI.AccessControlList IObjectClass.ACLForObjects`<br>`MFilesAPI.AutomaticPermissions IObjectClass.AutomaticPermissionsForObjects`<br>`MFilesAPI.AccessControlList IObjectClassAdmin.ACLForObjects`<br>`MFilesAPI.AutomaticPermissions IObjectClassAdmin.AutomaticPermissionsForObjects` | Inspect class administration, object ACL defaults, and automatic permissions. | Whether an already-created object's ACL differs. | Not verified at runtime |
+| `MFilesAPI.PropertyDefsAdmin IVaultPropertyDefOperations.GetPropertyDefsAdmin()`<br>`MFilesAPI.PropertyDefAdmin IVaultPropertyDefOperations.GetPropertyDefAdmin(System.Int32 PropertyDef)`<br>`MFilesAPI.PropertyDef IPropertyDefAdmin.PropertyDef`<br>`MFilesAPI.AccessControlList IPropertyDef.AccessControlList` | Inspect property-definition administration ACLs. | Object values, scripts, or other metadata references. | Not verified at runtime |
+| `System.Boolean IPropertyDef.BasedOnValueList`<br>`System.Int32 IPropertyDef.ValueList`<br>`MFilesAPI.MFDataType IPropertyDef.DataType`<br>`MFilesAPI.SearchConditions IPropertyDef.StaticFilter`<br>`MFilesAPI.TypedValue IPropertyDef.AutomaticValueDefinition`<br>`System.Boolean IPropertyDef.HistoryVersionsSearchableByThisProperty` | Classify lookup properties, fixed values, filters, and reported historical search capability. | Exhaustive historical indexing or arbitrary script behavior. | Not verified at runtime |
+| `MFilesAPI.ValueListItems IVaultValueListItemOperations.GetValueListItemsInIdOrder(System.Int32 ValueList, System.UInt32 LastReceivedItemID, System.UInt32 BatchSize)`<br>`MFilesAPI.AccessControlList IValueListItem.ACLForObjects`<br>`MFilesAPI.AutomaticPermissions IValueListItem.AutomaticPermissionsForObjects` | Candidate batched item traversal and item permission sources. | Exhaustive paging, deleted-item coverage, or security-filter independence without validation. | Not verified at runtime |
+| `MFilesAPI.ValueListItemsWithPermissions IVaultValueListItemOperations.GetValueListItemsWithPermissions(System.Int32 ValueList, System.Boolean UpdateFromServer [optional=False], MFilesAPI.MFExternalDBRefreshType RefreshTypeIfExternalValueList [optional=MFExternalDBRefreshTypeNone], System.Boolean ReplaceCurrentUserWithCallersIdentity [optional=True], System.Int32 PropertyDef [optional=-1])`<br>`MFilesAPI.ValueListItems IValueListItemsWithPermissions.ValueListItems`<br>`MFilesAPI.AccessControlLists IValueListItemsWithPermissions.Permissions` | Inspect returned items and their permission lists together. | Complete inventory, alignment semantics, or unchanged pseudo-user identity across options. | Not verified at runtime |
+| `MFilesAPI.NamedACL IAutomaticPermissions.NamedACL`<br>`System.Boolean IAutomaticPermissions.IsBasedOnObjectACL`<br>`System.Boolean IAutomaticPermissions.IsDefault` | Inspect automatic permission sources. | Every downstream resolved ACL or future dynamic resolution. | Not verified at runtime |
+| `MFilesAPI.AccessControlList IUserAccount.AccessControlList`<br>`MFilesAPI.AccessControlList IUserGroupAdmin.AccessControlList`<br>`MFilesAPI.AccessControlList IUserGroup.AccessControlList_DEPRECATED` | Inspect security-account administration ACLs, including the legacy group surface. | Other resource ACLs. Do not silently exempt a self-reference. | Not verified at runtime |
+| `MFilesAPI.Views IVaultViewOperations.GetViewsAdmin(System.Boolean IncludeCommonViews, System.Int32 UserID)`<br>`MFilesAPI.AccessControlList IView.AccessControlList`<br>`MFilesAPI.SearchConditions IView.SearchConditions`<br>`MFilesAPI.SearchDef IView.SearchDef` | Inspect shared or user-specific view ACLs and stored conditions. | Other users' private views unless complete enumeration is proven. | Not verified at runtime |
+
+The actual metadata interfaces are `IObjectType` and `IObjectTypeAdmin`.
+An exploratory `IObjType` query finds no such type.
+The corrected probe resolves the interfaces from the actual `ObjType` and `ObjTypeAdmin` aliases.
+No runtime fallback or guessed interface is used.
+
+##### A4. Objects, assignments, history, and search completeness
+
+| Reflected signature or property | Potential fact after runtime validation | Cannot prove | Runtime status |
+|---|---|---|---|
+| `MFilesAPI.ObjectSearchResults IVaultObjectSearchOperations.SearchForObjectsByCondition(MFilesAPI.SearchCondition SearchCondition, System.Boolean SortResults)`<br>`MFilesAPI.ObjectSearchResults IVaultObjectSearchOperations.SearchForObjectsByConditions(MFilesAPI.SearchConditions SearchConditions, MFilesAPI.MFSearchFlags SearchFlags, System.Boolean SortResults)` | Search for typed user references or status values. | Absence outside the query's scope, permissions, versions, or result limits. | Not verified at runtime |
+| `MFilesAPI.ObjectSearchResults IVaultObjectSearchOperations.SearchForObjectsByConditionsEx(MFilesAPI.SearchConditions SearchConditions, MFilesAPI.MFSearchFlags SearchFlags, System.Boolean SortResults, System.Int32 MaxResultCount [optional=500], System.Int32 SearchTimeoutInSeconds [optional=60])` | Control requested result count and timeout. | That zero means complete, authoritative absence. Limits and timeouts must not become empty success. | Not verified at runtime |
+| `System.Int32 IVaultObjectSearchOperations.GetObjectCountInSearch(MFilesAPI.SearchConditions SearchConditions, MFilesAPI.MFSearchFlags SearchFlags)`<br>`System.Boolean IObjectSearchResults.MoreResults` | Inspect a count or truncation indicator. | Visibility of inaccessible, external, offline, destroyed, or unindexed objects. | Not verified at runtime |
+| `System.Void IExpression.SetPropertyValueExpression(System.Int32 PropertyDef, MFilesAPI.MFParentChildBehavior PCBehavior, MFilesAPI.DataFunctionCall DataFunctionCall [optional=])`<br>`System.Void IExpression.SetStatusValueExpression(MFilesAPI.MFStatusType StatusType, MFilesAPI.DataFunctionCall DataFunctionCall [optional=])`<br>`MFilesAPI.MFConditionType ISearchCondition.ConditionType`<br>`MFilesAPI.TypedValue ISearchCondition.TypedValue` | Construct candidate typed property or checkout-status conditions. | Correct runtime lookup encoding or search semantics. These builders were not invoked. | Not verified at runtime |
+| `System.Void IExpression.SetPermissionExpression(MFilesAPI.MFPermissionsExpressionType PermissionsExpressionType)` | Construct a permission-oriented search expression. | A complete stored-ACE reference scan. Effective permission and stored reference are different questions. | Not verified at runtime |
+| `MFilesAPI.PropertyValues IVaultObjectPropertyOperations.GetProperties(MFilesAPI.ObjVer ObjVer, System.Boolean UpdateFromServer [optional=False])`<br>`MFilesAPI.PropertyValue IVaultObjectPropertyOperations.GetProperty(MFilesAPI.ObjVer ObjVer, System.Int32 Property)`<br>`MFilesAPI.PropertyValue IPropertyValues.SearchForProperty(System.Int32 PropertyDef)`<br>`MFilesAPI.Lookup ITypedValue.GetValueAsLookup()`<br>`MFilesAPI.Lookups ITypedValue.GetValueAsLookups()` | Read typed creator, modifier, assignee, monitor, and custom lookup values. | Other versions or objects. Display-name text matching does not replace typed reference checks. | Not verified at runtime |
+| `MFilesAPI.ObjectVersionAndProperties IVaultObjectOperations.GetObjectVersionAndProperties(MFilesAPI.ObjVer ObjVer, System.Boolean UpdateFromServer [optional=False])`<br>`MFilesAPI.ObjectVersionAndProperties IVaultObjectOperations.GetLatestObjectVersionAndProperties(MFilesAPI.ObjID ObjID, System.Boolean AllowCheckedOut, System.Boolean UpdateFromServer [optional=False])`<br>`MFilesAPI.ObjectVersion IObjectVersionAndProperties.VersionData`<br>`MFilesAPI.PropertyValues IObjectVersionAndProperties.Properties` | Read a returned version's data and properties together. | That the latest version represents every historical modification or assignment. | Not verified at runtime |
+| `MFilesAPI.ObjectVersions IVaultObjectOperations.GetHistory(MFilesAPI.ObjID ObjID)`<br>`MFilesAPI.ObjectVersions IVaultObjectOperations.GetHistoryEx(MFilesAPI.ObjID ObjID, MFilesAPI.MFHistoryRetrievalMode HistoryRetrievalMode)`<br>`MFilesAPI.VersionComments IVaultObjectPropertyOperations.GetVersionCommentHistory(MFilesAPI.ObjVer ObjVer)`<br>`MFilesAPI.PropertyValue IVersionComment.LastModifiedBy` | Inspect returned historical versions and version-comment attribution. | Destroyed versions, purged records, hidden history, or every past action. | Not verified at runtime |
+| `System.Int32 IObjectVersion.CheckedOutTo`<br>`System.Boolean IObjectVersion.ObjectCheckedOut`<br>`System.Boolean IVaultObjectOperations.IsCheckedOut(MFilesAPI.ObjID ObjID, System.Boolean UpdateFromServer [optional=False])`<br>`System.Boolean IVaultObjectOperations.IsObjectCheckedOut(MFilesAPI.ObjID ObjID, System.Boolean UpdateFromServer [optional=False])` | Inspect current checkout state and the reported user. | Global absence without complete object enumeration. Current-caller-only checks do not prove another user's absence. | Not verified at runtime |
+| `MFilesAPI.WorkflowAssignment IVaultObjectPropertyOperations.GetAssignment_DEPRECATED(MFilesAPI.ObjVer ObjVer, System.Boolean UpdateFromServer [optional=False])`<br>`MFilesAPI.ObjectVersionWorkflowState IVaultObjectPropertyOperations.GetWorkflowState(MFilesAPI.ObjVer ObjVer, System.Boolean UpdateFromServer [optional=False])` | Inspect legacy assignment and current workflow-state data. | All assignment objects, historical assignees, or workflow definitions. | Not verified at runtime |
+
+Relevant enum fields are confirmed in metadata:
+
+| Reflected field | Candidate purpose | Limit | Runtime status |
+|---|---|---|---|
+| `MFBuiltInPropertyDef.MFBuiltInPropertyDefCreatedBy = 25` | Creator lookup. | Query behavior and historical completeness remain unproved. | Not verified at runtime |
+| `MFBuiltInPropertyDef.MFBuiltInPropertyDefLastModifiedBy = 23` | Modifier lookup. | The latest modifier alone does not identify every past modifier. | Not verified at runtime |
+| `MFBuiltInPropertyDef.MFBuiltInPropertyDefAssignedTo = 44`<br>`MFBuiltInPropertyDef.MFBuiltInPropertyDefMonitoredBy = 43` | Assignment and monitor lookups. | Must include all object types, relevant custom references, and historical scope. | Not verified at runtime |
+| `MFBuiltInPropertyDef.MFBuiltInPropertyDefDeletedBy = 28`<br>`MFBuiltInPropertyDef.MFBuiltInPropertyDefDeleted = 27` | Deleted-object evidence. | Destroyed or inaccessible records can remain outside results. | Not verified at runtime |
+| `MFBuiltInObjectType.MFBuiltInObjectTypeAssignment = 10` | Assignment object scope. | Ordinary objects can also contain user references. | Not verified at runtime |
+| `MFStatusType.MFStatusTypeCheckedOutTo = 1` | Checkout-user status condition. | Typed-value encoding and complete checkout coverage need validation. | Not verified at runtime |
+| `MFSearchFlags.MFSearchFlagLookInAllVersions = 1`<br>`MFSearchFlags.MFSearchFlagLookAllObjectTypes = 4` | Candidate broader query scope. | Flags alone do not prove authoritative enumeration or index completeness. | Not verified at runtime |
+
+Do not equate an empty search with a complete proof.
+Include deleted objects and historical versions where the dependency rule requires them.
+Check actual search scope, truncation, timeout, and rights.
+Treat inaccessible data and unsupported search semantics as unknown.
+Do not search names as full text to prove reference absence.
+
+##### A5. Workflow definitions and future references
+
+| Reflected signature or property | Potential fact after runtime validation | Cannot prove | Runtime status |
+|---|---|---|---|
+| `MFilesAPI.WorkflowsAdmin IVaultWorkflowOperations.GetWorkflowsAdmin()`<br>`MFilesAPI.WorkflowAdmin IVaultWorkflowOperations.GetWorkflowAdmin(System.Int32 WorkflowID)`<br>`MFilesAPI.StatesAdmin IWorkflowAdmin.States`<br>`MFilesAPI.StateTransitions IWorkflowAdmin.StateTransitions` | Enumerate administration definitions rather than client-visible states alone. | Complete access or references created by arbitrary code. | Not verified at runtime |
+| `MFilesAPI.AccessControlList IWorkflowAdmin.Permissions`<br>`MFilesAPI.AccessControlList IStateAdmin.StateACL`<br>`MFilesAPI.AccessControlList IStateAdmin.InOutPermissions`<br>`MFilesAPI.AccessControlList IStateTransition.AccessControlList` | Inspect workflow, state, entry/exit, and transition ACLs. | Object ACLs, dynamic scripts, or omitted definitions. | Not verified at runtime |
+| `MFilesAPI.AccessControlList IStateAdmin.ActionSetPermissionsDefinition`<br>`MFilesAPI.ActionSetPermissions IStateAdmin.ActionSetPermissionsDetailedDefinition`<br>`MFilesAPI.AccessControlList IActionSetPermissions.Permissions` | Inspect permission-setting action definitions. | Whether the action has already run or future script changes. | Not verified at runtime |
+| `MFilesAPI.ActionCreateAssignment IStateAdmin.ActionAssignToUserDefinition`<br>`MFilesAPI.ActionCreateAssignment IStateAdmin.ActionCreateSeparateAssignmentDefinition`<br>`MFilesAPI.UserOrUserGroupIDs IActionCreateAssignment.AssignedToUsers`<br>`MFilesAPI.UserOrUserGroupIDs IActionCreateAssignment.MonitoredByUsers`<br>`MFilesAPI.UserOrUserGroupIDExs IActionCreateAssignment.AssignedTo`<br>`MFilesAPI.UserOrUserGroupIDExs IActionCreateAssignment.MonitoredBy` | Inspect direct, monitored, and extended assignment targets. | Resolution of indirect users in every object context. | Not verified at runtime |
+| `MFilesAPI.ActionDefinitions IStateAdmin.ActionDefinitions`<br>`MFilesAPI.MFActionType IActionDefinition.ActionType`<br>`MFilesAPI.ActionCreateAssignment IActionDefinition.ActionCreateSeparateAssignment` | Inspect the action-list representation as well as legacy fields. | Completeness of unsupported or custom action payloads. | Not verified at runtime |
+| `MFilesAPI.MFUserOrUserGroupType IUserOrUserGroupID.UserOrGroupType`<br>`System.Int32 IUserOrUserGroupID.UserOrGroupID`<br>`MFilesAPI.MFUserOrUserGroupType IUserOrUserGroupIDEx.UserOrGroupType`<br>`System.Int32 IUserOrUserGroupIDEx.UserOrGroupID`<br>`System.Int32 IUserOrUserGroupIDEx.WorkflowState`<br>`MFilesAPI.IndirectPropertyID IUserOrUserGroupIDEx.IndirectProperty` | Distinguish direct targets, groups, state-derived targets, and indirect properties. | Future indirect resolution or nested group semantics. | Not verified at runtime |
+| `MFilesAPI.ActionSendNotification IStateAdmin.ActionSendNotificationDefinition`<br>`MFilesAPI.UserOrUserGroupIDs IActionSendNotification.Recipients`<br>`MFilesAPI.UserOrUserGroupIDExs IActionSendNotification.RecipientsEx` | Inspect notification recipient definitions. | Arbitrary computed recipients or external notifications. | Not verified at runtime |
+| `MFilesAPI.ActionSetProperties IStateAdmin.ActionSetPropertiesDefinition`<br>`MFilesAPI.DefaultProperties IActionSetProperties.Properties`<br>`System.Int32 IDefaultProperty.PropertyDefID`<br>`MFilesAPI.TypedValue IDefaultProperty.DataFixedValueValue` | Inspect fixed user-valued property assignments. | Computed defaults or arbitrary property transformations. | Not verified at runtime |
+| `MFilesAPI.StateConditions IStateAdmin.Preconditions`<br>`MFilesAPI.StateConditions IStateAdmin.Postconditions`<br>`MFilesAPI.SearchConditions IStateConditions.PropertyConditionsDefinition`<br>`MFilesAPI.SearchConditions IStateTransition.TriggerCriteria` | Inspect stored user-valued criteria. | Script-based conditions or definitions outside workflows. | Not verified at runtime |
+| `System.String IStateAdmin.ActionRunVBScriptDefinition`<br>`System.String IStateConditions.VBScriptDefinition`<br>`System.String IStateTransition.TriggerAllowedByVBScript` | Read script text for further investigation. | General absence of computed identity references. Text scanning is not a proof. | Not verified at runtime |
+
+Inspect stored definitions, not only enabled actions or current assignments.
+Do not evaluate scripts to discover dependencies.
+An unresolved dynamic reference stays unknown.
+
+##### A6. Server login use across vaults
+
+| Reflected signature or property | Potential fact after runtime validation | Cannot prove | Runtime status |
+|---|---|---|---|
+| `MFilesAPI.LoginAccounts IServerLoginAccountOperations.GetLoginAccounts()`<br>`MFilesAPI.LoginAccount IServerLoginAccountOperations.GetLoginAccount(System.String AccountName)`<br>`System.String ILoginAccount.AccountName`<br>`MFilesAPI.MFLoginServerRole ILoginAccount.ServerRoles` | Resolve the server login and compare approved state. | Any vault mapping or absence of past use. | Not verified at runtime |
+| `MFilesAPI.LoginAccounts IVaultLoginAccountOperations.GetLoginAccounts()`<br>`MFilesAPI.LoginAccount IVaultLoginAccountOperations.GetLoginAccount(System.String AccountName)`<br>`MFilesAPI.LoginAccounts IVaultUserOperations.GetLoginAccounts()` | Candidate vault-context login reads. | That returned logins are exactly the vault's user mappings. Do not assume scope from the interface name. | Not verified at runtime |
+| `MFilesAPI.VaultsOnServer IMFilesServerApplication.GetVaults()`<br>`MFilesAPI.VaultsOnServer IMFilesServerApplication.GetOnlineVaults()`<br>`System.String IVaultOnServer.Name`<br>`System.String IVaultOnServer.GUID` | Candidate server-vault inventory and identity checks. | Hidden, unavailable, offline, or otherwise omitted vaults. Online-only enumeration is insufficient. | Not verified at runtime |
+| `MFilesAPI.Vault IMFilesServerApplication.LogInToVaultAdministrative(System.String VaultGUID)`<br>`MFilesAPI.Vault IMFilesServerApplication.LogInToVaultAdministrativeWithExistingSession(System.String VaultGUID)`<br>`MFilesAPI.Vault IMFilesServerApplication.LogInToVaultAdministrativeEx(System.String VaultGUID, System.Boolean AllowUsingAuthenticationPlugins [optional=True])` | Candidate access to each already-resolved vault for read-only inspection. | Authorization, complete vault coverage, or dependency absence. These methods were not invoked. | Not verified at runtime |
+| `MFilesAPI.LoginAccounts IServerLoginAccountOperations.GetLoginAccountsWithSessions()`<br>`MFilesAPI.LoginAccounts IVaultLoginAccountOperations.GetLoginAccountsWithSessions()` | Candidate current-session evidence. | Never-used history, disconnected sessions, or vault-user mappings without active sessions. | Not verified at runtime |
+| `MFilesAPI.UserAccounts IVaultUserOperations.GetUserAccounts()`<br>`MFilesAPI.LoginAccount IVaultUserOperations.GetLoginAccountOfUser(System.Int32 UserID)` | Correlate users in each inspected vault with the resolved login. | Any uninspected vault or changes after the scan. | Not verified at runtime |
+
+Resolve vault names first.
+Verify each resolved vault identity before any future read.
+Do not start, mount, reconfigure, or alter an unavailable vault to complete a scan.
+An unavailable or unauthorized vault keeps cross-vault use unknown.
+No cross-vault inspection runs in this step.
+
+##### A7. Other references and historical-use evidence
+
+| Reflected signature or property | Potential fact after runtime validation | Cannot prove | Runtime status |
+|---|---|---|---|
+| `MFilesAPI.UserOrUserGroupIDs IVaultUserSettingOperations.GetSubstituteUsersOfUser(System.Int32 UserID)`<br>`MFilesAPI.UserOrUserGroupIDs IVaultUserSettingOperations.GetUsersBySubstituteUser(System.Int32 UserID)`<br>`MFilesAPI.UserOrUserGroupIDs ISessionInfo.UserAndSubstitutedByMe`<br>`MFilesAPI.UserOrUserGroupIDs ISessionInfo.UserAndGroupMemberships` | Inspect substitute-user relations and session-local membership. | Global substitution or group completeness from the current session alone. | Not verified at runtime |
+| `MFilesAPI.SharedLinkInfos IVaultSharedLinkOperations.GetSharedLinks(System.Int32 CreatedByUser [optional=-1])`<br>`System.Int32 ISharedLinkInfo.CreatedByUser` | Find returned shared-link ownership references. | Complete visibility, historical links, or safe removal of the owner. Never log access keys. | Not verified at runtime |
+| `System.Boolean IVaultEventLogOperations.IsLoggingEnabled()`<br>`MFilesAPI.IDRange IVaultEventLogOperations.GetIDRange()`<br>`System.String IVaultEventLogOperations.ExportAll()`<br>`System.String IVaultEventLogOperations.ExportRange(System.Int64 FirstEventID, System.Int64 LastEventID, System.Boolean DeleteEventsAfterExporting [optional=False])` | Inspect available audit coverage and retained events. | Never-used history if logging was disabled, incomplete, filtered, or purged. No export runs here. | Not verified at runtime |
+| `MFilesAPI.ScheduledJobs IVaultScheduledJobManagementOperations.GetScheduledJobs()`<br>`MFilesAPI.ScheduledJobs IServerScheduledJobManagementOperations.GetScheduledJobs()`<br>`MFilesAPI.ImportContentJob IScheduledJob.ImportContentJob`<br>`MFilesAPI.AccessControlList IImportContentJob.Permissions` | Inspect stored import-job ACL references. | Arbitrary job behavior, imported content, or external configuration. | Not verified at runtime |
+| `MFilesAPI.EventHandlers IVaultManagementOperations.GetEventHandlers()`<br>`System.String IEventHandler.VBScript`<br>`System.String IValidation.VBScript` | Expose additional script sources for investigation. | Computed references, application databases, integrations, or arbitrary future code execution. | Not verified at runtime |
+
+Audit exports are not proposed as a credential-safe report format.
+Any future probe must redact sensitive fields and retain only necessary evidence.
+Do not persist raw session data, shared-link access keys, or audit payloads.
+
+##### A8. A documented "used by" check is not established
+
+| Reflected signature | Finding | Limit | Runtime status |
+|---|---|---|---|
+| `System.Boolean IVaultNamedACLOperations.IsNamedACLUsedInAutomaticPermissionsAdmin(System.Int32 NamedACLID)` | A direct used-in candidate exists for a named ACL and automatic permissions. | The input is a named ACL ID, not a user or login. It does not answer either deletion question. | Not verified at runtime |
+| `System.Void IVaultUserOperations.RemoveUserAccount(System.Int32 UserID)` | A user deletion member exists. | No preflight result or dependency list appears in the signature. Refusal behavior is unknown. | Not verified at runtime |
+| `System.Void IServerLoginAccountOperations.RemoveLoginAccount(System.String AccountName)`<br>`System.Void IVaultLoginAccountOperations.RemoveLoginAccount(System.String AccountName)` | Server and vault-context login deletion members exist. | Neither signature guarantees reference protection, atomic refusal, or a specific error code. | Not verified at runtime |
+
+The all-interface scan finds no direct user/login dependency preflight or transaction member under the searched dependency and usage names.
+This is a metadata finding, not proof that no other API or documented mechanism exists.
+The named-ACL candidate has a `DispIdAttribute`, not a behavior description in the inspected method annotations.
+No adjacent XML documentation establishes a user/login "used by" guarantee.
+No public documentation lookup runs during this offline step.
+Therefore no documented user/login deletion-safety guarantee is claimed.
+
+**Task A conclusion:** The DLL exposes building blocks for partial observations.
+The DLL alone does not establish a complete, authoritative, race-free "no dependency" proof.
+Every M-Files member above remains **Not verified at runtime**.
+
+#### Source findings that constrain Task B
+
+The current [real adapter](../scripts/lib/provisioning-real-adapter.ps1) returns `known=false` for user, group, and login dependencies.
+The current [recovery engine](../scripts/lib/provisioning-recovery.ps1) keeps the object when those methods return unknown.
+
+The source requires:
+
+- Journal flags `bridgeCreated=true`, `priorAbsence=true`, and `rollbackOwned=true`.
+- Unique current identity and a matching vault-user/login association.
+- Clear user fields `objects`, `createdObjects`, `memberships`, and `references`.
+- A separate scan for remaining group membership.
+- Zero linked users before login deletion.
+- Clear login fields `otherVaultUsers`, `otherVaults`, and `references`.
+
+The dependency helper trusts `known=true`.
+Missing fields default to empty lists.
+Null fields and string-valued fields do not independently block that helper.
+The current real adapter does not take this path because it returns `known=false`.
+
+A future adapter must validate complete evidence before returning `known=true`.
+Missing, malformed, truncated, stale, or inaccessible evidence must remain unknown.
+Empty arrays must represent completed checks, not absent checks.
+This is a design constraint, not a guard change in this step.
+
+The existing status label can say `partiallyRolledBack` with zero removals.
+That wording does not prove a removal.
+No status-label change belongs to this reflection and options step.
+
+#### Task B: Design options
+
+| Option | What it removes | What can go wrong | Facts that remain Not verified | Recommendation |
+|---|---|---|---|---|
+| **1. Prove every required fact before deletion** | Only the journal-owned vault user after all user checks pass. Remove the journal-owned login last, after all mappings are absent. | Incomplete enumeration, hidden history, unresolved pseudo-users, nested groups, unavailable vaults, and concurrent changes can invalidate an apparent empty result. | Complete runtime coverage, precise query semantics, historical-use coverage, identity-generation checks, and a safe check/delete interval. | **Recommended design direction.** Unknown retains the object. Do not enable deletion from reflection evidence alone. |
+| **2. Try deletion and trust M-Files refusal** | Attempts to delete the same journal-owned user and login. A successful backend delete removes the object. | M-Files may delete a referenced identity, retain a tombstone, rewrite a reference, or fail after side effects. These are risks, not observed behavior. | Whether referenced deletion is refused, which references are protected, transaction behavior, and dependency-specific error codes. | **Not recommended.** It does not preserve the current prove-before-delete rule. It needs a separately approved design change and isolated runtime evidence. |
+| **3. No bridge change; Harry chooses manual cleanup** | The bridge removes nothing. Harry can separately choose to remove only the identified bridge-created test user and login. | Manual deletion can still affect references. Wrong selection, incomplete inspection, and incomplete journal reconciliation remain risks. | Backend deletion safety and complete dependencies remain unknown. Human approval is not an API safety proof. | Available operational fallback. It does not prove automated rollback or advance maturity. No manual delete is authorized here. |
+
+##### Option 1: Required facts and order
+
+| Order | Required fact | Candidate evidence | On any unknown |
+|---|---|---|---|
+| 1 | The journal owns this exact object and the current state still matches. | Ownership flags, approved journal binding, resolved names, current association, and observed state. | Keep the object. |
+| 2 | No unresolved memberships remain. | Completed group inventory, raw memberships, candidate direct-group query, and verified nested/implicit membership rules. | Keep the vault user and login. |
+| 3 | No ACL or permission definition refers to the user. | Complete resource inventories and all relevant ACL components, metadata ACLs, workflow permissions, and stored action definitions. | Keep the vault user and login. |
+| 4 | No creator, modifier, checkout, assignment, monitor, or other user-valued object reference remains. | Authoritative typed queries and history inspection across all required object types and versions. | Keep the vault user and login. |
+| 5 | No additional reference or prohibited past use remains. | Substitution, shared links, configuration, audit coverage, and any other required reference scope. | Keep the vault user and login. |
+| 6 | Before user removal, this is the login's only vault user; no other vault uses the login. | Complete server-vault inventory and per-vault mapping checks. | Keep both objects. |
+| 7 | Required facts remain valid at deletion time. | A separately verified consistency method and immediate rechecks. Reflection establishes no atomic guarantee. | Keep the objects. |
+| 8 | Remove the safe vault user, then verify absence. | Existing guarded delete and fresh readback. | Stop further writes under the existing failure rules. |
+| 9 | After user removal, zero vault users use the login anywhere. | Repeat local mapping and complete cross-vault checks. | Keep the login. |
+| 10 | Remove the safe login last, then verify absence and final inventory. | Existing guarded delete, readback, journal results, and before/after comparison. | Report the failure; do not claim cleanup. |
+
+"Exactly one vault user" is the pre-removal condition.
+"Zero vault users" is the condition immediately before login removal.
+Requiring one remaining vault user at the final login check would contradict safe deletion.
+An already-absent journal-owned user needs fresh absence evidence and the existing warning path.
+
+The journal proves original creation, not permanent freedom from later use.
+A fresh name match alone does not prove identity continuity.
+An empty current assignment does not exclude historical assignments.
+An empty latest-modifier query does not exclude earlier modifications.
+An online-vault list does not exclude use in an offline vault.
+An empty session list does not prove the login was never used.
+No proof may silently exclude these gaps.
+
+Any unsupported dynamic reference keeps the corresponding evidence unknown.
+No metadata scan or script-text search provides a general proof about arbitrary custom code.
+No check-and-delete transaction guarantee is established.
+If the approved proof scope cannot be completed, Option 1 must continue to retain the object.
+
+##### Option 2: Additional limits
+
+Deletion must never run inside a dependency discovery read.
+Do not perform a trial delete and then report `known=true`.
+Do not replace unknown evidence with an optimistic result.
+
+A future deletion experiment would need separate authorization and disposable objects.
+It would need positive reference cases and verified post-delete state.
+Only a verified dependency-specific refusal could map to `E_IN_USE`.
+Connection failures, permission failures, and other API failures must keep their actual failure classification.
+No such experiment is approved or run here.
+
+##### Recommended next scope
+
+Recommend Option 1 as a staged investigation, not an enabled delete path:
+
+1. Define the complete proof scope and evidence schema.
+2. Design a read-only probe that reports each fact as clear, present, or unknown.
+3. Keep the current adapter and delete guards unchanged during that probe.
+4. Add offline tests for incomplete inventories, nested groups, historical references, unavailable vaults, and malformed evidence.
+5. Obtain separate approval for Harry-run read-only runtime validation.
+6. Design deletion only after every required fact has a verified observation route.
+
+Do not claim Option 1 is already feasible or complete.
+Do not remove the objects merely because the journal proves creation.
+Harry can instead choose Option 3 as a separate cleanup decision.
+
+#### Decisions and reasons
+
+| Decision | Reason |
+|---|---|
+| Keep this step reflection and design only. | Tasks A and B do not authorize a dependency implementation or live probe. |
+| Inspect all interface metadata before narrowing candidates. | Avoid assuming an API member from a name or from another library version. |
+| Include metadata ACLs, indirect users, substitutions, shared links, and scripts. | Group membership and current assignments do not cover every reference surface. |
+| Distinguish current sessions from historical use. | A login can be unused now but used earlier. |
+| Distinguish pre-user-removal and pre-login-removal mapping counts. | The correct count changes from one owned mapping to zero mappings. |
+| Recommend facts-based discovery. | It preserves the existing fail-closed design and limits deletion to journal-owned objects. |
+| Do not recommend delete-as-probe. | The DLL provides no refusal guarantee for referenced identities. |
+| Do not run a gate package. | No code changes. Existing gate packages execute planner commands and temporary approval workflows that this step does not need. |
+
+#### Confirmed
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | DLL identity and copy consistency | PASS | Three explicit candidate paths have the same SHA256. |
+| 2 | Interface metadata scan | PASS | Inspect 679 interfaces without API invocation. |
+| 3 | Candidate signatures and fields | PASS | Reflect the methods, parameter names, optional defaults, properties, and enum values listed above. |
+| 4 | Direct user/login safety guarantee | NOT ESTABLISHED | No dependency preflight or documented refusal guarantee is established from the inspected metadata. |
+| 5 | Current fail-closed adapter | SOURCE CHECK | User and login dependency methods return `known=false`. |
+| 6 | Current recovery requirements | SOURCE CHECK | Ownership, association, dependency, membership, and login-link checks remain in place. |
+| 7 | Options | COMPLETE | Three options, risks, proof gaps, and one recommended design direction. |
+| 8 | Runtime proof | NOT RUN | Explicitly outside this step. |
+| 9 | ASCII | PASS | `pwsh -NoProfile -File scripts\check-ascii.ps1` returns `OK`. |
+| 10 | Documentation whitespace | PASS | `git diff --check -- docs\PROGRESS.md` returns exit 0. |
+
+#### Exact offline commands
+
+Harry has no required command for this step.
+The following optional commands repeat the DLL identity and main signature checks.
+They do not construct an M-Files object.
+
+```powershell
+pwsh -NoProfile -Command 'Get-FileHash -LiteralPath "IngestionPropertiesMfiles\Interop.MFilesAPI.dll" -Algorithm SHA256'
+```
+
+```powershell
+$reflection = @'
+$ErrorActionPreference = 'Stop'
+$path = (Resolve-Path -LiteralPath 'IngestionPropertiesMfiles\Interop.MFilesAPI.dll').Path
+$assembly = [Reflection.Assembly]::LoadFrom($path)
+$assembly.FullName
+$names = @(
+    'IVaultUserOperations', 'IVaultUserOperationsEx', 'IVaultUserGroupOperations',
+    'IVaultNamedACLOperations', 'IVaultObjectSearchOperations',
+    'IVaultObjectOperations', 'IVaultObjectPropertyOperations',
+    'IVaultWorkflowOperations', 'IServerLoginAccountOperations',
+    'IVaultLoginAccountOperations', 'IMFilesServerApplication'
+)
+foreach ($name in $names) {
+    $type = $assembly.GetType("MFilesAPI.$name", $true)
+    foreach ($method in $type.GetMethods() | Where-Object { -not $_.IsSpecialName }) {
+        "$name :: $($method.ToString())"
+    }
+}
+'@
+pwsh -NoProfile -Command $reflection
+```
+
+```powershell
+pwsh -NoProfile -File scripts\check-ascii.ps1
+```
+
+No approval, apply, planner, rollback, status, or vault command is included.
+
+#### Reflection results
+
+Signature presence is confirmed by reflection.
+Every listed member remains **Not verified at runtime**.
+No reflected signature proves that deleting a referenced user or login is refused.
+No reflected signature proves complete visibility of every dependency.
+No reflection result authorizes a deletion.
+
+#### Blockers
+
+Facts-based discovery needs a verified completeness and consistency model.
+Cross-vault absence needs verified access to every relevant vault.
+Historical-use absence needs verified evidence coverage.
+Dynamic configuration and arbitrary code can leave references unresolved.
+The safe result for every unresolved case remains retention.
+
+#### Not verified
+
+- Every M-Files member's runtime behavior listed in Task A.
+- Whether a complete no-dependency proof is achievable with this API and approved scope.
+- Whether the backend refuses deletion of referenced users or logins.
+- Dependency-specific error codes and deletion transaction behavior.
+- Current live object, journal, evidence, approval, session, or vault state.
+- The reported live rollback and comparison results.
+- Actual M-Files server version from a runtime query.
+- Full ASD-STE100 compliance. No approved-word-list check ran.
+
+#### Not done
+
+- No implementation, new test, existing-test edit, or gate change.
+- No vault or server connection.
+- No production bridge command.
+- No approval file created, read, or changed, including temporary approvals.
+- Nothing under the real repository `local\` folder read, listed, opened, or changed.
+- No repository file under `docs\_attempts\` or matching `docs\d58-step7-*` opened or changed.
+- No PRD, architecture, or `CLAUDE.md` edit.
+- No frozen reference file changed.
+- No commit, push, or `git add`.
+- No dependency check, ownership rule, deletion order, or production guard changed.
+- No manual cleanup or runtime experiment.
+- No maturity or tracker update. Maturity stays Level 2.
+
+#### Needs approval
+
+Option 1 implementation or runtime investigation needs a separate approved step.
+Option 2 would need a different safety design and explicit approval; it is not recommended.
+Option 3 needs Harry's separate manual-cleanup decision.
+This report grants none of those approvals.
+
+### Report: D58 step 9d, 2026-11-17 11:53:43 -05:00
+
+#### Harry action needed
+
+Warning: The real adapter still reports unknown dependencies.
+Expect `E_IN_USE`, no removal, and a consumed approval.
+The mock results do not prove that live deletion is safe.
+
+Confirm that M-Files Admin is online before Step 1.
+Stop if M-Files Admin is offline.
+Run Steps 1 and 2 back to back in an interactive PowerShell 7 console.
+The approval lasts 15 minutes and permits one use.
+
+- Step 1: Run the rollback approval command from the repository root.
+  Type `testVault` at the guard prompt.
+  Type `testVault` again at the separate approval prompt.
+  Keep the complete approval output for the reply after Step 2.
+
+  ```powershell
+  pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId e6ee3f07-0311-4acf-9717-b7930bd90ba2 -Rollback -OpenProvisioningGuard
+  ```
+
+- Step 2: Run the rollback command immediately after approval.
+  Type `testVault` at the guard prompt.
+  Paste the complete approval output and rollback JSON back to Claude.
+  Include all error codes and warnings.
+  Do not paste approval file contents, a login identifier, or a D60 value.
+
+  ```powershell
+  pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback e6ee3f07-0311-4acf-9717-b7930bd90ba2 -Apply -ApprovalFile ".\local\approvals\e6ee3f07-0311-4acf-9717-b7930bd90ba2.rollback.json" -OpenProvisioningGuard -Json
+  ```
+
+These are Harry-only commands.
+The assistant did not run either command.
+Read the removal count, not the status label alone.
+The existing label can still be `partiallyRolledBack` when the removal count is zero.
+
+#### Step D58.9d: Facts-based provisioning rollback, offline implementation
+
+Harry selected Option 1: facts-based checks; unknown keeps the object.
+Harry also approved fixture-only `FullName` additions in the existing step 8b2, 9a, and 9b tests.
+No existing assertion changed.
+Maturity stays **Level 2**.
+Harry decides maturity.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | New step 9d regression test | PASS | 62 rollback cases; 434 checks. |
+| 2 | Real planner fixture | PASS | Real planner functions use the real [one-person blueprint](../blueprints/spikes/provision-one-person.json) and a mock inventory. |
+| 3 | Real apply approval and apply engine | PASS | Production approval statements and the production apply dispatcher produce the mock journal. |
+| 4 | Real rollback approval binding | PASS | All 62 approvals use the production hashtable splat against the real parameter block. |
+| 5 | Complete clear dependency facts | PASS | The mock engine removes the vault user before the login account. |
+| 6 | False, missing, malformed, unknown, or failed dependency facts | PASS | The engine keeps both objects and reports `E_IN_USE`. |
+| 7 | Ownership and name protections | PASS | Unowned, non-spike, renamed, and unknown-name objects remain. |
+| 8 | Combined gate | PASS | Steps 4, 5, 7, 8, 8b, 8b2, 9a, 9b, 9c, and 9d pass. |
+| 9 | Canonical checker comparison | PASS | 22 of 22 files are byte-identical to `wp0-run-2`; zero differences. |
+| 10 | Canonical planner comparison | PASS | 20 of 20 files are byte-identical to `wp0-run-2`; zero differences. |
+| 11 | ASCII and syntax checks | PASS | The ASCII check follows every edit. The final gate parses the scripts. |
+| 12 | Closed production guard | PASS | The new test ends with the guard closed. Existing guard refusal tests also pass. |
+| 13 | M-Files runtime dependency proof | NOT RUN | No vault or server connection. The real adapter stays fail-closed. |
+
+#### Changes made
+
+The source and report changes for this implementation are listed below.
+Earlier worktree changes remain in place.
+No existing staged change was altered through Git.
+
+| File | Change |
+|---|---|
+| [provisioning-recovery.ps1](../scripts/lib/provisioning-recovery.ps1) | Require strict dependency evidence, journal ownership, matching current Full names, exclusive login use, and ordered recovery. |
+| [test-d58-step9d.ps1](../scripts/spikes/test-d58-step9d.ps1) | Add real-planner, real-approval, and real-engine tests with mock adapters. |
+| [test-d58-step8b2.ps1](../scripts/spikes/test-d58-step8b2.ps1) | Add only `FullName = $_.fullName` to the mock login record, with Harry's approval. |
+| [test-d58-step9a.ps1](../scripts/spikes/test-d58-step9a.ps1) | Add only `FullName = $_.fullName` to the mock login record, with Harry's approval. |
+| [test-d58-step9b.ps1](../scripts/spikes/test-d58-step9b.ps1) | Add only `FullName = $_.fullName` to the mock login record, with Harry's approval. |
+| [run-gate.ps1](../scripts/spikes/run-gate.ps1) | Add package `d58-step9d`, its predecessor tests, and the existing offline-only MCP exclusion. |
+| [PROGRESS.md](./PROGRESS.md) | Append this report as the last entry. |
+
+The gate also creates three baseline directories.
+Each directory contains 85 generated files.
+The final evidence is in [d58-step9d-gate-3](../scripts/spikes/baselines/d58-step9d-gate-3/).
+The earlier successful runs remain in [d58-step9d-gate](../scripts/spikes/baselines/d58-step9d-gate/) and [d58-step9d-gate-2](../scripts/spikes/baselines/d58-step9d-gate-2/).
+Raw files retain their timestamps.
+The comparator checks canonical bytes, not raw files.
+Temporary test directories and mock approvals are removed in `finally`.
+No live vault object was created or removed by the assistant.
+
+##### Production behavior changes
+
+1. Require Boolean `true` for dependency `known`.
+2. Require every dependency field to contain an empty array.
+3. Reject missing fields, null fields, scalar fields, nonempty arrays, and string truth values.
+4. Require Boolean `true` for journal `bridgeCreated`, `priorAbsence`, and `rollbackOwned`.
+5. Require journal action `create` before identity deletion.
+6. Require the recorded vault-user name to start with `ZZ_SPIKE_`.
+7. Require the recorded login Full name to start with `ZZ_SPIKE_`.
+8. Require the current login Full name to match the recorded person name before vault-user deletion.
+9. Require the current login Full name to match its journal before login deletion.
+10. Keep the vault user if login use is not exclusive or cross-vault dependency evidence is unknown.
+11. Keep the login if a related journaled vault user remains or its removal is unverified.
+12. Check login dependencies again after vault-user removal.
+
+The engine uses the login account's Full name for the human-name check.
+The engine does not test a calculated login identifier for the spike prefix.
+The existing user-to-login association check remains.
+The engine still removes the vault user first.
+The engine still removes the login last.
+No deletion uses inferred ownership from an inventory.
+
+Compact dependency-check diff:
+
+```diff
+- Missing dependency fields default to an empty array.
+- Null and string dependency fields can pass.
++ known must be Boolean true.
++ Every required field must be an actual empty array.
++ Unknown or failed evidence keeps the object.
+```
+
+##### Dependency evidence contract
+
+An empty array is an adapter claim, not proof of complete M-Files visibility.
+The engine rejects incomplete data shapes.
+The engine cannot independently prove that an adapter searched every source.
+The real adapter must remain unknown until completeness is established.
+
+| Evidence | Required meaning before deletion | Unknown result |
+|---|---|---|
+| Journal ownership | The bridge created the object and owns rollback. Prior absence is recorded. | Keep the object. |
+| Current identity | A unique account has the recorded spike Full name. The vault user has the recorded login association. | Keep the object. |
+| User `objects` | No assignment, checkout, user-valued property, or other relevant object reference remains. | Keep with `E_IN_USE`. |
+| User `createdObjects` | No relevant creator or historical creator reference remains. | Keep with `E_IN_USE`. |
+| User `memberships` | No direct, nested, or other relevant group membership remains. | Keep with `E_IN_USE`. |
+| User `references` | No relevant ACL, workflow, permission, configuration, historical, or other reference remains. | Keep with `E_IN_USE`. |
+| Live group scan | No remaining group contains the user. The scan does not fail. | Keep with `E_IN_USE`. |
+| Local login use | Exactly one linked vault user exists before user removal. No linked vault user exists before login removal. | Keep with `E_IN_USE`. |
+| Login `otherVaultUsers` | No other relevant vault user uses the login. | Keep with `E_IN_USE`. |
+| Login `otherVaults` | No other vault uses the login. Missing access or an offline vault is not a clear result. | Keep with `E_IN_USE`. |
+| Login `references` | No other relevant login, session, configuration, or historical reference remains. | Keep with `E_IN_USE`. |
+
+The user and login dependency methods in the real adapter still return `known = false`.
+No live search, historical scan, ACL scan, or cross-vault enumeration was added.
+There is no new optimistic fallback.
+Initial inventory failures still stop recovery without deletion.
+
+##### Regression coverage
+
+| Case group | Cases | Confirmed result |
+|---|---:|---|
+| Every fact clear | 1 | Remove vault user, then login. |
+| Each dependency array nonempty, null, missing, or a string | 28 | Keep both; `E_IN_USE`. |
+| Dependency evidence unknown, string-valued `known`, or read failure | 6 | Keep both; `E_IN_USE`. |
+| Both identity ownership records false or string-valued | 6 | Remove neither identity. |
+| Login-only ownership false or string-valued | 6 | Remove the owned user; retain the unowned login. |
+| Recorded names non-spike or unknown | 4 | Keep both; `E_IN_USE`. |
+| Forged ownership claim selects the protected operator | 1 | Current-name checks keep the pre-existing operator objects. |
+| Current Full name non-spike, changed, or unknown | 3 | Keep both; `E_IN_USE`. |
+| Current login identity read fails | 1 | Keep both; `E_IN_USE`. |
+| A group membership remains | 1 | Keep both; `E_IN_USE`. |
+| The membership scan fails | 1 | Keep both; `E_IN_USE`. |
+| A second local user uses the login | 1 | Keep both; `E_IN_USE`. |
+| A kept user disappears from a later inventory | 1 | Do not remove its journaled login. |
+| Login dependency or Full name changes after user removal | 2 | Keep the login; `E_IN_USE`. |
+| Total | 62 | 434 checks pass, including output, file, protected-state, binding, and guard checks. |
+
+The protected operator is a synthetic non-spike fixture.
+No actual Harry account name was guessed or read.
+Positive provisioning uses the real spike blueprint.
+All negative cases start from the real engine journal.
+Tests alter only the relevant journal or mock-state fact.
+No hand-built plan replaces the real planner plan.
+
+##### Mocked boundaries and untested real code
+
+| Boundary in step 9d | Code that runs | Real code not exercised against M-Files |
+|---|---|---|
+| Planner inventory | Real planning functions, security block, summary, fingerprint, and plan construction. | Valid-plan inventory collection and runtime completeness checks. |
+| Plan and journal storage | Real approval checks and real journal writes through redacted fixture helpers. | Repository storage initialization and a valid on-disk production identity round trip. |
+| Console input | Real guard scope and approval flow with mocked console checks and answers. | Physical interactive-console checks and human typing. |
+| Unguarded verification transport | A mock returns verification success. | Live verification and its metadata reads. Step 9c tests the wrapper against a child stub. |
+| Status transport | The real status dispatcher uses a fake vault and constant counts. | Live connection, COM counts, and real server status. Step 9c also tests native stub binding. |
+| Guarded rollback transport | The production argument builder and hashtable splat bind a temporary script's real parameter block. | The production entry-point prologue is not invoked. |
+| Temporary guarded script | The stub returns its bound values. The test validates them and then runs the real dispatcher by AST. | No callback executes inside the stub's separate script scope. No actual bridge command runs. |
+| Vault connection and target | Real target validation receives the fake vault. | COM activation, authentication, server connection, and actual vault identity reads. |
+| Apply adapter | The real apply engine updates mock inventories and creates the real journal shape. | Actual login creation, vault-user creation, role defaults, and server-side behavior. |
+| Recovery inventory and mapping | The real recovery engine uses mock login, user, group, and association readers. | Real account enumeration, group visibility, and user-to-login COM reads. |
+| Dependency readers | The real strict validator receives explicit mock facts and injected failures. | Actual ACL, object, history, workflow, session, and cross-vault dependency discovery. |
+| Removal methods | Ordered mock operations remove only the selected mock records. | M-Files deletion, backend dependency refusal, permissions, and concurrent-change behavior. |
+| Evidence snapshots | Real evidence serialization and comparisons use mock snapshots. | Actual M-Files after-state reads and live evidence completeness. |
+
+Step 9c already tests pure real-adapter wrappers over raw-operation fakes.
+Those tests do not activate COM.
+No test in this gate proves actual M-Files dependency completeness or deletion refusal.
+The real dependency methods remain unknown instead of calling an unverified discovery path.
+
+##### Decisions and reasons
+
+| Decision | Reason |
+|---|---|
+| Keep the real adapter fail-closed. | Harry authorizes mock-adapter implementation only. Reflection does not prove complete dependency coverage. |
+| Require current Full names as well as recorded names. | A recorded prefix alone does not protect an object renamed after apply. |
+| Request three fixture-only additions. | Missing current names must not become a compatibility bypass. Harry approves those additions. |
+| Preserve every existing assertion. | The fixture permission does not authorize assertion changes. |
+| Check login dependencies before user removal. | A known login dependency must block the first identity deletion. |
+| Recheck login facts after user removal. | Earlier evidence cannot replace the final login check. |
+| Keep the login when a journaled user remains. | A later inconsistent inventory must not override a recorded retention. |
+| Preserve the status label. | The existing step 5 cross-vault test requires `partiallyRolledBack` with zero removals. |
+| Retain generated gate evidence. | The final baseline remains available for an independent comparison. |
+
+The status-label decision follows Harry's instruction.
+Changing to `rollbackBlocked` would require changing an existing assertion.
+The fixture-only permission does not authorize that change.
+
+The initial test harness needed four corrections before the final pass.
+The corrections align temporary storage paths, isolate stub script scope, and inject failures after the initial snapshot.
+The inconsistent-inventory case now changes the inventory only after the user dependency check.
+These were test harness failures, not live results.
+No failed test was hidden or accepted as a passing gate.
+
+##### Exact offline commands
+
+The assistant runs these checks with PowerShell 7.
+Harry can rerun the same commands without connecting to a vault.
+The gate retains the approved temporary-mock-approval and invalid-planner-fixture exceptions.
+The gate does not plan the two valid fixtures that require a vault.
+
+```powershell
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step9d.ps1
+pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step9d
+pwsh -NoProfile -File .\scripts\spikes\compare-baseline.ps1 -Baseline wp0-run-2 -Current d58-step9d-gate-3
+```
+
+The final gate exits with code 0.
+The final comparison reports checker `22/22` and planner `20/20`.
+The comparator reads file bytes.
+Scoped `git diff --check` reports no whitespace errors.
+Git reports only its existing LF-to-CRLF warning for this report file.
+
+#### Reflection results
+
+The earlier step 9d Task A member tables remain the dependency-discovery inventory.
+This implementation adds no COM discovery call.
+An offline reflection check confirms the following identity members again.
+
+| Member | Exact reflected signature | Resolved | Runtime status |
+|---|---|---|---|
+| `ILoginAccount.AccountName` | `System.String AccountName` | Yes | Not verified at runtime. |
+| `ILoginAccount.FullName` | `System.String FullName` | Yes | Not verified at runtime. |
+| `IVaultUserOperations.GetLoginAccountOfUser` | `MFilesAPI.LoginAccount GetLoginAccountOfUser(Int32)` | Yes | Not verified at runtime. |
+
+Reflection loads metadata from the repository Interop DLL.
+No COM object is activated.
+No reflected signature proves complete visibility, safe deletion refusal, or atomic checks and deletion.
+
+#### Confirmed
+
+- Harry selects Option 1 and separately approves the three fixture-only additions.
+- The final combined offline gate passes.
+- All 62 new rollback cases and 434 checks pass.
+- Canonical checker and planner bytes remain identical to `wp0-run-2`.
+- The existing predecessor assertions still pass.
+- The real adapter still reports unknown user and login dependencies.
+- Mock output and temporary-file scans find no calculated login identifier or D60 value.
+- The new test removes its temporary directory in `finally`.
+- Production guards stay closed by default.
+- Maturity stays Level 2.
+
+#### Blockers
+
+Live no-dependency proof remains unavailable.
+The real adapter therefore still keeps the live vault user and login.
+Complete historical, ACL, workflow, session, configuration, and cross-vault visibility needs separate validation.
+Concurrent changes can invalidate a completed scan.
+No transaction or equivalent consistency guarantee has been established.
+
+#### Not verified
+
+- Actual M-Files dependency discovery, removal permissions, and backend refusal behavior.
+- Complete coverage of inaccessible or offline vaults, implicit memberships, history, and dynamic references.
+- Actual current Full names, ownership, memberships, sessions, journal contents, or evidence for Harry's plan.
+- Harry's own runtime login or vault-user identity.
+- Any live approval, rollback, readback, or resulting removal count.
+- Atomicity between the last check and each removal.
+- Full ASD-STE100 compliance. No approved-word-list check runs.
+
+#### Not done
+
+- No vault or server connection by the assistant.
+- No production approval, apply, rollback, readback, or status command.
+- No valid production planner command. Only the approved invalid offline planner fixtures run.
+- No authentic approval file created, read, or changed.
+- No real repository `local\` content read, listed, opened, or changed.
+- No repository file under `docs\_attempts\` or matching `docs\d58-step7-*` opened or changed.
+- No PRD, architecture, or `CLAUDE.md` edit.
+- No frozen reference change.
+- No commit, push, or `git add`.
+- No existing test assertion change.
+- No real dependency discovery implementation or deletion.
+- No manual cleanup.
+- No status-label change.
+- No maturity increase or checklist change.
+
+#### Needs approval
+
+The offline implementation and its tests are complete.
+Harry alone can run the commands in the first section.
+Those commands cannot overcome unknown dependency evidence.
+Any future live-discovery implementation needs its own approved scope and verified completeness rules.
+Any status-label assertion change needs Harry's separate approval.
+
+### Report: D58 step 9d, Claude verification, 2026-11-17 12:11 -05:00 (Claude)
+
+#### Changes made
+- None. Read-only review of the step 9d report and gate folders.
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| Gate folders `d58-step9d-gate`, `-gate-2`, `-gate-3` vs `wp0-run-2` | Canonical 22 of 22 and plan-canonical 20 of 20 identical in all three. Confirmed by Claude. |
+| Engine | Strict facts-based rollback is implemented against the mock adapter (62 cases, 434 checks). Not run live. |
+| Real adapter | Still returns known=false for user and login dependencies. Confirmed in the report. |
+| Copilot "Harry action needed" (live rollback) | Not recommended. The real adapter cannot supply clear dependency facts, so the live rollback must again return E_IN_USE and consume an approval. Claude did not send Harry to run it. |
+
+#### Blockers
+- Live removal needs verified dependency discovery, or manual cleanup by Harry in M-Files Admin.
+
+#### Not verified
+- M-Files refusal behaviour on deleting a referenced user or login.
+- Complete dependency visibility.
+
+#### Needs approval
+- Harry: choose cleanup route (see chat).
+
+### Report: D58 step 9e, 2026-11-17 12:28:24 -05:00
+
+#### Harry action needed
+
+NONE for this reflection and design step.
+No live command is supplied.
+Do not repeat the earlier step 9d rollback commands as a disable procedure.
+The current runtime does not implement disable-based rollback.
+
+#### Step D58.9e: Disable-based person rollback, reflection and design
+
+Harry selects disable instead of delete for provisioned people.
+Harry reports that M-Files Admin disables vault users and keeps their IDs and audit history.
+The assistant does not independently verify those runtime observations.
+Maturity stays **Level 2**.
+Harry decides maturity.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Vault-user disabled-state API | PASS | `IUserAccount.Enabled` has a getter and setter; `ModifyUserAccount` exists. |
+| 2 | Server-login disabled-state API | PASS | `ILoginAccount.Enabled` has a getter and setter; `ModifyLoginAccount` exists. |
+| 3 | Exact signatures | PASS | Offline reflection of the repository Interop DLL; table below. |
+| 4 | Existing evidence-reader inspection | PASS | Snapshot and evidence normalization omit enabled and disabled state. |
+| 5 | Disable rollback design | PASS | Added the dedicated step 9e section in [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md#d58-step-9e-disable-based-person-rollback). |
+| 6 | CRLF preservation | PASS | Before: 960 CRLF lines, zero bare LF, no BOM. After: 1223 CRLF lines, zero bare LF, no BOM. |
+| 7 | ASCII check | PASS | Two checks return `OK` after the design edit and line-ending formatting. |
+| 8 | Scoped whitespace check | PASS | `git diff --check` reports no design whitespace error. |
+| 9 | Runtime, gate, and regression tests | NOT RUN | Documentation-only scope; no approval-file creation or connected command is permitted. |
+| 10 | Source and existing-test changes | NOT RUN | No runtime source or test is edited. |
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md) | Add the disable rollback design, exact reflection results, current-reader limits, journal rules, readback, evidence comparison, and planning warnings. |
+| [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md) | Mark earlier person-deletion proposals as historical. Correct the earlier missing user-persistence-route conclusion. Preserve CRLF and no BOM. |
+| [PROGRESS.md](./PROGRESS.md) | Append this full report as the last entry. |
+
+The design changes no runtime behavior.
+No vault user or login is created, modified, disabled, enabled, or removed.
+Existing dirty and staged work remains untouched.
+No new script, test, gate package, approval, or evidence file is created.
+
+#### Reflection results
+
+DLL: `IngestionPropertiesMfiles\Interop.MFilesAPI.dll`.
+Assembly: `Interop.MFilesAPI, Version=7.0.0.0, Culture=neutral, PublicKeyToken=f1b4733f444f7ad0`.
+SHA256: `AC60788935B74E538841AE54D1E93CF7AAE9743096999F0896FA0BBA8BB80EC8`.
+Reflection loads metadata only.
+No COM object is activated.
+Every row is **Not verified at runtime**.
+
+| Purpose | Exact reflected signature | Proposed effect and evidence limit | Runtime status |
+|---|---|---|---|
+| Read vault-user state | `System.Boolean MFilesAPI.IUserAccount.get_Enabled()` | Reads the loaded user's enabled flag. | Not verified at runtime. |
+| Set vault-user state | `System.Void MFilesAPI.IUserAccount.set_Enabled(in System.Boolean pvbEnabled)` | Set `false` on the loaded user. A setter alone does not prove persistence. | Not verified at runtime. |
+| Save vault-user state | `System.Void MFilesAPI.IVaultUserOperations.ModifyUserAccount(in MFilesAPI.UserAccount User)` | Submit the loaded user with only `Enabled` changed. Save behavior and required rights need proof. | Not verified at runtime. |
+| Read vault users | `MFilesAPI.UserAccounts MFilesAPI.IVaultUserOperations.GetUserAccounts()` | Candidate inventory reader. Disabled-user inclusion is unknown. | Not verified at runtime. |
+| Read resolved vault user | `MFilesAPI.UserAccount MFilesAPI.IVaultUserOperations.GetUserAccount(in System.Int32 UserID)` | Re-read a uniquely resolved, journal-matched user. Disabled-user lookup behavior is unknown. | Not verified at runtime. |
+| Search a vault user | `MFilesAPI.UserAccounts MFilesAPI.IVaultUserOperationsEx.SearchForUserAccount(in System.String AccountName)` | Candidate name-based lookup. Disabled-user inclusion and matching need proof. | Not verified at runtime. |
+| Read user association | `MFilesAPI.LoginAccount MFilesAPI.IVaultUserOperations.GetLoginAccountOfUser(in System.Int32 UserID)` | Read the resolved user's login and current Full name. | Not verified at runtime. |
+| Read server-login state | `System.Boolean MFilesAPI.ILoginAccount.get_Enabled()` | Reads the loaded login's enabled flag. | Not verified at runtime. |
+| Set server-login state | `System.Void MFilesAPI.ILoginAccount.set_Enabled(in System.Boolean pvbEnabled)` | Set `false` on the loaded login. A setter alone does not prove persistence. | Not verified at runtime. |
+| Read server login | `MFilesAPI.LoginAccount MFilesAPI.IServerLoginAccountOperations.GetLoginAccount(in System.String AccountName)` | Read the uniquely resolved server login. Disabled-login lookup behavior is unknown. | Not verified at runtime. |
+| List server logins | `MFilesAPI.LoginAccounts MFilesAPI.IServerLoginAccountOperations.GetLoginAccounts()` | Candidate complete login list. Disabled-login inclusion is unknown. | Not verified at runtime. |
+| Save server-login state | `System.Void MFilesAPI.IServerLoginAccountOperations.ModifyLoginAccount(in MFilesAPI.LoginAccount LoginAccount)` | Submit the loaded server-wide login with only `Enabled` changed. | Not verified at runtime. |
+| Vault-scoped alternative | `System.Void MFilesAPI.IVaultLoginAccountOperations.ModifyLoginAccount(in MFilesAPI.LoginAccount LoginAccount)` | Present, but not a proven vault-local substitute for server-login modification. Do not select this route by assumption. | Not verified at runtime. |
+| Enumerate server vaults | `MFilesAPI.VaultsOnServer MFilesAPI.IMFilesServerApplication.GetVaults()` | Candidate coverage list. Completeness, visibility, and offline-vault coverage need proof. | Not verified at runtime. |
+| Enumerate online vaults | `MFilesAPI.VaultsOnServer MFilesAPI.IMFilesServerApplication.GetOnlineVaults()` | An online list alone cannot prove absence of use in other vaults. | Not verified at runtime. |
+| Read another vault | `MFilesAPI.Vault MFilesAPI.IMFilesServerApplication.LogInToVault(in System.String VaultGUID)` | Candidate read-only access for enabled-user checks. Access and coverage need proof. | Not verified at runtime. |
+| Protect the caller | `System.Int32 MFilesAPI.IVault.CurrentLoggedInUserID {get}` | Candidate authenticated vault-user identity; map its login with the reflected association method. | Not verified at runtime. |
+| Read current human name | `System.String MFilesAPI.ILoginAccount.FullName {get;set}` | Use the getter for the prefix and journal-name checks. Do not change the Full name. | Not verified at runtime. |
+
+Neither account interface exposes a `Disabled` property.
+Both expose read/write Boolean `Enabled`.
+The normalized disabled value is the inverse of a known Boolean enabled value.
+Unknown state remains unknown.
+
+The exact user persistence method is `ModifyUserAccount`, not `UpdateUserAccount`.
+The earlier design's search for update-named methods missed this candidate.
+The corrected finding does not authorize general blueprint `Update`.
+Required rights, whole-object save effects, field preservation, and persistence remain Not verified at runtime.
+
+##### Required behavior questions
+
+| Required question | Offline conclusion |
+|---|---|
+| Must the login stay enabled to disable a vault user? | The flags and operations are separate. No runtime precondition is established by metadata. Not verified at runtime. |
+| Can the user be disabled while the login stays enabled? | Required target state when another enabled user uses the login. Persistence and access effects are Not verified at runtime. |
+| Does login disable affect other vaults? | The target treats the login as server-wide, as Harry specifies. Session termination and cross-vault enforcement are Not verified at runtime. |
+| What does the current evidence reader return for disabled objects? | Source inspection confirms no disabled field. If enumeration returns the object, evidence records existence and names without disabled state. |
+| Does enumeration return disabled objects? | Not verified at runtime. Absence from a list cannot prove deletion or justify recreation. |
+
+The current real adapter reads raw account collections.
+Its snapshot adapter drops `Enabled`.
+[Get-ProvisioningSnapshot](../scripts/lib/provisioning-apply.ps1) does not restore that field.
+[New-ProvisioningEvidence](../scripts/lib/provisioning-live.ps1) does not record disabled state.
+The planner inventory also omits that state.
+No current evidence record can prove that a returned account is disabled.
+
+##### Disable rollback design
+
+| Area | Target rule |
+|---|---|
+| Ownership | Require journal Boolean `bridgeCreated`, `priorAbsence`, and `rollbackOwned`, plus a creation entry. |
+| Names | Check the journal person name, journal login Full name, and matching current Full name for `ZZ_SPIKE_`. |
+| Operator | Protect Harry's own user and login explicitly. Unknown authenticated-operator protection prevents modification. |
+| Order | Disable and verify the vault user before modifying the login. |
+| User references | Keep audit, object, permission, and workflow references. Do not require dependency absence for user disable. |
+| Server scope | Disable an enabled login only when no other enabled vault user uses it. |
+| Unknown server use | Keep an enabled login enabled and report why. |
+| Already disabled | Give `W_ALREADY_DISABLED`, count as done, and make no state change. |
+| Writes | Read the full object, change only `Enabled`, submit the modify call, and verify persisted state. |
+| No deletion | No user/login remove method, delete fallback, undelete call, or automatic re-enable. |
+| General updates | Keep blueprint `Update`, roles, and permissions outside this design. |
+
+The operator candidate identifies the current vault caller.
+A different authenticated server identity also needs protection.
+No operator identity is guessed or read from protected storage.
+Unknown ownership, identity, state, or operator protection keeps the account unchanged.
+
+##### Server-wide login decision
+
+| Check result | Login action | Report |
+|---|---|---|
+| Target user is verified disabled; no other enabled user uses the owned login | Disable the login and verify the saved state. | `disabled`. |
+| Another enabled vault user uses the login | Keep an enabled login enabled. | `E_IN_USE`; reason `otherEnabledVaultUser`. |
+| A vault is inaccessible, offline, omitted, or unreadable | Keep an enabled login enabled. | `E_IN_USE`; reason `loginUseUnknown`. |
+| User enumeration or enabled state is incomplete | Keep an enabled login enabled. | `E_IN_USE`; reason `loginUseUnknown`. |
+| Target user disable is unverified | Do not modify the login. | Failure reason and the observed login state. |
+| Owned login is already disabled | Make no change. Do not re-enable it. | `W_ALREADY_DISABLED`; count as done. |
+
+The check covers other users in `testVault` and all relevant server vaults.
+Exclude only the exact resolved target user in the exact target vault.
+A list of online vaults is insufficient.
+Other-vault reads need separate execution authorization.
+Never bring another vault online or change another vault to complete a check.
+No dependency proof is needed to preserve an already-disabled login without a write.
+Disabling a server login can also block later activation of other currently disabled users.
+
+##### Journal and idempotency
+
+Record `rollbackStatus = disabled` and `disabledAt` after verified completion.
+Preserve the entries and original ownership, identity, and creation evidence.
+Never set `removedAt` or mark a disabled identity removed.
+Preserve an existing `disabledAt` on retry.
+For an already-disabled account, the timestamp records the first verified disabled observation, not an outside actor's modification time.
+Record `disabled` or `alreadyDisabled` as the outcome and whether the attempt changed the flag.
+Persist the user result before attempting the login.
+Stop further changes if journal persistence fails.
+Missing objects are readback failures, not successful disable operations.
+A blocked login leaves a partial rollback.
+No operation re-enables an account.
+
+##### Final readback and evidence comparison
+
+Readback requires both owned identities to exist and be disabled.
+The user ID and login association stay unchanged.
+Add `disabled` to every snapshot and evidence normalization layer.
+Read user and login flags independently.
+Do not infer a user's state from the server login.
+
+| Object or field | Final comparison |
+|---|---|
+| Pre-existing objects, including disabled flags | `matched` only when baseline fields match. |
+| Each owned journaled identity with verified disable completion | `disabledByBridge`; include outcome and whether a write occurred. |
+| An owned identity already disabled without a new write | `disabledByBridge` is the expected rollback classification; also report `alreadyDisabled` and `changed = false`. |
+| A missing, enabled, ambiguous, or renamed target | An explicit difference or unknown result; never `disabledByBridge`. |
+| An unrelated addition or state change | An unexplained difference that fails comparison. |
+
+The classification does not claim that the bridge caused an earlier external disable.
+The change flag and outcome retain that distinction.
+Counts remain above the pre-apply baseline because disabled identities still exist.
+Validate those count differences against the exact owned retained set.
+Do not hide unrelated count or metadata changes.
+Do not ignore every disabled object or every spike-prefixed object.
+
+Legacy evidence lacks disabled fields.
+Keep that evidence unchanged.
+Report missing historical field coverage as Not verified.
+A new before-rollback snapshot cannot prove a missing pre-apply value.
+
+##### Plan behavior
+
+An existing disabled login remains `Skip`.
+An existing disabled vault user with the correct association remains `Skip`.
+Each affected item gets `W_EXISTING_DISABLED`.
+The warning states that the bridge does not re-enable accounts and access is not ready.
+Preserve name, collision, association, and ambiguity failures.
+An unknown state is a read error.
+Lookup must include disabled identities.
+Incomplete lookup must not infer absence or produce `Create`.
+No blueprint field silently requests enablement.
+
+##### Decisions and reasons
+
+| Decision | Reason |
+|---|---|
+| Limit step 9e to reflection and design. | Tasks A and B request no implementation. |
+| Keep both enabled flags independent. | A disabled vault user can require an enabled shared login in the target design. |
+| Require other-enabled-user coverage only before an enabled login changes. | Preserving an already-disabled account needs no new access removal or re-enable. |
+| Keep stable journal entries and original evidence. | Disable preserves identity and audit references. |
+| Distinguish an already-disabled observation from a bridge write. | A successful idempotent result must not invent modification history. |
+| Reject absent disabled accounts as proof of absence. | Enumeration inclusion is Not verified at runtime. |
+| Preserve CRLF with a formatting-only pass. | The original design has CRLF line endings and no BOM. |
+| Keep current source and tests unchanged. | Runtime behavior and existing-test changes need separate authorization. |
+
+#### Exact commands and checks
+
+Harry has no required command for this step.
+The assistant runs offline reflection through `System.Reflection.Assembly.LoadFrom` and metadata inspection.
+No member is invoked on a COM account, server, or vault.
+The assistant runs the following existing check after the design edit and formatting.
+
+```powershell
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+```
+
+The scoped whitespace check is:
+
+```powershell
+git --no-pager diff --check -- .\docs\ACME-FEATURES-DESIGN.md .\docs\PROGRESS.md
+```
+
+Line-ending validation reads only the design file bytes.
+The check finds 1223 CRLF line endings, zero bare LF, and no UTF-8 BOM.
+No runtime gate or canonical baseline run is needed for this documentation-only step.
+Canonical output compatibility is Not verified in step 9e.
+
+#### Confirmed
+
+- Both account types expose Boolean `Enabled` getters and setters.
+- `ModifyUserAccount` and server `ModifyLoginAccount` exist with the reflected signatures.
+- Neither account interface exposes a `Disabled` property.
+- The current source readers omit disabled state.
+- The design records all requested disable, journal, readback, evidence, and planning rules.
+- The design retains CRLF and no BOM.
+- ASCII and scoped whitespace checks pass.
+- No source, test, or production guard changes.
+- Maturity stays Level 2.
+
+#### Blockers
+
+The current runtime is still delete-based and does not implement this design.
+The existing real dependency adapter continues to block live identity deletion.
+Do not use the older rollback instructions to attempt disable behavior.
+
+[PRD section 10 rule 8](./PRD.md#10-safety-and-operating-rules) still prohibits changing server logins.
+D55(f) and D58 retain the earlier identity rollback wording.
+The PRD remains authoritative.
+This design records the difference but does not override the PRD.
+No implementation proceeds until Harry resolves the governing-rule difference.
+The assistant does not edit the PRD, architecture, or shared rules.
+
+Complete enabled-user visibility across vaults remains unproved.
+An inaccessible vault must keep an enabled login enabled.
+Actual account state persistence and access effects remain unproved.
+
+#### Not verified
+
+- Whether either modify operation persists the flag on the installed M-Files server.
+- Whether user disable requires the associated login to remain enabled.
+- Disabled-user and disabled-login inclusion in lists, searches, and direct reads.
+- User ID stability and audit-history preservation after API modification.
+- Required modification permissions and preservation of unrelated fields.
+- Other-vault enabled-user visibility and complete vault enumeration.
+- Immediate session termination or continuing-session access after disable.
+- Concurrent changes between the final check and modification.
+- Actual current user, login, journal, evidence, or operator identities.
+- Any live state, approval, readback, or rollback.
+- Full ASD-STE100 compliance. No approved-word-list check runs.
+
+#### Not done
+
+- No vault or server connection.
+- No production bridge command.
+- No approval file created, read, changed, or generated temporarily.
+- No real repository `local\` content read, listed, opened, or changed.
+- No file under `docs\_attempts\` or matching `docs\d58-step7-*` opened or changed.
+- No source implementation, new test, existing-test edit, or gate change.
+- No runtime suite, baseline capture, or canonical comparison.
+- No PRD, architecture, or `CLAUDE.md` edit.
+- No frozen reference change.
+- No commit, push, or `git add`.
+- No account deletion, disable, enable, modification, or manual cleanup.
+- No maturity increase or checklist change.
+
+#### Needs approval
+
+Reflection and design are complete.
+Implementation remains a separate step.
+Harry must resolve the governing server-login rule before implementation can modify an owned login.
+Any required existing-test change needs Harry's separate permission before an edit.
+No live procedure or execution approval is requested by this report.
+
+### Report: D58 step 9e implementation, 2026-11-17 13:12:22 -05:00
+
+#### Harry action needed
+
+NONE until Claude supplies the new plan ID.
+The new blueprint is checked offline, not planned.
+The command templates below are deferred.
+Do not run a template with the placeholder unchanged.
+Do not repeat the old plan's rollback.
+
+#### Step D58.9e: Disable-based person rollback
+
+Maturity stays **Level 2**.
+Harry decides maturity.
+The report time comes from the host clock.
+Harry approves narrowly scoped test and governing-rule amendments in chat.
+That decision does not approve any live execution.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | New disable engine and live routing | PASS | Real dispatcher, apply engine, approval statements, and new rollback wrapper run with mock M-Files operations. |
+| 2 | Disable order and journal checkpoint | PASS | User disable and persisted completion precede login disable. A checkpoint failure stops login modification. |
+| 3 | Ownership, names, operator, and unknown state | PASS | Negative cases make no unauthorized modification. Duplicate person associations fail closed. |
+| 4 | Server-wide login checks | PASS | Other enabled users and unknown coverage keep the login enabled. Fake-object checks execute the real cross-vault reader. |
+| 5 | Offline vault protection | PASS | The real reader rejects a vault absent from the online list before connecting to that vault. |
+| 6 | Idempotency and retained entries | PASS | `W_ALREADY_DISABLED`, preserved first-observation time, and two retained entries without removal markers. |
+| 7 | Readback and evidence | PASS | Both disabled identities remain present. Evidence classifies owned identities and compares pre-existing records. |
+| 8 | Existing disabled plan matches | PASS | Login and vault user remain `skip`; each gives `W_EXISTING_DISABLED`. |
+| 9 | New test | PASS | 30 scenarios; 360 checks. Additional checks exercise real adapter wrappers with fake objects. |
+| 10 | Combined gate | PASS | Step 4, 5, 7, 8, 8b, 8b2, 9a, 9b, 9c, 9d, and 9e tests pass. |
+| 11 | Canonical checker | PASS | 22 baseline files; 22 current files; 22 byte-identical; zero differences. |
+| 12 | Canonical planner | PASS | 20 baseline files; 20 current files; 20 byte-identical; zero differences. |
+| 13 | New spike blueprint | PASS | Offline checker returns `ok: true`, with no errors or warnings. No plan is made for this blueprint. |
+| 14 | ASCII and whitespace | PASS | ASCII checks return `OK` after edits. Scoped tracked and new-source whitespace checks pass. |
+| 15 | Design line endings | PASS | 1226 CRLF line endings; zero bare LF; no UTF-8 BOM. |
+| 16 | Live API behavior | NOT RUN | No server or vault connection. No real approval file is accessed. |
+
+#### Changes made
+
+| File | Change in this step |
+|---|---|
+| [CLAUDE.md](../CLAUDE.md) | Add the approved D61 exception and prohibit user/login deletion. |
+| [PRD.md](./PRD.md) | Add the approved narrow D61 amendment. Keep execution approval, ownership, and operator protection. |
+| [provisioning-disable.ps1](../scripts/lib/provisioning-disable.ps1) | Add disable recovery, disabled readback, and journal-aware evidence comparison. |
+| [provisioning-real-adapter.ps1](../scripts/lib/provisioning-real-adapter.ps1) | Add the disable pair, operator reader, server-wide use reader, and disabled snapshots. Make real user/login deletion fail closed. |
+| [provisioning-apply.ps1](../scripts/lib/provisioning-apply.ps1) | Preserve optional Boolean disabled fields through snapshot normalization. |
+| [provisioning-live.ps1](../scripts/lib/provisioning-live.ps1) | Preserve disabled evidence fields. Select the new comparator only for disable rollback evidence. |
+| [bridge-apply.ps1](../scripts/bridge-apply.ps1) | Wire live person rollback to disable. Persist each completion before the next write. Select disabled readback after disable completion. |
+| [bridge-approve.ps1](../scripts/bridge-approve.ps1) | Describe the new operation as disable. Exclude completed disabled entries from the pending listing. |
+| [bridge-plan.ps1](../scripts/bridge-plan.ps1) | Read account enabled state for provisioning inventory. Warn on existing disabled matches without re-enabling them. |
+| [test-d58-step8b2.ps1](../scripts/spikes/test-d58-step8b2.ps1) | Pin the historical rollback fixture to the retained legacy wrapper. Assertions stay unchanged. |
+| [test-d58-step9a.ps1](../scripts/spikes/test-d58-step9a.ps1) | Pin historical delete recovery coverage to the legacy wrapper. Assertions stay unchanged. |
+| [test-d58-step9b.ps1](../scripts/spikes/test-d58-step9b.ps1) | Pin historical delete recovery coverage to the legacy wrapper. Assertions stay unchanged. |
+| [test-d58-step9c.ps1](../scripts/spikes/test-d58-step9c.ps1) | Add Boolean `Enabled` fields to two raw inventory fixtures. Assertions stay unchanged. |
+| [test-d58-step9e.ps1](../scripts/spikes/test-d58-step9e.ps1) | Add new disable integration tests and real-adapter fake-object checks. Restore the actual live disable wrapper after legacy fixture imports. |
+| [run-gate.ps1](../scripts/spikes/run-gate.ps1) | Add package `d58-step9e`, predecessor suites, and parsing of the new engine and real adapter. |
+| [provision-one-person-2.json](../blueprints/spikes/provision-one-person-2.json) | Add `ZZ_SPIKE_Jordan Ellis` with the delegated design approval block. |
+| [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md) | Record offline implementation, the approved rule amendment, disable outcomes, test boundaries, and the changed rollback maturity criterion. Preserve CRLF. |
+| [skills.md](./skills.md) | Add one lesson: disable M-Files users, never delete them, to preserve IDs and audit history. |
+| [PROGRESS.md](./PROGRESS.md) | Append this full implementation report as the last entry. |
+
+The new blueprint keeps `design: true`, `approvedBy: Harry`, and date `2026-11-17`.
+No identifier or credential is added to that blueprint.
+The existing spike blueprint supplies the real planner fixture for the new integration test.
+The new Jordan Ellis blueprint is not used to make any plan.
+
+| Chain link | Status | Maturity |
+|---|---|---|
+| Person rollback | Disable implementation passes offline tests; live behavior remains Not verified. | Level 2 |
+
+##### Decisions and reasons
+
+| Decision | Reason |
+|---|---|
+| Add a separate engine; retain the old delete engine unchanged. | Preserve legacy regression behavior without exposing deletion through the live route. |
+| Rename the old live wrapper for explicit legacy fixtures. | Existing integration assertions require deletion. Harry approves narrow test changes, not weakened assertions. |
+| Keep the old step 9d test unchanged. | Its imported legacy fixture retains delete-only coverage. The new test covers the actual disable route. |
+| Resolve the person by current name and association before checking the journal ID. | Avoid ID-only selection and reject ambiguous person associations. |
+| Read both complete and online vault lists. | An offline vault must block login disable without an attempted connection to that vault. |
+| Check all returned users' own Boolean enabled state. | A login's enabled state cannot prove another vault user's state. |
+| Require an empty, complete other-enabled-user result. | Missing fields, null arrays, string booleans, and read errors are not absence proofs. |
+| Keep `partiallyRolledBack`. | The existing label remains unchanged. New per-entry outcomes are `disabled` and `alreadyDisabled`. |
+| Keep first verified `disabledAt` on retry. | An idempotent retry must not invent a new disable time. |
+| Stop login modification after a journal checkpoint failure. | A user result must be durable before the next identity changes. |
+| Persist `rollbackOperation = disable`, including blocked attempts. | Later readback must verify disable completion, not report the unchanged creation state as success. |
+| Do not re-enable after an uncertain modify result. | Automatic reversal would violate the no-enable rule and can restore access. Report saved state as unverified. |
+| Compare explicit owned-record fields, not copies of final records. | An unrelated field change must not become an accepted expected value. |
+| Compare pre-existing records separately from owned retained identities. | Disabled identities are expected additions, not unexplained baseline differences. |
+
+The real user/login delete methods throw closed-guard errors before any native remove call.
+The new engine has no delete fallback.
+No live dispatcher selects the legacy person-delete wrapper.
+Group and membership recovery remain outside this new engine.
+The default production guard stays closed.
+
+#### Reflection results
+
+The earlier step 9e reflection report contains the complete metadata table.
+The implementation uses the reflected members below.
+Metadata inspection does not prove runtime persistence or access effects.
+
+| Member | Exact signature or property | Runtime status |
+|---|---|---|
+| User state | `System.Boolean IUserAccount.Enabled { get; set; }` | Not verified at runtime. |
+| Save user | `System.Void IVaultUserOperations.ModifyUserAccount(MFilesAPI.UserAccount User)` | Not verified at runtime. |
+| Login state | `System.Boolean ILoginAccount.Enabled { get; set; }` | Not verified at runtime. |
+| Save login | `System.Void IServerLoginAccountOperations.ModifyLoginAccount(MFilesAPI.LoginAccount LoginAccount)` | Not verified at runtime. |
+| Read users | `MFilesAPI.UserAccounts IVaultUserOperations.GetUserAccounts()` | Disabled-object inclusion is Not verified at runtime. |
+| Read association | `MFilesAPI.LoginAccount IVaultUserOperations.GetLoginAccountOfUser(System.Int32 UserID)` | Not verified at runtime. |
+| Read logins | `MFilesAPI.LoginAccounts IServerLoginAccountOperations.GetLoginAccounts()` | Disabled-object inclusion is Not verified at runtime. |
+| Read vault coverage | `MFilesAPI.VaultsOnServer IMFilesServerApplication.GetVaults()` | Completeness is Not verified at runtime. |
+| Read online coverage | `MFilesAPI.VaultsOnServer IMFilesServerApplication.GetOnlineVaults()` | Coverage is Not verified at runtime. |
+| Read another vault | `MFilesAPI.Vault IMFilesServerApplication.LogInToVault(System.String VaultGUID)` | Not verified at runtime. |
+| Protect operator | `System.Int32 IVault.CurrentLoggedInUserID { get; }` | Server/vault identity correspondence is Not verified at runtime. |
+
+The account objects expose `Enabled`, not `Disabled`.
+The implementation sets only `Enabled = false` and submits the loaded account object.
+No role, license, association, name, or permission change is requested by the disable pair.
+Whole-object save effects remain Not verified at runtime.
+
+#### Test boundaries
+
+Each row names a mocked boundary and the real code that did not run against M-Files.
+No offline result establishes live readiness.
+
+| Boundary | Code that runs offline | Real behavior not run |
+|---|---|---|
+| Planner inventory and vault identity | Production person/security planning blocks and fingerprint logic; real original spike blueprint; injected inventory and fake vault properties. | Live inventory enumeration, real metadata version, target access, and disabled-account inclusion. |
+| Native approval transport | Production approval statements and named argument builder. Guarded invocation binds the real parameter block on a temporary stub. The bound call then enters the real dispatcher. | Production bridge scripts are not launched against a vault. Native verify/status child-process transport is replaced. |
+| Console input and host state | Actual guard validation and scope cleanup with mock console checks and typed answers. | Physical interactive-console behavior, Harry's answers, and operator presence. |
+| Vault connection, counts, and verification | Injected connection, fixed counts, and mock verification responses. | Authentication, server connection, real counts, current fingerprint verification, and live target checks. |
+| Apply API adapter | Real provisioning apply engine creates its journal from the real plan; memory adapters add the two objects. | Native account construction, login creation, user creation, credential acceptance, and server persistence. |
+| Disable and recovery adapters | Real live disable wrapper, new disable engine, and disabled readback operate on memory inventories. Delete mocks throw and count attempted calls. | Native account reads, modify persistence, operator resolution, and live cross-vault visibility. |
+| Real adapter member calls | Real modify wrappers, disabled snapshot normalization, operator mapping, and cross-vault reader run against fake objects with matching methods. | COM marshaling, native modify calls, required rights, actual disabled enumeration, session effects, and complete server visibility. |
+| Plan and journal storage | Storage reads return unredacted in-memory fixtures. Redacted files and real checksums use an isolated temporary directory. | Production plan/journal storage and all real repository `local\` content. |
+| Approval storage | Real approval creation, consumption, checksum binding, and expiry fields use temporary mock approvals under the gate's existing exception. | Real approval files are not created, read, changed, or consumed. |
+| Evidence storage | Real attempt naming, newest-file lookup, snapshot normalization, and evidence comparison use temporary files. | No real run record, old evidence file, or protected step 7 document is opened or changed. |
+
+The storage fixtures never persist the runtime identifier or calculated temporary value.
+The new test checks approval output, apply output, rollback output, and every temporary file for that value.
+Each temporary test directory is removed in `finally`.
+The gate retains its existing offline-only exceptions.
+
+#### Exact validation commands
+
+The final combined gate command is:
+
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step9e
+```
+
+Final capture: `scripts\spikes\baselines\d58-step9e-gate-4`.
+Earlier gate runs also pass.
+Raw timestamped outputs are not compared.
+The explicit final byte comparison is:
+
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\compare-baseline.ps1 -Baseline wp0-run-2 -Current d58-step9e-gate-4
+```
+
+```text
+canonical: baseline=22; current=22; identical=22; different=0
+plan-canonical: baseline=20; current=20; identical=20; different=0
+```
+
+The targeted new test and offline checker commands are:
+
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step9e.ps1
+pwsh -NoProfile -File .\scripts\bridge-check.ps1 -BlueprintPath .\blueprints\spikes\provision-one-person-2.json -Json
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+```
+
+The checker returns `ok: true`, empty errors, and empty warnings.
+The new test reports 30 scenarios and 360 checks.
+ASCII checks run after each edit batch and after design line-ending normalization.
+Scoped `git diff --check` and explicit new-source whitespace checks pass.
+Git reports line-ending conversion warnings for some Markdown files; no whitespace error is reported.
+
+#### Deferred command templates for Harry
+
+**Do not run these commands now.**
+Claude must first obtain Harry's Admin-online confirmation and supply the new plan ID in a separately authorized step.
+This implementation step does not authorize or run that plan.
+Use `PLAN_ID_APPLY` only as a placeholder for the new supplied plan ID.
+Use an interactive PowerShell 7 console at the repository root.
+Confirm M-Files Admin is online before each connected command.
+Stop if any command fails or reports an unexpected result.
+Do not apply the second plan.
+
+Run each approval and its apply back to back.
+Approval is single-use and valid for 15 minutes.
+Do not pause to paste the approval output before its apply.
+Rollback can read enabled-user use in other online vaults; it must not change those vaults.
+
+1. Approve the new apply.
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId PLAN_ID_APPLY
+```
+
+Type `testVault` at the approval prompt.
+Keep the approval result for the step 2 paste.
+
+2. Apply the approved plan.
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId PLAN_ID_APPLY -Apply -ApprovalFile .\local\approvals\PLAN_ID_APPLY.apply.json -OpenProvisioningGuard -Json
+```
+
+Type `testVault` at the provisioning guard.
+Answer `yes` to design approval only if Harry has approved the Stop B design.
+Answer `yes` to Admin-online only when Admin is online.
+Paste the approval result and apply JSON, including status, created counts, and evidence filename.
+Do not paste any login identifier or calculated value.
+
+3. Read back the applied person.
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback PLAN_ID_APPLY -OpenProvisioningGuard -Json
+```
+
+Type `testVault` at the guard.
+Paste the JSON with the two account readback results and association result.
+
+4. Make the second, read-only plan check.
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath .\blueprints\spikes\provision-one-person-2.json -Json
+```
+
+No typed answer is required.
+Paste only the plan ID, success status, action counts, warnings, and the two `skip` actions.
+Omit identifier and calculated-value fields.
+Do not approve or apply this second plan.
+Continue to use the original `PLAN_ID_APPLY` for rollback.
+
+5. Approve disable rollback of the original new apply.
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId PLAN_ID_APPLY -Rollback -OpenProvisioningGuard
+```
+
+Type `testVault` at the guard and approval prompts.
+Check that the request says `would disable`.
+Keep the approval result for the step 6 paste.
+
+6. Disable the journal-owned person.
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback PLAN_ID_APPLY -Apply -ApprovalFile .\local\approvals\PLAN_ID_APPLY.rollback.json -OpenProvisioningGuard -Json
+```
+
+Type `testVault` at the guard.
+Paste the approval result and rollback JSON.
+Include per-entry outcomes, warnings, errors, counts, and the evidence comparison.
+Expected complete outcomes are `disabled` or `alreadyDisabled`, not removal.
+An unknown use check must keep the login enabled and explain why.
+
+7. Read back the disabled person.
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback PLAN_ID_APPLY -OpenProvisioningGuard -Json
+```
+
+Type `testVault` at the guard.
+Paste the JSON showing both accounts still exist and are disabled.
+Do not paste approval-file or journal contents.
+
+#### Confirmed
+
+- The new disable route passes 30 offline scenarios and 360 checks.
+- User completion is saved before login modification.
+- Unknown user state, login use, or operator identity blocks the relevant modification.
+- Other enabled users keep the login enabled.
+- Real adapter wrappers call modify methods with `Enabled = false` on fake objects.
+- Real delete wrappers fail closed without calling fake native remove methods.
+- Journal entries retain ownership and identity, with disable status and observation time.
+- Disabled readback and final evidence classification pass with mock inventories.
+- Existing disabled matches remain `skip` and report `W_EXISTING_DISABLED`.
+- All requested predecessor suites pass.
+- Canonical checker 22/22 and planner 20/20 remain byte-identical to `wp0-run-2`.
+- The new blueprint passes offline checking and is not planned.
+- Design CRLF and script ASCII checks pass.
+- Maturity stays Level 2.
+
+#### Blockers
+
+No offline implementation blocker remains.
+Actual API persistence, disabled enumeration, and complete enabled-user coverage still require the separate live proof.
+The production provisioning guard remains closed by default.
+
+#### Not verified
+
+- Actual modify persistence, required rights, and preservation of unrelated fields.
+- Whether a user disable requires an enabled login.
+- Disabled-object inclusion in the installed server's lists.
+- Complete vault visibility under the real authentication context.
+- Correspondence between the authenticated server identity and vault operator mapping.
+- User ID stability and audit-history retention after native modification.
+- Active-session termination and access effects in other vaults.
+- Concurrent changes between the last check and modification.
+- Historical disabled state where older evidence omits that field.
+- Live apply, disabled readback, rollback, and final comparison for the new person.
+- Full ASD-STE100 compliance; no approved-word-list check runs.
+
+#### Not done
+
+- No server or vault connection by the assistant.
+- No connected bridge command or production apply, approve, or rollback invocation.
+- The gate uses permitted invalid offline planner fixtures and temporary mock approvals.
+- No real approval file created, read, changed, or consumed.
+- No real repository `local\` content read, listed, opened, or changed.
+- No protected `docs\_attempts\` or `docs\d58-step7-*` file opened or changed.
+- No architecture change or unrelated governing-rule amendment.
+- No existing test assertion change.
+- No legacy delete-engine implementation change.
+- No user or login deletion, enabling, or native modification.
+- No frozen reference change, commit, push, or `git add`.
+- No maturity increase or checklist acceptance.
+
+#### Needs approval
+
+No further offline approval is needed for this implementation.
+Harry's narrow rule and fixture amendments are recorded above.
+Live execution still requires the separate plan, Admin-online confirmation, and deliberate console approvals.
+
+### Report: D58 step 9e live prerequisite, plan fails with E_API Not found, 2026-11-17 13:49 -05:00 (Claude)
+
+#### Changes made
+- None. Read-only plan only. No approval, no write.
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| Gate folders d58-step9e-gate to gate-4 vs wp0-run-2 | Canonical 22 of 22 and plan-canonical 20 of 20 identical in all four. Confirmed by Claude. |
+| PRD section 4.8 (D61) and CLAUDE.md rule 7 edits | Read by Claude. Harry confirmed "Approved" at 13:49. Numbering note: D61 was earlier the label of the platform coverage addendum. Harry to confirm no collision. |
+| Admin online | Harry confirmed at 13:49. |
+| `bridge_plan` on `blueprints\spikes\provision-one-person-2.json` | ok false. E_API "Not found" (M-Files 0x8004000B) from a vault user operation that reads the login of a user (CoVaultUserOperations, RPCLoginsAdmin). The raw error text holds an encoded blob and is not copied here. |
+| Probable cause (not verified) | Step 9e added a read of the login of every vault user for the disabled-state inventory. A vault user with no login (detached user ID) makes that read return Not found. A likely source is the old ZZ_SPIKE_Morgan Wexler user after manual cleanup. Harry has not yet stated what he did. |
+
+#### Blockers
+- Planner must tolerate a user with no login (detached) without failing.
+
+#### Not verified
+- Which user triggers the error. The state of the old test objects.
+
+#### Needs approval
+- None. Copilot step 9f.
+
+### Report: D58 step 9f, 2026-11-17 14:07:55 -05:00
+
+#### Harry action needed
+
+NONE for this offline fix.
+No connected command is run or requested by this report.
+
+#### Step D58.9f: Detached vault-user association reads
+
+Maturity stays **Level 2**.
+The report time comes from the host clock.
+Harry decides maturity.
+
+Observed live failure, supplied by Harry: a vault-user login read returns M-Files HRESULT `0x8004000B`.
+The encoded error text is not copied.
+Source inspection confirms the step 9e provisioning inventory reads every user's login without handling that condition.
+The old provisioning branch reads each association twice.
+The new branch reads each association once.
+The actual detached user's identity remains Not verified.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Original failure path | PASS | Source confirms unconditional per-user login reads in the provisioning inventory. |
+| 2 | HRESULT classification | PASS | Wrapped COM exceptions identify `0x8004000B`. Matching message text alone does not. |
+| 3 | Other failures | PASS | Another HRESULT and a null result without that HRESULT still fail the read. |
+| 4 | Planner inventory and warnings | PASS | Real inventory function runs against fake API objects. Detached users remain visible with null associations. |
+| 5 | Name conflict | PASS | The real security block refuses the whole plan with `E_VAULT_USER_NAME_CONFLICT`. |
+| 6 | Calculated-name case | PASS | A detached display name alone does not reserve a login or satisfy an association. |
+| 7 | Warning limits | PASS | One warning per user; maximum ten warnings. Messages use display names, not user IDs. |
+| 8 | Evidence and mixed inventories | PASS | Detached flags survive both snapshot layers and evidence normalization. Linked users remain present. |
+| 9 | Recovery protection | PASS | Both recovery paths keep detached users. Readback reports mismatches with detached flags. |
+| 10 | Login-use coverage | PASS | Detached users do not count as users of a login. Other association errors cannot prove clear use. |
+| 11 | New focused test | PASS | 29 checks; fake API operations; no approval or fixture-storage files. |
+| 12 | Existing step 4 tests | PASS | Unchanged in-memory apply tests pass. |
+| 13 | Existing step 5 tests | PASS | Unchanged in-memory recovery tests pass. |
+| 14 | Syntax and ASCII | PASS | Ten changed scripts parse. ASCII checks return `OK` after edits. |
+| 15 | Full combined gate and canonical capture | NOT RUN | The combined gate creates mock approvals. Current limits do not permit approval-file operations. |
+| 16 | Live planner retry | NOT RUN | No server or vault connection is permitted. |
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| [user-association.ps1](../scripts/lib/user-association.ps1) | Add shared HRESULT classification, association reads, detached display-name resolution, and user inventory normalization. |
+| [_mfiles-common.ps1](../scripts/_mfiles-common.ps1) | Load the shared association helper for planner use. |
+| [bridge-plan.ps1](../scripts/bridge-plan.ps1) | Remove duplicate association reads. Warn about detached users. Refuse person-name conflicts before creating a plan. |
+| [provisioning-real-adapter.ps1](../scripts/lib/provisioning-real-adapter.ps1) | Use the shared reader for inventory, operator, and cross-vault association reads. Reject direct detached-user disable calls. |
+| [provisioning-apply.ps1](../scripts/lib/provisioning-apply.ps1) | Preserve detached snapshots. Mark detached creation readback as partial and not rollback-owned. |
+| [provisioning-live.ps1](../scripts/lib/provisioning-live.ps1) | Preserve detached state and null association in user evidence. |
+| [provisioning-disable.ps1](../scripts/lib/provisioning-disable.ps1) | Skip unrelated detached users. Keep detached targets. Report detached mismatches and exclude detached records from owned evidence classification. |
+| [provisioning-recovery.ps1](../scripts/lib/provisioning-recovery.ps1) | Preserve detached flags in creation readback. Block detached targets in legacy recovery. |
+| [bridge-apply.ps1](../scripts/bridge-apply.ps1) | Preserve detached flags and null associations in public recovery items. |
+| [test-d58-step9f.ps1](../scripts/spikes/test-d58-step9f.ps1) | Add 29 focused offline checks with wrapped COM exceptions and fake API objects. |
+| [BLUEPRINT.md](./BLUEPRINT.md) | Document warning limits, name conflicts, association rules, and detached-user protection. |
+| [PROGRESS.md](./PROGRESS.md) | Append this full report as the last entry. |
+
+No existing test is edited.
+No production guard is opened.
+Real user and login deletion remain disabled.
+The new shared helper is loaded by the libraries that use it.
+No account name, credential, or encoded error text is added to the report.
+
+##### Decisions and reasons
+
+| Case | Decision | Reason |
+|---|---|---|
+| Association read returns `0x8004000B` | Retain the user with `detached = true` and `association = null`. | A missing login does not remove the vault user. |
+| Display name for a detached user | Read the name from `GetUserList()`. | `UserAccount` has no reflected Full name property. Do not invent a name from the deleted login. |
+| Missing or ambiguous display name | Fail the inventory explicitly. | Unknown names cannot safely support duplicate-name checks. |
+| Other HRESULT | Propagate the failure. | An access or transport error does not prove detachment. |
+| Null result without the HRESULT | Keep the read failed or incomplete. | Missing data is not a successful Not found response. |
+| Detached name equals the person's full name, ignoring case | Return `E_VAULT_USER_NAME_CONFLICT` and refuse the whole plan. | Create must not duplicate a vault-user name. |
+| Detached name equals only the calculated login | Follow existing server-login and person-name rules. | A display name is not a login association or server-login reservation. |
+| Detached name appears as an existing group-member candidate | Do not resolve a new declared member to that detached user. | The name cannot supply the requested person's login association. |
+| Detached user appears during another user's disable | Skip the detached candidate. | An unrelated detached user must not block a verified owned-user operation. |
+| Journal claims ownership of a detached target | Keep the user and report detached state. | Journal ownership cannot authorize a detached-user modification. |
+| Detached user appears in login-use coverage | Exclude it from login-use counts. | There is no login association to count. |
+| Existing detached baseline remains unchanged | Compare it as matched baseline evidence. | Detachment is recorded state, not an unexplained difference. |
+
+The planner warning code is `W_DETACHED_USER_PRESENT`.
+Warnings use the vault user's display name only.
+Each inventory emits at most ten detached-user warnings.
+The warning set is deduplicated by the enumerated user identity.
+No guessed user ID or login name is used for lookup.
+The existing enumerated user ID joins the association and display-name records.
+
+#### Reflection results
+
+Reflection loads the repository Interop DLL without activating a server or vault.
+The reflected account interface has no Full name property.
+Every runtime effect below remains **Not verified at runtime**.
+
+| Member | Exact reflected signature or property | Use |
+|---|---|---|
+| User inventory | `MFilesAPI.UserAccounts IVaultUserOperations.GetUserAccounts()` | Enumerate current account records. |
+| User association | `MFilesAPI.LoginAccount IVaultUserOperations.GetLoginAccountOfUser(System.Int32)` | Read an enumerated user's login. |
+| User display names | `MFilesAPI.KeyNamePairs IVaultUserOperations.GetUserList()` | Recover the detached user's display name. |
+| Display-name key | `System.Int32 IKeyNamePair.Key { get; }` | Join the name record to an enumerated user. |
+| Display name | `System.String IKeyNamePair.Name { get; }` | Read the existing vault-user display name. |
+| User identity | `System.Int32 IUserAccount.ID` | Check enumerated identity consistency. |
+| User state | `System.Boolean IUserAccount.Enabled` | Preserve disabled state independently of association state. |
+
+HRESULT classification uses the numeric exception code, including wrapped inner exceptions.
+A different COM HRESULT is not reclassified through a matching error message.
+The tests trigger real PowerShell method-call exception wrapping on fake API objects.
+
+#### Related-object read audit
+
+The audit covers production bridge scripts and provisioning libraries.
+Throwaway scripts and frozen reference tools are not changed.
+No runtime completeness claim follows from this source audit.
+
+| Read path | Finding | Action or reason for no change |
+|---|---|---|
+| Planner provisioning inventory | Every vault user previously required a login; each association was read twice. | Fix with one shared read and retained detached metadata. |
+| Real snapshot and normalized snapshot | A detached association could abort the whole inventory. | Preserve the user and null association through both layers. |
+| Current operator association | A detached or unreadable operator cannot establish protection. | Use the shared reader. Keep protection unknown and block modification. |
+| Cross-vault login-use checks | One detached user previously invalidated the entire login-use check. | Ignore only confirmed detached associations. Preserve failure for every other read error. |
+| Disable candidate scan | One unrelated detached user could block a valid target lookup. | Skip detached candidates; never select a detached target. |
+| Creation association verification | A newly created user could lose its login before readback. | Return partial readback and clear rollback ownership for confirmed detachment. |
+| Legacy readback and recovery | An association failure could lose detached-state detail. | Flag detached targets and keep them. Do not weaken delete guards. |
+| Planner and real-adapter group detail reads | Group listings call `GetUserGroupAdmin` per group. A missing group can still fail inventory. | Keep failure. Skipping a group would hide membership state. A new test confirms failure remains explicit. |
+| Planner object-type and class enumeration | Each type requires its class collection. Missing details can still fail inventory. | Keep failure. A partial class inventory cannot prove absence or safe reuse. |
+| Planner workflow and class definitions | Listed records require `GetWorkflowAdmin` or effective class details. | Keep failure. Missing definitions cannot become empty or reusable definitions. |
+| Apply class snapshots and dependency checks | Class lists require effective associations and alias details. | Keep failure. Skipping a class could hide a property dependency. |
+| Apply implicit properties and list children | Related property, type, and list reads require complete parent details. | Keep failure. Missing details cannot prove that a dependency is absent. |
+| Apply workflow children and all-workflow scans | Child reads depend on valid parent snapshots. | Keep failure. Skipping a failed parent could report a surviving child as absent. |
+
+Only a missing user-login association has the detached-user meaning in this step.
+The change does not convert other Not found errors into empty collections.
+Further partial metadata inventory needs a separate design for unknown state and safe execution.
+No such change is made here.
+
+#### Test boundaries
+
+| Boundary | Code that runs | What does not run |
+|---|---|---|
+| Planner | Real inventory, person planning, warning, and security-block functions extracted by AST. Original spike declarations supply the person. | No planner command, plan persistence, or live inventory. |
+| API | Real adapter, snapshot, cross-vault reader, disable wrapper, and recovery engines use fake method-bearing objects. | No COM connection, native mutation, or actual M-Files read. |
+| Error handling | Fake methods raise wrapped COM exceptions with selected HRESULTs. | No live encoded error text is read, recorded, or reproduced. |
+| Recovery output | The actual public result-projection function preserves detached metadata. | No production apply, readback, rollback, or approval script invocation. |
+| Storage and approvals | Tests hold their state in memory. | No approval or fixture-storage file is created, read, or changed. |
+| Existing regressions | Unchanged step 4 and 5 tests run their injected in-memory adapters. | No combined gate, mock approval flow, or invalid planner-command fixture is run. |
+
+#### Exact validation commands
+
+These commands have already run offline.
+Harry does not need to repeat them for this report.
+
+```powershell
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step9f.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step4.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step5.ps1
+```
+
+Result: 29 new checks pass.
+The unchanged step 4 and 5 suites pass.
+Ten changed scripts pass the PowerShell 7 parser.
+New files have no trailing whitespace.
+Scoped tracked-file `git diff --check` passes.
+A broader whitespace probe finds an existing trailing space in the recovery library outside the edited lines.
+That unrelated line remains unchanged.
+
+#### Confirmed
+
+- The original source path can fail an entire provisioning inventory on one missing login association.
+- The new mock reproduces that HRESULT through actual PowerShell method-call wrapping.
+- Only the designated HRESULT produces detached association state.
+- The planner retains detached users and warns without printing user IDs.
+- A detached person-name collision refuses the whole plan.
+- A calculated login matching only a detached display name follows the existing rules.
+- Snapshots, evidence, readback, and public recovery output preserve detached metadata.
+- Confirmed detached users do not count as users of a login.
+- Both recovery paths keep detached targets.
+- Unrelated detached users do not block an owned-user disable.
+- Current offline validation passes without editing an existing test.
+- Maturity stays Level 2.
+
+#### Blockers
+
+No offline implementation blocker remains.
+A live retry is outside this step's permissions.
+Unknown or ambiguous detached display names still block inventory.
+
+#### Not verified
+
+- Which live user caused the reported error.
+- Whether Harry's old test user is the detached user.
+- Actual detached-user names returned by `GetUserList()` on the installed server.
+- Native error wrapping, disabled-user enumeration, and operator mapping on that server.
+- A successful live planner retry.
+- The complete step 9e combined gate after this change.
+- Canonical checker 22/22 and planner 20/20 after this change; no new canonical capture runs.
+- Native account state, modification, or cross-vault visibility.
+- Full ASD-STE100 compliance; no approved-word-list check runs.
+
+#### Not done
+
+- No server or vault connection.
+- No production bridge apply, approve, plan, rollback, status, or readback invocation.
+- No approval file created, read, or changed, including temporary mock approvals.
+- No real repository `local\` content read, listed, opened, or changed.
+- No protected `docs\_attempts\` or `docs\d58-step7-*` file opened or changed.
+- No existing test edit or new gate package.
+- No PRD, architecture, shared-rule, or frozen-reference edit.
+- No account creation, deletion, enabling, or native modification.
+- No commit, push, or `git add`.
+- No maturity increase or checklist acceptance.
+
+#### Needs approval
+
+No existing-test change is needed.
+No further offline approval is needed.
+A future live retry requires a separate instruction and a new Admin-online confirmation.
+
+### Report: D58 step 9f test and gate completion, 2026-11-17 14:17:12 -05:00
+
+#### Harry action needed
+
+NONE.
+
+Claude must run the separate read-only plan retry before providing live console commands.
+This report does not request a live command.
+No live command template is repeated.
+
+#### Step D58.9f: Complete detached-user regression coverage
+
+Maturity stays **Level 2**.
+Harry decides maturity.
+The report time comes from the host clock.
+This entry updates the earlier step 9f report.
+The combined offline gate is now complete.
+The earlier report's missing gate package and canonical checks no longer apply.
+The new test now uses the requested Jordan Ellis blueprint.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Requested blueprint | PASS | The new test reads [provision-one-person-2.json](../blueprints/spikes/provision-one-person-2.json). |
+| 2 | Missing association | PASS | Fake API methods throw a COM exception with HRESULT `0x8004000B`. Real PowerShell method-call wrapping runs. |
+| 3 | Other association failure | PASS | A different HRESULT still fails inventory and cannot prove clear login use. |
+| 4 | Successful security plan | PASS | The real security block and success assignment produce `ok = true`, the detached warning, and person Create. |
+| 5 | Name conflict | PASS | The real security block refuses the whole plan with `E_VAULT_USER_NAME_CONFLICT`. |
+| 6 | Detached recovery protection | PASS | Both recovery engines and both readback paths keep detached targets. An unrelated detached user does not block the owned target. |
+| 7 | Evidence | PASS | Snapshots preserve `detached = true` and a null association. Detached evidence cannot become `disabledByBridge`. |
+| 8 | Public recovery output | PASS | The result projection preserves detached metadata without the calculated login identifier or temporary value. |
+| 9 | New test | PASS | 31 checks pass. Only the new step 9f test changes. |
+| 10 | Combined gate | PASS | Steps 4, 5, 7, 8, 8b, 8b2, 9a, 9b, 9c, 9d, 9e, and 9f pass. Exit code 0. |
+| 11 | Checker canonical comparison | PASS | 22 of 22 files are byte-identical to `wp0-run-2`. Zero differences. |
+| 12 | Planner canonical comparison | PASS | 20 of 20 files are byte-identical to `wp0-run-2`. Zero differences. |
+| 13 | ASCII and parser | PASS | ASCII checks return `OK`. The gate parses its scripts, including the new association helper and test. |
+| 14 | Additional whole-gate output scan | NOT VERIFIED | The tool's temporary output file was locked. The scan did not read it. Its printed success line is invalid. |
+| 15 | Live planner retry | NOT RUN | No server or vault connection is permitted. |
+
+#### Changes made
+
+Changes in this continuation:
+
+| File | Change |
+|---|---|
+| [test-d58-step9f.ps1](../scripts/spikes/test-d58-step9f.ps1) | Use the Jordan Ellis blueprint. Add real security-block success coverage and a public-output runtime-value assertion. Total: 31 checks. |
+| [run-gate.ps1](../scripts/spikes/run-gate.ps1) | Add package `d58-step9f`, all required predecessor suites, and parsing of the new association helper. Exclude configured MCP tests as before. |
+| [PROGRESS.md](./PROGRESS.md) | Append this full completion report as the last entry. |
+
+The new step 9f test remains a new, untracked file.
+No predecessor test changes.
+The detached-user production implementation from the earlier report does not change in this continuation.
+The gate capture is [d58-step9f-gate](../scripts/spikes/baselines/d58-step9f-gate/).
+Raw captures contain timestamps and are not compared.
+The independent comparison checks canonical file names, counts, and bytes.
+
+##### Decisions and reasons
+
+| Decision | Reason |
+|---|---|
+| Complete the new step 9f test; keep every predecessor test unchanged. | The request permits one new test and requires predecessor regression coverage. |
+| Use the real security block and the real success assignment without running the planner command. | Test the decision and `ok` result without connections or plan storage. |
+| Keep the existing temporary mock-approval exceptions. | The latest instruction explicitly permits these offline gate fixtures. |
+| Keep invalid-blueprint planner captures. | These fixtures fail validation before connection. Valid blueprints are not planned. |
+| Keep configured MCP tests excluded. | The package must stay offline and must not inspect actual local configuration. |
+| Report the locked-log scan as unverified. | A scan that did not read its input cannot establish output safety. |
+
+#### Reflection results
+
+No new COM member is introduced.
+The earlier step 9f metadata reflection remains applicable.
+`IKeyNamePair.Key` and `IKeyNamePair.Name` have getters and no setters.
+All native runtime behavior remains **Not verified at runtime**.
+
+#### Test boundaries
+
+The table covers the new test and the unchanged predecessor suites run by this package.
+
+| Mocked boundary | Real code that runs | Real code that does not run |
+|---|---|---|
+| Server and vault connection | Production planner and adapter functions receive fake method-bearing objects. | No COM connection, authentication, server discovery, or live inventory. |
+| Account association reads | The shared association reader and exception classifier run through actual method-call exception wrapping. | No native `GetLoginAccountOfUser` or server-generated exception. |
+| Account and display-name inventories | Real normalization and detached-name resolution consume fake account and name collections. | No native account enumeration or `GetUserList` call. |
+| Metadata inventories | The real planner inventory function reads fake empty metadata APIs. A failed group detail still fails explicitly. | No live property, class, group, workflow, or value-list inventory. |
+| Security plan | Real person planner, security block, and result success assignment run on the Jordan Ellis blueprint. | No full connected planner command, plan persistence, or live fingerprint validation for this blueprint. |
+| Planner refusal exit | The real security block calls a controlled test stop. | No process exit or connected planner failure path. |
+| Account mutations | Real apply and disable engines run against mock operations in the predecessor suites. The new test runs real adapter wrappers on fake operations. | No native account create, modify, disable, or delete. |
+| Operator and cross-vault coverage | Real adapter coverage logic uses fake operator and vault inventories in the new test. Predecessor suites inject coverage outcomes. | No live operator mapping, other-vault login, or server-wide completeness proof. |
+| Approval console | Predecessor suites execute real approval control flow with simulated console answers. | No human approval, physical console detection, or live guard prompt. |
+| Approval command transport | Predecessor suites route extracted approval functions to the real mock-backed apply dispatcher. Step 9c separately tests real named binding against a stub script. | No production approval-to-apply script launch or native child-process connection. |
+| Plan verification during approval | Predecessor fixtures provide controlled verification results. | No connected production plan re-verification. |
+| Storage and checksums | Predecessor suites exercise temporary redacted fixture files, approval checks, and journal checkpoints. | No actual local plan, journal, evidence, approval, or production storage read. |
+| Evidence and readback | Real snapshot, comparison, readback, and public result-projection functions run with fake or in-memory records. | No native post-apply or post-rollback readback. |
+| Canonical planner captures | Real planner command rejects 20 invalid offline fixtures before connection. | The two valid metadata blueprints are not planned; no live inventory is captured. |
+| Configured MCP boundary | No configured MCP tests run for this package. | No configured bridge tool or actual local MCP configuration is opened. |
+
+The new step 9f test creates no approval or fixture-storage file.
+The predecessor suites use their existing temporary mock approvals only.
+These fixtures are not a live approval.
+Legacy delete recovery runs only with mock operations in predecessor tests.
+The production rollback route stays disable-only.
+
+#### Exact validation commands
+
+These commands have already run.
+Harry does not need to repeat them.
+
+```powershell
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step9f.ps1
+pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step9f
+pwsh -NoProfile -File .\scripts\spikes\compare-baseline.ps1 -Baseline wp0-run-2 -Current d58-step9f-gate
+```
+
+The focused test passes 31 checks.
+The complete gate exits with code 0.
+The independent comparison confirms checker 22/22 and planner 20/20 byte identity.
+The gate preserves the existing offline-only exceptions.
+Scoped whitespace validation of the gate runner passes.
+
+#### Confirmed
+
+- The new test uses the requested real blueprint and production planner functions.
+- The requested detached-user, conflict, HRESULT, recovery, evidence, and output assertions pass.
+- The new gate package runs all requested predecessor suites.
+- Canonical checker and planner outputs match `wp0-run-2` exactly.
+- No predecessor test is edited.
+- Production guards stay closed by default.
+- Maturity stays Level 2.
+
+#### Blockers
+
+No implementation or gate blocker remains.
+An additional whole-gate output scan could not read the locked temporary tool log.
+The helper printed success after that read error; that success line must not be used as evidence.
+No product or test failure occurred in the gate.
+The public-output assertion in the focused test passes independently of that helper.
+
+#### Not verified
+
+- The actual detached user's identity and the live server's association behavior.
+- A connected planner retry for the Jordan Ellis blueprint.
+- Native API error wrapping, disabled-user enumeration, mutation, and cross-vault visibility.
+- The additional whole-gate output scan.
+- Full ASD-STE100 compliance; no approved-word-list check runs.
+
+#### Not done
+
+- No server or vault connection.
+- No live approval, apply, rollback, status, or readback command.
+- No connected plan or plan of the valid Jordan Ellis blueprint.
+- No actual repository `local\` read, listing, opening, or change.
+- No approval-file operation outside the existing temporary mock fixtures.
+- No protected attempt document or step 7 document opened or changed.
+- No predecessor test, PRD, architecture, shared-rule, or frozen-reference edit.
+- No account creation, deletion, enabling, or native modification.
+- No commit, push, or `git add`.
+- No maturity increase or checklist acceptance.
+
+#### Needs approval
+
+No further offline approval is needed.
+Claude handles the separate read-only plan retry.
+Any connected command still requires the separate instruction and Admin-online confirmation.
+
+### Report: D58 step 9f live retry, plan still fails with E_API Not found, 2026-11-17 14:20 -05:00 (Claude)
+
+#### Changes made
+- None. Read-only plan only. No approval, no write.
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| Gate folder d58-step9f-gate vs wp0-run-2 | Canonical 22 of 22 and plan-canonical 20 of 20 identical. Confirmed by Claude. |
+| Secret scan of the 9f gate output and docs | Done by Claude: no temporaryValue field and no password text found. |
+| Admin online | Harry confirmed at 14:20. |
+| `bridge_plan` on `provision-one-person-2.json` | ok false. Same E_API "Not found" as at 13:49 (M-Files 0x8004000B in the inner stack lines, 0x80040001 in the wrapper lines). The encoded blob in the error text is not copied here. |
+| Cause (source read, not verified live) | `scripts/lib/user-association.ps1` Test-BridgeAssociationNotFound checks the HResult of each exception and returns false at the first COMException. If the real top exception carries the wrapper code 0x80040001, the Not found is not recognised and the read fails. The 9f test fake raised 0x8004000B directly, so it could not show this. |
+| Plan error output | Contains the raw encoded blob. The apply path redacts errors, the plan path does not. |
+
+#### Blockers
+- Plan cannot reach ok true until the real exception shape is known and classified (step 9g).
+
+#### Not verified
+- The real exception type, HResult chain and message for the detached user.
+
+#### Needs approval
+- Harry runs one read-only diagnostic command (step 9g report).
+
+### Report: D58 step 9g, 2026-11-17 14:33:16 -05:00
+
+#### Harry action needed
+
+**Step 1:** Confirm that the M-Files Admin tools are online.
+Do not continue if they are offline.
+
+**Step 2:** Run this read-only diagnostic from the repository root:
+
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\diag-detached-user.ps1 -VaultName testVault
+```
+
+No typed approval or provisioning-guard answer is needed.
+Paste the JSON lines back to Claude.
+Keep the user IDs, display names, exception types, HRESULTs, and masked message previews.
+Do not paste any other raw M-Files error or encoded block.
+If the diagnostic fails before producing a record, paste only its fixed error summary.
+
+Claude must inspect this evidence before claiming that the real exception shape is known.
+The diagnostic output will confirm or remove the message-token fallback.
+
+#### Step D58.9g: Diagnose and classify wrapped association failures
+
+Maturity stays **Level 2**.
+Harry decides maturity.
+The report time comes from the host clock.
+No live diagnostic or connected command runs in this step.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Original classifier defect | Confirmed | Source returned false at the first nonmatching COM exception, before checking deeper exceptions. |
+| 2 | Diagnostic created before classifier change | Confirmed | The diagnostic file and its ASCII check precede Task B edits. |
+| 3 | Read-only diagnostic flow | PASS offline | Real diagnostic functions and entry block run against fake objects. Three users produce three JSON lines. |
+| 4 | Target restriction | PASS offline | Wrong requested vault fails before connection. Wrong returned vault fails before user reads. |
+| 5 | Exception-chain evidence | PASS offline | Synthetic outer COM and inner Not found HRESULTs survive actual PowerShell method-call wrapping. |
+| 6 | Output privacy | PASS offline | Login return values are discarded. Private strings and encoded blocks do not appear in diagnostic JSON. |
+| 7 | Nested HRESULT handling | PASS offline | A matching HRESULT at an inner level is accepted despite an outer COM failure. |
+| 8 | Scoped message fallback | PASS offline | The exact parenthesized token is accepted only in association-read context. |
+| 9 | Message boundary | PASS offline | A token ending at character 600 passes. A token crossing character 600 fails. |
+| 10 | Other errors | PASS offline | Other HRESULTs, bare codes, and Not found words alone do not establish detachment. |
+| 11 | New step 9g test | PASS | 28 checks. No storage or approval fixture. |
+| 12 | Unchanged step 9f test | PASS | 31 checks. Existing planner, evidence, readback, and detached-user protections remain covered. |
+| 13 | Unchanged step 4 and 5 tests | PASS | In-memory apply and recovery regressions pass. |
+| 14 | Parser, ASCII, and whitespace | PASS | Six scripts parse. ASCII checks return `OK`. Scoped diff and new-file whitespace checks pass. |
+| 15 | Real exception shape | Not verified | Harry must run the diagnostic. Synthetic test chains are not live evidence. |
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| [diag-detached-user.ps1](../scripts/spikes/diag-detached-user.ps1) | New read-only diagnostic. Use the planner's connection helper. Enumerate users and names, then record raw association-call outcomes without returning login data. |
+| [test-d58-step9g.ps1](../scripts/spikes/test-d58-step9g.ps1) | New offline test for the diagnostic, nested HRESULTs, scoped fallback, message limits, privacy, and wrong-vault refusal. |
+| [user-association.ps1](../scripts/lib/user-association.ps1) | Remove the early COM rejection. Inspect every exception level. Add association context and the bounded message-token fallback. |
+| [provisioning-apply.ps1](../scripts/lib/provisioning-apply.ps1) | Supply the single user ID at snapshot and post-create association reads. |
+| [provisioning-recovery.ps1](../scripts/lib/provisioning-recovery.ps1) | Supply the single user ID at creation readback and legacy recovery association reads. |
+| [provisioning-disable.ps1](../scripts/lib/provisioning-disable.ps1) | Supply the single user ID during disable-target resolution. |
+| [BLUEPRINT.md](./BLUEPRINT.md) | Replace the obsolete message-text prohibition with the scoped step 9g rule and compromise notice. |
+| [PROGRESS.md](./PROGRESS.md) | Append this full report as the last entry. |
+
+No existing test changes.
+No production guard changes.
+The diagnostic is a standalone read-only script, not a provisioning execution route.
+
+##### Diagnostic output and privacy
+
+Each user record contains `userId`, `displayName`, `outcome`, and `exceptions`.
+`outcome` is `returned` or `threw`.
+Successful association return values are discarded without reading their login fields.
+Each exception entry contains `type`, hexadecimal `hResult`, and `message`.
+Entries follow the actual outer-to-inner exception chain.
+
+The diagnostic removes complete or unclosed `<bin>` blocks, ignoring tag case.
+It then takes the first 160 message characters.
+Unknown characters become `*`.
+Only whitespace, the fixed phrase `Not found`, and parenthesized HRESULTs remain readable.
+This additional masking prevents arbitrary error text from exposing login identifiers, passwords, or connection strings.
+It deliberately limits the readable message content, while preserving types, HRESULTs, and the required token.
+Fatal diagnostic errors use a fixed summary, not the original error text.
+
+##### Classifier rule and decisions
+
+| Decision | Reason |
+|---|---|
+| Traverse every `InnerException`, including COM exceptions. | An outer wrapper HRESULT does not establish the inner cause. |
+| Require association-read context. | A missing object elsewhere must not become a detached user. |
+| Supply one explicit user ID at all five injected-reader call sites. | Scope recovery and snapshot handling to the association operation. |
+| Accept HRESULT `0x8004000B` at any exception level. | A generic outer COM wrapper must not hide a matching inner HRESULT. |
+| Accept exact token `(0x8004000B)` in the first 600 characters of each chain message. | The reported native error may expose the inner code only in message text. |
+| Reject an unparenthesized code, unrelated HRESULT, or unscoped failure. | Unknown errors must continue to fail the read. |
+| Keep all classification logic in the shared association library. | Planner, real adapter, apply, readback, and both recovery paths must use one rule. |
+| Keep the diagnostic's association call unclassified. | Its purpose is to report the actual thrown chain, not normalize it. |
+
+**The message-token fallback is a deliberate compromise.**
+It is not proof of the real exception shape.
+The diagnostic output will confirm or remove it.
+No native wrapper structure is inferred from the synthetic tests.
+
+The source audit finds one normal production native association call in the shared helper.
+The real adapter's inventory, operator, and cross-vault readers route through that helper.
+Five injected association reads route through the same classifier with explicit user IDs.
+The only additional native association call is the diagnostic's intentional raw read.
+Unrelated metadata errors retain their existing fail-closed behavior.
+No ownership, detached-target protection, or disable-order rule changes.
+
+#### Reflection results
+
+Reflection loads the repository Interop DLL without activating COM.
+These signatures are Confirmed by metadata inspection.
+Every native runtime effect remains **Not verified at runtime**.
+
+| Member | Reflected signature or property |
+|---|---|
+| Vault name | `System.String IVault.Name { get; }` |
+| User operations | `MFilesAPI.VaultUserOperations IVault.UserOperations { get; }` |
+| User enumeration | `MFilesAPI.UserAccounts IVaultUserOperations.GetUserAccounts()` |
+| Display-name enumeration | `MFilesAPI.KeyNamePairs IVaultUserOperations.GetUserList()` |
+| Association read | `MFilesAPI.LoginAccount IVaultUserOperations.GetLoginAccountOfUser(System.Int32)` |
+| Enumerated user ID | `System.Int32 IUserAccount.ID` getter |
+| Display-name key | `System.Int32 IKeyNamePair.Key` getter |
+| Display name | `System.String IKeyNamePair.Name` getter |
+
+The existing planner connection helper remains unchanged.
+It resolves `testVault` by name and checks the recorded GUID.
+The diagnostic joins names to enumerated IDs; it does not guess an ID.
+No modifying API member is added or invoked.
+
+#### Test boundaries
+
+| Boundary | Real code that runs | What does not run |
+|---|---|---|
+| Diagnostic entry | Actual functions and final entry block, extracted by AST. | No direct live diagnostic command. The source-loading statements do not run in the test. |
+| Connection | A fake `Connect-BridgeVault` returns fake vault objects. Wrong-vault checks run. | The real connection helper, COM creation, server authentication, name lookup, and native GUID validation do not run. |
+| User inventory | Real diagnostic loops read fake methods and display-name records. | Native user enumeration and `GetUserList` do not run. |
+| Exception transport | Fake methods throw synthetic COM exceptions. Actual PowerShell method-call wrapping runs. | The native M-Files exception shape and encoded payload are not reproduced or assumed. |
+| Association classification | Real shared classifier and both shared wrappers run. | No native association call runs. |
+| Existing planner and adapter regressions | Unchanged step 9f runs real functions with fake inventories and operations. | No connected planner, native evidence read, operator lookup, or cross-vault access. |
+| Existing apply and recovery regressions | Unchanged step 4 and 5 run real engines with in-memory adapters. | No native mutations, production command invocation, persisted approval, or live readback. |
+| Diagnostic output | Real JSON serialization and privacy masking run. | No real account data or native error text is collected. |
+
+#### Exact validation commands
+
+These commands have already run offline:
+
+```powershell
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step9g.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step9f.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step4.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step5.ps1
+```
+
+The new test passes 28 checks.
+Step 9f passes 31 checks.
+Steps 4 and 5 pass unchanged.
+Six changed scripts pass the PowerShell 7 parser.
+The connected command for Harry appears only in the first section.
+
+#### Confirmed
+
+- The previous classifier could stop before a matching inner COM exception.
+- The diagnostic exists and passes offline tests without a live connection.
+- Both nested-HRESULT and scoped message-token paths pass.
+- The 600-character boundary is tested, not inferred.
+- Diagnostic output tests exclude private strings and encoded blocks.
+- All normal production association paths share the classifier.
+- Existing targeted regressions pass without editing an existing test.
+- Maturity stays Level 2.
+
+#### Blockers
+
+Live evidence is still required.
+Only Harry can run the connected diagnostic under this step's limits.
+
+#### Not verified
+
+- The actual exception types, HRESULT chain, and readable message positions on Harry's server.
+- Whether a matching inner HRESULT alone is sufficient on that server.
+- Whether the message-token fallback can be removed after the diagnostic.
+- Actual disabled-user and display-name enumeration.
+- A successful connected planner retry.
+- Fresh canonical checker or planner comparisons after step 9g.
+- Full ASD-STE100 compliance; no approved-word-list check runs.
+
+#### Not done
+
+- No server or vault connection, including the diagnostic.
+- No production bridge apply, approve, plan, rollback, status, or readback invocation.
+- No approval file created, read, or changed.
+- No actual repository `local\` read, listing, opening, or change.
+- No protected attempt or step 7 document opened or changed.
+- No existing test, gate runner, PRD, architecture, shared-rule, or frozen-reference edit.
+- No combined gate; its approval fixtures and planner commands are outside the current hard limits.
+- No account mutation or delete method.
+- No commit, push, or `git add`.
+- No maturity increase or checklist acceptance.
+
+#### Needs approval
+
+Harry must confirm Admin-online status before the read-only diagnostic.
+No provisioning approval or existing-test amendment is requested.
+
+### Report: D58 step 9g Task C and gate completion, 2026-11-17 14:42:00 -05:00
+
+#### Harry action needed
+
+**Step 1:** Confirm that the M-Files Admin tools are online.
+Open an interactive PowerShell 7 console at the repository root.
+Run the read-only diagnostic:
+
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\diag-detached-user.ps1
+```
+
+The script defaults to `testVault`.
+It does not ask Harry to type `testVault`.
+No approval or provisioning-guard answer is needed.
+Stop if an unexpected prompt appears.
+Paste the **full diagnostic output** back to Claude.
+
+Claude reads it, confirms or corrects the classifier, and re-runs the read-only plan.
+No live apply, approval, or rollback command is requested here.
+
+#### Step D58.9g: Redact planner errors and complete regression coverage
+
+Maturity stays **Level 2**.
+Harry decides maturity.
+The report time comes from the host clock.
+This entry completes Task C and the combined gate.
+The earlier report's missing gate and canonical checks no longer apply.
+The real exception shape remains Not verified.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Direct Not found | PASS offline | Fake COM exception has its own HRESULT `0x8004000B`. Real inventory and security decision return `ok = true`. |
+| 2 | Wrapped inner Not found | PASS offline | Fake COM exception has HRESULT `0x80040001` and an inner exception with `0x8004000B`. Planning succeeds. |
+| 3 | Message-only inner code | PASS offline | Fake COM exception has HRESULT `0x80040001`, no inner exception, and the exact message token in the first lines. Planning succeeds. |
+| 4 | Detached warnings | PASS offline | Shapes 1 to 3 each produce `W_DETACHED_USER_PRESENT`. |
+| 5 | Requested blueprint | PASS offline | The real Jordan Ellis blueprint plans both login Create and vault-user Create for shapes 1 to 3. |
+| 6 | Other HRESULT | PASS offline | The fourth shape fails through the real planner inventory and outer error handler with `E_API`. |
+| 7 | Planner error redaction | PASS | Encoded blocks are removed. Whitespace becomes one line. An oversized message is exactly 400 characters. |
+| 8 | HRESULT retention | PASS | HRESULT tokens outside removed blocks remain readable within the 400-character prefix. Mixed-case multiline and unclosed blocks are tested. |
+| 9 | Output privacy | PASS | Public diagnostic assertions pass. A separate complete focused-test output scan finds no calculated identifier, temporary value, or private mock payload. |
+| 10 | New step 9g test | PASS | 43 checks; no storage or approval fixture in this test. |
+| 11 | Combined package | PASS | Steps 4, 5, 7, 8, 8b, 8b2, 9a, 9b, 9c, 9d, 9e, 9f, and 9g pass. Exit code 0. |
+| 12 | Checker canonical comparison | PASS | 22 of 22 files are byte-identical to `wp0-run-2`. Zero differences. |
+| 13 | Planner canonical comparison | PASS | 20 of 20 files are byte-identical to `wp0-run-2`. Zero differences. |
+| 14 | Syntax, ASCII, and whitespace | PASS | Three Task C scripts parse. ASCII checks return `OK`. Scoped diff whitespace checks pass. |
+| 15 | Live diagnostic and retry | NOT RUN | No server or vault connection is permitted for this assistant. |
+
+#### Changes made
+
+Files changed in this continuation:
+
+| File | Change |
+|---|---|
+| [bridge-plan.ps1](../scripts/bridge-plan.ps1) | Sanitize messages centrally in `Add-Error` before they enter the result. Remove encoded blocks, normalize whitespace, and retain the first 400 characters. |
+| [test-d58-step9g.ps1](../scripts/spikes/test-d58-step9g.ps1) | Complete the new test with four native-like exception shapes, real planner functions, the real blueprint, and planner error-output assertions. Total: 43 checks. |
+| [run-gate.ps1](../scripts/spikes/run-gate.ps1) | Add package `d58-step9g` and all required predecessor suites. Keep configured MCP tests excluded. |
+| [BLUEPRINT.md](./BLUEPRINT.md) | Document planner error redaction and the message limit. |
+| [PROGRESS.md](./PROGRESS.md) | Append this full completion report as the last entry. |
+
+Only the new step 9g test changes.
+No predecessor test changes.
+The earlier diagnostic and shared classifier implementation remain unchanged in Task C.
+The gate capture is [d58-step9g-gate](../scripts/spikes/baselines/d58-step9g-gate/).
+Raw captures contain timestamps and are not compared.
+
+##### Decisions and reasons
+
+| Decision | Reason |
+|---|---|
+| Sanitize at the planner's central error insertion point. | Every planner error path receives the same treatment before JSON or console rendering. |
+| Remove complete and unclosed encoded blocks before truncation. | No fragment of an encoded block should enter the bounded message. |
+| Preserve ordinary error text and HRESULT tokens outside removed blocks. | The error must remain useful without its encoded payload. |
+| Normalize whitespace, then keep the first 400 characters. | The requested limit applies to the actual one-line message, not raw blob length. |
+| Leave apply behavior unchanged. | Task C targets planner output. The reviewed PowerShell apply code masks runtime secrets but exposes no shared blob-and-length formatter to reuse. |
+| Use the real security block and result success assignment without running the connected planner command. | Test decisions while keeping real plan storage and connections closed. |
+| Keep temporary mock approvals and invalid offline planner fixtures. | The latest instruction explicitly retains these gate exceptions. |
+| Keep the message-token fallback pending diagnostic evidence. | Synthetic exception shapes do not establish the native server's exception structure. |
+
+**The message-token fallback remains a deliberate compromise.**
+Harry's diagnostic output will confirm or remove it.
+Task C does not broaden classifier scope or ownership.
+
+#### Reflection results
+
+No new COM API member is introduced by Task C.
+The earlier step 9g metadata reflection remains applicable.
+Fake methods exercise actual PowerShell method-call exception wrapping.
+They do not prove the real M-Files exception shape.
+Native runtime behavior remains **Not verified at runtime**.
+
+#### Test boundaries
+
+This table covers the new test and the unchanged predecessor suites in this package.
+
+| Mocked boundary | Real code that runs | What does not run |
+|---|---|---|
+| Diagnostic entry | Actual diagnostic functions and final entry block, extracted by AST. | No direct live diagnostic command or production connection-helper setup. |
+| Connection | Fake connection and vault objects support diagnostic target checks. | No COM connection, authentication, native vault-name lookup, or GUID validation. |
+| User association | Shared classifier and wrappers process fake method failures through real PowerShell exception wrapping. | No native association call or server-generated exception chain. |
+| Inventories | Real planner inventory and detached-name handling consume fake read-only API objects. | No native account, display-name, group, property, workflow, class, or value-list inventory. |
+| Security plan | Real person planner, security block, and success assignment run on the Jordan Ellis blueprint. | No connected full planner command, live fingerprint, or persisted Jordan Ellis plan. |
+| Planner error path | Real outer catch statements and central `Add-Error` process the fourth fake failure. | No live encoded error or real account identifier is collected. |
+| Result output | Real diagnostic JSON serialization and in-memory public result assertions run. Complete focused-test stdout is checked separately. | Successful security plans remain in memory; their account fields are not printed or persisted. |
+| Console approvals | Predecessor suites run real approval control flow with simulated answers. | No human approval, physical console check, or live provisioning prompt. |
+| Approval transport | Predecessors route extracted approval functions to the real mock-backed apply dispatcher. Step 9c tests actual named binding with a stub script. | No production approval-to-apply launch or connected child script. |
+| Plan re-verification | Predecessor fixtures provide controlled verification results. | No connected production plan re-verification. |
+| Apply, disable, and legacy recovery | Real engines run against injected mock operations. | No native account creation, modification, disabling, or deletion. |
+| Operator and cross-vault use | Real adapter logic or controlled fixture results supply protection and coverage facts. | No native operator mapping or live server-wide coverage proof. |
+| Storage and checksums | Predecessors exercise temporary redacted fixtures, approvals, and journal checkpoints. | No actual repository local plan, journal, evidence, approval, or configuration read. |
+| Evidence and readback | Real normalization, comparison, and readback run with fake or in-memory records. | No native post-apply or post-rollback readback. |
+| Canonical planner capture | The real planner rejects 20 invalid offline fixtures before connection. | The two valid metadata blueprints are not planned. |
+| Configured MCP | The package keeps configured MCP tests excluded. | No configured bridge tool or actual local MCP configuration is opened. |
+
+The new step 9g test creates no fixture or approval file.
+Predecessors retain their existing temporary mock-approval exceptions.
+Legacy delete recovery uses mock operations only.
+The production rollback route stays disable-only.
+
+#### Exact validation commands
+
+These commands have already run offline:
+
+```powershell
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step9g.ps1
+pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step9g
+pwsh -NoProfile -File .\scripts\spikes\compare-baseline.ps1 -Baseline wp0-run-2 -Current d58-step9g-gate
+```
+
+The focused test passes 43 checks.
+The complete gate exits with code 0.
+An independent comparison confirms checker 22/22 and planner 20/20 byte identity.
+The complete focused-test output scan runs in memory and prints only its result.
+No tool-log file or approval file is needed for that scan.
+
+#### Confirmed
+
+- The new test covers all four requested exception shapes.
+- Shapes 1 to 3 plan successfully with a detached warning and person Create.
+- The fourth shape remains an explicit planner error.
+- Planner errors remove encoded blocks before one-line normalization and truncation.
+- Exact length and HRESULT retention assertions pass.
+- The full requested predecessor gate passes.
+- Both canonical output sets match `wp0-run-2` exactly.
+- Only the new step 9g test changes.
+- Production guards stay closed by default.
+- Maturity stays Level 2.
+
+#### Blockers
+
+No offline implementation or gate blocker remains.
+Harry's read-only diagnostic is still required to establish native behavior.
+
+#### Not verified
+
+- The actual exception types, HRESULT chain, and message positions on Harry's server.
+- Whether the token fallback can be removed after the diagnostic.
+- Native disabled-user enumeration and display-name behavior.
+- A successful connected planner retry.
+- Native mutation, readback, or cross-vault visibility.
+- Full ASD-STE100 compliance; no approved-word-list check runs.
+
+#### Not done
+
+- No server or vault connection, including the diagnostic.
+- No live apply, approval, rollback, status, or readback invocation.
+- No connected plan or plan of the valid Jordan Ellis blueprint.
+- No actual repository `local\` read, listing, opening, or change.
+- No approval-file operation outside the existing temporary mock fixtures.
+- No protected attempt or step 7 document opened or changed.
+- No predecessor test, PRD, architecture, shared-rule, or frozen-reference edit.
+- No account mutation, native delete call, or production guard opening.
+- No commit, push, or `git add`.
+- No maturity increase or checklist acceptance.
+
+#### Needs approval
+
+Harry must confirm Admin-online status before running the diagnostic.
+No provisioning approval or predecessor-test amendment is requested.
+
+### Report: D58 step 9g, live diagnostic and plan ok, 2026-11-17 14:45 -05:00 (Claude)
+
+#### Changes made
+- None by Claude. Harry ran the read-only diagnostic at about 14:45.
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| Gate folder d58-step9g-gate vs wp0-run-2 | Canonical 22 of 22 and plan-canonical 20 of 20 identical. Confirmed by Claude. |
+| Diagnostic script (read by Claude) | Pure ASCII, no BOM, no write call found by grep. |
+| Real exception shape (diagnostic, Harry's paste) | Users 1 and 2: login read returned. User 3 (old detached test user): one COMException, HResult 0x80040001, no inner exception, message begins "Not found" and holds (0x8004000B) in the first lines. This equals test shape 3 (message token). Confirmed live. |
+| `bridge_plan` on `provision-one-person-2.json` (read-only) | ok true, no errors. One warning: W_DETACHED_USER_PRESENT (the old test user has no login). Plan ID (PLAN_ID_APPLY): 9c50fe6f-bba4-476b-824c-14a89c3f7b68. Fingerprint 9a489f3a...d848. Vault user name and login Full name: ZZ_SPIKE_Jordan Ellis. Login create, vault user create, rollback label "yes" for both. Summary: loginAccounts create 1, vaultUsers create 1. |
+| Detached user display name | The detached user shows its old login identifier as display name in the planner warning and in the diagnostic. This is a leak of a D60 value for the old object. Not recorded in any file. Copilot to consider showing the stored Full name or a masked name. |
+
+#### Blockers
+- None.
+
+#### Not verified
+- Live apply of the second person, disable rollback, final-state comparison.
+- Account Name, license type, seat use.
+
+#### Needs approval
+- Harry runs the console steps (approve, apply, readback; later rollback).
+
+### Report: D58 step 9g, second live apply, readback and second plan, 2026-11-17 14:48 -05:00 (Claude)
+
+#### Changes made
+
+| Item | Result |
+|---|---|
+| Approval (Harry, console, about 14:46) | Approved for plan 9c50fe6f-bba4-476b-824c-14a89c3f7b68, valid 15 minutes. |
+| Apply (Harry, console, about 14:46) | ok true, status complete, writtenCount 2. Summary block: loginCreatedCount 1, vaultUserCreatedCount 1. Vault user name and login Full name: ZZ_SPIKE_Jordan Ellis. No errors, no warnings. |
+| Readback (Harry, console, about 14:47) | ok true, status matched, matched 2, mismatched 0. |
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| Second plan (PLAN_ID_CHECK 5caca78b-a258-4960-91eb-6bf93ab9a4f4, read-only, not applied) | ok true. Login Skip, vault user Skip, rollback label "no (not created by the bridge)". Vault user ID 4. Create counts 0. Warning W_DETACHED_USER_PRESENT remains (old test user, ID 3). Confirmed. |
+| Evidence file "before" (read by Claude) | Counts 18/7/95/7/0, metadata version 487. Users: Harry Joseph, Harry JosepH, the old detached disabled test user. 12 logins. "after" is empty until rollback. |
+| Apply fixes from 9a, 9b, 9c, 9f, 9g | Confirmed live: unique evidence file name per attempt, no E_RUN_RECORD collision, apply summary block present. |
+
+#### Blockers
+- None.
+
+#### Not verified
+- Disable rollback live, disabled readback, final-state comparison.
+- Account Name, license type, seat use.
+
+#### Needs approval
+- Harry runs batch 2 (approve rollback, rollback, readback). Do not apply the second plan.
+
+### Report: D58 step 9g, live disable rollback and final state, 2026-11-17 14:50 -05:00 (Claude)
+
+#### Changes made
+
+| Item | Result |
+|---|---|
+| Rollback approval (Harry, console, about 14:49) | Approved for plan 9c50fe6f-bba4-476b-824c-14a89c3f7b68. Listing: login 1 and vaultUser 1, both rollbackOwned=True. Dry run: would disable 2. |
+| Rollback apply (Harry, console, about 14:49) | ok true, status rolledBack. Disabled 2, alreadyDisabled 0, removed 0, kept 0. Vault user disabled first, then login. Both "disabled and verified". No errors, no warnings. |
+| Readback after rollback (Harry, console, about 14:49) | ok true, status matched, matched 2. Both owned accounts exist and are disabled. |
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| `vault_status` after rollback (read-only, Claude) | Counts 18/7/95/7/0, metadata version 487. Identical to the starting state. Confirmed. |
+| Evidence file before vs after (read by Claude from `docs\`) | Counts equal. Users added: one (ZZ_SPIKE_Jordan Ellis, disabled). Logins added: one (ZZ_SPIKE_Jordan Ellis, disabled). Harry's two users and the old detached user unchanged. No login missing. Comparison: matched 3, different 0 (login and vault user disabledByBridge, pre-existing matched). No temporaryValue in the file. Confirmed. |
+| Final state vs starting state | Same for everything pre-existing. The bridge-created objects remain as disabled records by design (PRD D61: disable, never delete). |
+| Live COM behaviour | Confirmed for one person: AddLoginAccount, AddUserAccount, modify with Enabled false for the user and the login, reads. Account Name, license type, seat use remain Not verified. |
+
+#### Blockers
+- None.
+
+#### Not verified
+- The disabled state in the M-Files Admin tool (no screenshot yet).
+- A second person with a group, membership, other license types, Update.
+- Seat use of the created login. Account Name behaviour.
+
+#### Findings for Copilot (not blocking)
+- Message text "Owned accountdisabled and verified." misses a space (login item).
+- The planner warning and the diagnostic print the detached user's display name, which is its old login identifier (a D60 value). Mask it.
+
+#### Needs approval
+- Harry: confirm the maturity change in stepsTodemo (login and vault user to level 4).
+
+### Report: D58 step 9h, 2026-11-17 15:15:50 -05:00
+
+**Step D58.9h: One person and one group (chain link 3).**
+
+#### Harry action needed
+
+**Step 1:** Confirm to Claude that the M-Files Admin tools are online. Then run this read-only command in an interactive PowerShell 7 console at the repository root:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath .\blueprints\spikes\provision-person-group.json
+```
+
+This command connects. It was **not run** in this step.
+If the target guard asks for the vault name, type `testVault`.
+Paste the plan ID, `ok`, person/group/membership action summary, and errors or warnings to Claude.
+Do not paste a calculated login identifier, temporary value, connection detail, or encoded error block.
+Claude must review the plan before a console approval or apply.
+No live approval, apply, readback, or rollback batch is issued in this report.
+
+#### Changes made
+
+Harry selected **Option 1: retain the empty group** in the decision form.
+Rollback removes only the owned membership, retains the owned empty group, and then disables the owned user and login.
+The group retention is a documented limit.
+No user or login deletion is permitted.
+Maturity remains **Level 2**. Harry decides maturity.
+
+| File | Change |
+|---|---|
+| [provision-person-group.json](../blueprints/spikes/provision-person-group.json) | New blueprint: `ZZ_SPIKE_Casey Moore`, `ZZ_SPIKE_Reviewers`, and that person's one membership. `membersComplete` is true. The delegated design approval names Harry and date 2026-11-17. No permission, role, server role, or other member is requested. |
+| [provisioning-person-group.ps1](../scripts/lib/provisioning-person-group.ps1) | New strict profile validation, account-first apply engine, per-write checkpoints, membership-first recovery, retained-group readback, and evidence comparison. |
+| [provisioning-live.ps1](../scripts/lib/provisioning-live.ps1) | Profile-aware scope and preflight helpers. The default remains `FirstPass`. |
+| [provisioning-real-adapter.ps1](../scripts/lib/provisioning-real-adapter.ps1) | Explicit profile adapter routes for group construction and membership removal. Default group creation remains refused. New group construction sets only the name and empty members. |
+| [provisioning-disable.ps1](../scripts/lib/provisioning-disable.ps1) | Dispatch the marked journal's final comparison to the retained-group comparator. Existing account disable rules remain. |
+| [bridge-apply.ps1](../scripts/bridge-apply.ps1) | Add `-ProvisioningProfile PersonGroup`, require the open guard, bind the approval profile, select the new engines, preserve full-journal checkpoints, and report distinct rollback counts. |
+| [bridge-approve.ps1](../scripts/bridge-approve.ps1) | Add the explicit profile and approval marker. Forward the profile by named binding for guarded rollback dry runs. Show membership removal, group retention, and account disable separately. |
+| [test-d58-step9h.ps1](../scripts/spikes/test-d58-step9h.ps1) | New offline test, 46 checks. No existing test was edited. No approval or storage file is used. |
+| [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md) | Record profile selection, ownership, order, checkpoint rules, retained-group limit, evidence, and runtime limits. Keep CRLF and no BOM. Clarify the group maturity row. |
+| [PROGRESS.md](./PROGRESS.md) | Append this full report as the last entry. |
+
+| Decision | Reason |
+|---|---|
+| Use a dedicated `PersonGroup` engine. | The legacy offline engine creates groups first. Its order and all existing tests must stay unchanged. The new profile needs login, user, group, membership order. |
+| Keep `FirstPass` as the parameter default. | An omitted switch must not expand the live scope. The profile alone does not open the guard. |
+| Keep the planner's membership action `add`. | This is the existing false-to-true creation action. Do not invent a new membership action. |
+| Store `provisioningProfile: PersonGroup` in the journal and approval. | Prevent default-profile handling of a full or partial group journal. Require matching explicit approval. |
+| Checkpoint intent and verified completion. | A failed checkpoint stops before the next write. Partial work remains visible for recovery. |
+| Capture the original full journal in the live completion closure. | The disable engine receives an account-only view. Dynamic lookup of its journal must not replace the full journal on disk. |
+| Stop account recovery when another group member remains. | Never remove the other member or change accounts after an unapproved group-state change. The owned member alone can be removed. |
+| Keep strict count and metadata comparison. | No runtime evidence proves which metadata changes group creation causes. Do not hide an unexplained difference. |
+
+| Operation | Exact order and saved result |
+|---|---|
+| Apply | Login create; user create; empty group create; membership add. Save intent before each write and verified completion before the next write. |
+| Rollback | Remove owned membership (`removed`); retain empty group (`retained`); disable user; disable login only with complete no-other-enabled-user evidence. Save each completion before the next write. |
+| Apply readback | Verify the login, user association, group, and exact membership. |
+| Rollback readback | Verify both accounts still exist and are disabled; the owned group still exists and is empty; the owned membership is absent. |
+| Evidence | Pre-existing state matches; two owned accounts are `disabledByBridge`; the one owned empty group is `retainedByBridge`. Its owned membership identity and removal marker must agree. |
+| Repeated rollback | No membership or account write. Retained group remains. |
+
+Unknown ownership, a failed group read, changed identity, unowned membership, or unknown operator stops further recovery.
+The existing cross-vault login-use check still keeps the login enabled when evidence is unknown.
+The result label `partiallyRolledBack` is unchanged.
+No group delete operation is used by this profile.
+
+#### Reflection results
+
+**Confirmed by offline reflection:** the interop assembly reports version `7.0.0.0`.
+No COM object was activated and no native operation was called.
+Assembly version is not a claim about the running M-Files server version.
+In the tables, unqualified interop types are in namespace `MFilesAPI`; `Int32`, `Boolean`, `String`, and `Void` are CLR types.
+Every native member below is **Not verified at runtime**.
+
+| Purpose | Exact reflected signature | What the member can change or expose | Status |
+|---|---|---|---|
+| Create group | `UserGroupAdmin IVaultUserGroupOperations.AddUserGroupAdmin(UserGroupAdmin)` | Submit one new group administration object. The new profile uses this route. | Not verified at runtime |
+| Save group administration | `Void IVaultUserGroupOperations.UpdateUserGroupAdmin(UserGroupAdmin)` | Save changes to a group administration object. Not used by this profile. | Not verified at runtime |
+| Add member | `Void IVaultUserOperationsEx.AddMemberToUserGroup(Int32, Int32)` | Add a member to a group. Reflected parameter order is group, member. | Not verified at runtime |
+| Remove member | `Void IVaultUserOperationsEx.RemoveMemberFromUserGroup(Int32, Int32)` | Remove a member from a group. Reflected parameter order is group, member. | Not verified at runtime |
+| Resolve group by name | `KeyNamePairs IVaultUserGroupOperations.GetUserGroupList()` | Enumerate names and keys before resolving the selected name. Read only. | Not verified at runtime |
+| Read group | `UserGroupAdmin IVaultUserGroupOperations.GetUserGroupAdmin(Int32)`; `UserGroup IVaultUserGroupOperations.GetUserGroup(Int32)` | Read the resolved group's administration data or group data. | Not verified at runtime |
+| Enumerate groups | `UserGroups IVaultUserGroupOperations.GetUserGroups()`; `UserGroupsAdmin IVaultUserGroupOperations.GetUserGroupsAdmin()` | Read group collections. | Not verified at runtime |
+| Read or set members | `IDs IUserGroup.Members { get; set; }` | Read members or set the in-memory group's members. Setting this property alone is not proof of persistence. | Not verified at runtime |
+| Read member collection | `Int32 IIDs.Count { get; }`; `Int32 IIDs.Item[Int32] { get; }` | Enumerate the member IDs of a resolved group. | Not verified at runtime |
+| Group identity fields | `Int32 IUserGroup.ID { get; set; }`; `String IUserGroup.Name { get; set; }`; `Boolean IUserGroup.Predefined { get; }` | Inspect group identity and predefined state. Name setter changes an in-memory object. | Not verified at runtime |
+| Administration object | `UserGroup IUserGroupAdmin.UserGroup { get; set; }`; `AccessControlList IUserGroupAdmin.AccessControlList { get; set; }` | Hold the group and its administration ACL. The profile does not set an ACL. | Not verified at runtime |
+| Construct group data | `Void UserGroupClass..ctor()`; `Void UserGroupAdminClass..ctor()`; `Void IDsClass..ctor()` | Parameterless constructors exist. Native construction and server-required defaults are not proved. | Not verified at runtime |
+| Delete group | `Void IVaultUserGroupOperations.RemoveUserGroupAdmin(Int32)` | Request group deletion. Reflected only; never called by this profile. | Not verified at runtime |
+| Find containing groups | `UserGroups IVaultUserGroupOperations.GetGroupsOfUserOrGroup(Int32, Boolean)` | Inspect nested-group containment. Does not prove absence of ACL, workflow, or other references. | Not verified at runtime |
+
+The following reference-inspection surfaces were also reflected.
+They expose data that can contain a group reference; they do not supply one complete reverse-reference query.
+Generic collection `Count` and `Item` accessors are not independent reference finders.
+
+| Surface | Exact reflected members | Evidence boundary |
+|---|---|---|
+| Named ACL readers | `NamedACLsAdmin IVaultNamedACLOperations.GetNamedACLsAdmin()`; `NamedACLAdmin IVaultNamedACLOperations.GetNamedACLAdmin(Int32)` | Read named ACL data. Not verified at runtime. |
+| Named ACL use | `Boolean IVaultNamedACLOperations.IsNamedACLUsedInAutomaticPermissionsAdmin(Int32)` | Reports named-ACL use, not universal group use. Not verified at runtime. |
+| Object permissions | `ObjectVersionPermissions IVaultObjectOperations.GetObjectPermissions(ObjVer)` | Read one object's permissions, not all references in the vault. Not verified at runtime. |
+| Workflow readers | `WorkflowsAdmin IVaultWorkflowOperations.GetWorkflowsAdmin()`; `WorkflowAdmin IVaultWorkflowOperations.GetWorkflowAdmin(Int32)` | Read workflow administration data. Not verified at runtime. |
+| ACL components | `AccessControlListComponent IAccessControlList.CustomComponent { get; set; }`; `AccessControlListComponentContainer IAccessControlList.AutomaticComponents { get; }`; `AccessControlEntryContainer IAccessControlListComponent.AccessControlEntries { get; set; }` | Traverse concrete and automatic ACL entries. Not verified at runtime. |
+| ACL entry lookup | `AccessControlEntry IAccessControlList.GetACEByUserOrGroupID(Int32, Boolean)`; `Int32 IAccessControlList.GetACEIndexByUserOrGroupID(Int32, Boolean)` | Inspect one ACL's selected entry. Not verified at runtime. |
+| Component entry lookup | `AccessControlEntryData IAccessControlListComponent.GetACEByUserOrGroupID(Int32, Boolean)`; `AccessControlEntryKey IAccessControlListComponent.GetACEKeyByUserOrGroupID(Int32, Boolean)` | Inspect one component's selected entry. Not verified at runtime. |
+| Concrete or pseudo entry | `Int32 IAccessControlEntryKey.UserOrGroupID { get; }`; `Boolean IAccessControlEntryKey.IsGroup { get; }`; `Boolean IAccessControlEntryKey.HasConcreteUserOrGroupID { get; }`; `UserOrUserGroupIDs IAccessControlEntryKey.GetResolvedPseudoUserOrGroupIDs()` | Distinguish concrete groups and resolved pseudo identities. Completeness is not proved. Not verified at runtime. |
+| Identity references | `MFUserOrUserGroupType IUserOrUserGroupID.UserOrGroupType { get; set; }`; `Int32 IUserOrUserGroupID.UserOrGroupID { get; set; }`; `MFUserOrUserGroupType IUserOrUserGroupIDEx.UserOrGroupType { get; }`; `Int32 IUserOrUserGroupIDEx.UserOrGroupID { get; }` | Identify group references in returned identity collections. Not verified at runtime. |
+| Named ACL properties | `AccessControlList INamedACL.AccessControlList { get; set; }`; `AccessControlList INamedACL.AccessControlListForNamedACL { get; set; }`; `AccessControlList INamedACLAdmin.AccessControlListForNamedACL { get; set; }` | Named ACL and administration permissions. Not verified at runtime. |
+| Class ACLs | `AccessControlList IObjectClass.ACLForObjects { get; set; }`; `AccessControlList IObjectClass.AccessControlList { get; set; }`; `AccessControlList IObjectClassAdmin.ACLForObjects { get; set; }` | Class and object-default ACLs. Not verified at runtime. |
+| Class automatic permissions | `AutomaticPermissions IObjectClass.AutomaticPermissionsForObjects { get; set; }`; `AutomaticPermissions IObjectClassAdmin.AutomaticPermissionsForObjects { get; set; }` | Automatic permission definitions need further traversal. Not verified at runtime. |
+| Object type ACLs | `AccessControlList IObjectType.AccessControlList { get; set; }`; `AccessControlList IObjectType.DefaultAccessControlList { get; set; }`; `AccessControlList IObjectTypeAdmin.DefaultAccessControlList { get; set; }`; `AutomaticPermissions IObjectTypeAdmin.DefaultForAutomaticPermissions { get; set; }` | Object type and automatic defaults. Not verified at runtime. |
+| Property, value, view | `AccessControlList IPropertyDef.AccessControlList { get; set; }`; `AccessControlList IValueListItem.ACLForObjects { get; set; }`; `AutomaticPermissions IValueListItem.AutomaticPermissionsForObjects { get; set; }`; `AccessControlList IView.AccessControlList { get; set; }` | Metadata and view permission surfaces. Not verified at runtime. |
+| User administration | `AccessControlList IUserAccount.AccessControlList { get; set; }` | User-account administration permissions. Not verified at runtime. |
+| Workflow permissions | `AccessControlList IWorkflowAdmin.Permissions { get; set; }`; `AccessControlList IStateTransition.AccessControlList { get; set; }` | Workflow and transition ACLs. Not verified at runtime. |
+| State permissions | `AccessControlList IStateAdmin.StateACL { get; set; }`; `AccessControlList IStateAdmin.ActionSetPermissionsDefinition { get; set; }`; `ActionSetPermissions IStateAdmin.ActionSetPermissionsDetailedDefinition { get; set; }`; `AccessControlList IStateAdmin.InOutPermissions { get; set; }`; `AccessControlList IActionSetPermissions.Permissions { get; set; }` | State and action permission definitions. Not verified at runtime. |
+| Assignments | `UserOrUserGroupIDs IActionCreateAssignment.AssignedToUsers { get; set; }`; `UserOrUserGroupIDs IActionCreateAssignment.MonitoredByUsers { get; set; }`; `UserOrUserGroupIDExs IActionCreateAssignment.AssignedTo { get; set; }`; `UserOrUserGroupIDExs IActionCreateAssignment.MonitoredBy { get; set; }` | Assignment targets and monitors can contain group references. Not verified at runtime. |
+| Notifications | `UserOrUserGroupIDs IActionSendNotification.Recipients { get; set; }`; `UserOrUserGroupIDExs IActionSendNotification.RecipientsEx { get; set; }` | Notification targets can contain group references. Not verified at runtime. |
+| Other permission holders | `AccessControlList IObjectVersionData.Permissions { get; }`; `AccessControlList IObjectVersionPermissions.AccessControlList { get; }`; `AccessControlList IObjectWindowResult.AccessControlList { get; }`; `AccessControlList IImportContentJob.Permissions { get; set; }`; `AccessControlList ISetPropertiesParams.AccessControlListProvidedForEnforcing { get; set; }` | Object, import, and operation-specific data. These are not universal vault reference readers. Not verified at runtime. |
+| Session identity collections | `UserOrUserGroupIDs ISessionInfo.UserAndSubstitutedByMe { get; }`; `UserOrUserGroupIDs ISessionInfo.UserAndGroupMemberships { get; }` | Current-session identity data, not a complete reverse-reference proof. Not verified at runtime. |
+
+No universal "group unused everywhere" member was found in the inspected surfaces.
+No ACL, workflow, object, assignment, or other reference scan was run.
+The chosen keep-group design does not depend on that proof.
+The DLL does not establish which group administration fields the server requires, what default ACL it assigns, or what effective access follows.
+Those facts remain **Not verified at runtime**.
+
+#### Offline validation
+
+| Check | Result |
+|---|---|
+| New blueprint checker | Confirmed: `ok: true`, no errors, no warnings. Offline only. |
+| New step 9h test | Confirmed: 46 checks pass. |
+| Existing step 4 and 5 tests | Confirmed: pass unchanged. |
+| Existing step 7, 8, 8b, 8b2 tests | Confirmed: pass unchanged; step 8b2 reports 162 checks. |
+| Existing step 9c | Confirmed: 22 checks pass unchanged. |
+| Existing step 9f and 9g | Confirmed: 31 and 43 checks pass unchanged. |
+| ASCII checker after edit batches | Confirmed: `OK`. PowerShell files remain ASCII with no BOM. |
+| Scoped script parser check | Confirmed: seven changed PowerShell files parse. |
+| Design line endings | Confirmed: CRLF only, no UTF-8 BOM. |
+| Scoped tracked whitespace check | Confirmed: `git diff --check` passes for the modified tracked implementation, design, and progress files. Git gives its LF-to-CRLF notice for this progress file; no whitespace error is reported. |
+| Default production guard | Confirmed offline: closed before and after the explicit mock guard scope. |
+
+The new test covers exact apply order and checkpoints; apply readback; owned membership removal; retained empty group; account disable order and checkpoints; repeated rollback; default profile and journal refusal; incomplete blueprint and invalid action refusal; pre-existing group refusal; changed group identity; unowned membership/group; changed membership before-state; another member; unknown operator; failed group read; failed apply checkpoint; readback/evidence ownership checks; approval transport binding; and full-journal completion closure behavior.
+No native delete call occurs on the exercised path.
+The fake group delete method throws if called. The real account delete wrappers remain closed.
+New fixture development exposed singleton-array loss during JSON cloning. The new test's clone helper now preserves arrays with `-NoEnumerate`. No existing fixture changed.
+
+| Mocked boundary in the new test | Real code that ran | Real code that did not run |
+|---|---|---|
+| Planner inventory | Real `Add-PeopleToProvision`, `Add-SecurityChanges`, and real new blueprint. | Planner main, connection helper, live fingerprint capture, plan file storage. |
+| Native object construction | Real apply-adapter routing and field validation. | COM constructors for login, user, group administration, group, and member collection. The test substitutes plain objects. |
+| Server/vault API objects | Real `New-ProvisioningMFilesAdapter` closures, snapshot readers, write wrappers, recovery adapter, and disable adapter. | Actual M-Files server/vault calls, authentication, user sessions, native persistence, and COM error behavior. Method-bearing fake objects provide inventory and record writes. |
+| Cross-vault coverage | Real login-use logic over fake complete inventories. | Discovery or connection to another real vault. |
+| Journal storage | Real new apply/rollback engines and checkpoint invocation order. | `Save-Journal` disk operations. Checkpoints copy the journal in memory. |
+| Completion closure | The actual new closure block extracted from the live rollback function, called from an account-only scope. | The enclosing live rollback command, approval consumer, connection, and evidence file writer. `Save-Journal` is replaced with an in-memory recorder. |
+| Approval transport | Actual `Invoke-BridgeJson` function body and named-parameter construction for both profiles. | Child bridge script calls, interactive prompts, approval validation/consumption, and all approval file access. Only the script invocation is replaced with an in-memory parameter-binding function. |
+| Readback and comparison | Real apply readback, disable readback, new retained-group readback, evidence normalization, and comparators. | Vault reads and evidence file I/O. Fake inventories provide state. |
+| Failure cases | Real ownership checks and stop rules with injected read/checkpoint failures. | Actual storage failures, concurrent server changes, or server error recovery. |
+
+Exact offline reproduction commands:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-check.ps1 -BlueprintPath .\blueprints\spikes\provision-person-group.json
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step9h.ps1
+foreach ($step in @('4','5','7','8','8b','8b2','9c','9f','9g')) {
+    & pwsh -NoProfile -File ".\scripts\spikes\test-d58-step$step.ps1"
+    if ($LASTEXITCODE -ne 0) { throw "Offline regression failed: $step" }
+}
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+```
+
+These are reproduction commands, not additional required Harry actions before the read-only plan.
+
+#### Blockers
+
+- No offline blocker remains.
+- Live group construction and membership persistence require the separately controlled live pass.
+- The new plan ID does not exist in this report. Review the read-only plan before any further console command.
+
+#### Not verified
+
+- Native group creation, membership add/remove, and retained-group readback on the running M-Files version.
+- Server-required group fields, default group ACLs, effective access, license/seat effects, and account authentication.
+- Live approval-profile binding, checkpoint durability, interruption recovery, and concurrent-change behavior.
+- Cross-vault coverage on a real shared server.
+- Whether group creation changes metadata version and whether that produces an evidence difference. Such a difference is not silently ignored.
+- Complete reverse-reference coverage for a group.
+
+#### Not done
+
+- No vault or server connection. No production plan, approve, apply, rollback, readback, or status command was run.
+- No approval file was created, read, or changed. Nothing under `local\` was read, listed, opened, or changed.
+- No protected attempt folder or protected step 7 document was touched.
+- No PRD, ARCHITECTURE, CLAUDE, existing test, checklist, or maturity tracker edit.
+- No staging, commit, push, add-in change, permission change, role change, or native deletion.
+- No full gate or approval-file fixture suite. These suites are outside this step's hard limits. No new gate package was requested or added.
+- Canonical checker/planner baseline regeneration and byte comparison were not run in this step.
+- The prior detached-display-name masking finding and prior message-spacing finding were not changed.
+- No maturity increase. This implementation remains Level 2.
+
+#### Needs approval
+
+- Only the requested Option 1 is implemented; no further group-disposition decision is needed.
+- A fresh Admin-online confirmation is required before the live read-only plan.
+- Each later write still requires Harry's separate console approval, explicit open guard, and `PersonGroup` profile. This report grants none.
+
+### Report: D58 step 9h Task C, 2026-11-17 15:18:16 -05:00
+
+**Step D58.9h: Task C output fixes and gate completion - blocked before implementation.**
+
+#### Harry action needed
+
+**Step 1:** Choose whether to permit minimal assertion updates in the existing step 9f and 9g tests.
+Recommended answer: `Approve minimal assertion updates in steps 9f and 9g.`
+No console command is required.
+The decision form records the answer.
+No live command is requested. Claude has not supplied a new plan ID.
+
+#### Changes made
+
+| File | Result |
+|---|---|
+| [PROGRESS.md](./PROGRESS.md) | Append this blocker report. |
+| Production code and tests | No change in Task C. |
+
+Harry's existing Option 1 decision remains: remove the owned membership and retain the empty group.
+No second group-disposition question is needed.
+Maturity remains **Level 2**. Harry decides maturity.
+
+#### Reflection results
+
+No new native member is used.
+No reflection or runtime operation was needed to identify this test-contract conflict.
+
+#### Confirmed
+
+| Existing assertion | Conflict with Task C |
+|---|---|
+| [test-d58-step9f.ps1](../scripts/spikes/test-d58-step9f.ps1), lines 96-99 | Requires the detached display name in the warning. Also requires the numeric user ID to be absent. Task C requires the opposite output. |
+| [test-d58-step9g.ps1](../scripts/spikes/test-d58-step9g.ps1), lines 93-95 | Requires the detached user's original display name in diagnostic output. Task C requires a generic label and numeric ID instead. |
+| Requested gate | Includes both existing tests. The required output changes cannot satisfy their current assertions. |
+
+The source checks confirm the conflict without running either test.
+No test was edited, bypassed, excluded, or made conditional.
+Do not add fixture-specific production behavior to preserve unsafe output.
+
+#### Blockers
+
+The request prohibits existing-test edits and requires stopping when such an edit is necessary.
+Minimal changes to the conflicting assertions need Harry's approval.
+
+#### Not verified
+
+- Task C output fixes.
+- New profile integration cases and full approval-flow coverage.
+- The new step 9h gate and canonical baseline comparison.
+- Live group or membership behavior.
+
+#### Not done
+
+- No implementation, new test change, gate package, maturity-table change, or lesson update.
+- No gate or production command was run in Task C.
+- No vault or server connection.
+- No approval file access and no access under `local\`.
+- No protected attempt folder or protected step 7 document was touched.
+- No PRD, ARCHITECTURE, CLAUDE, existing test, staging, or commit change.
+- No identifier, temporary value, or encoded error block was added to this report.
+
+#### Needs approval
+
+Permit only the assertion and label changes needed to replace detached display names with the generic label and numeric ID.
+If Harry keeps all existing tests unchanged, Task C must remain blocked.
+
+### Report: D58 step 9h Task C, 2026-11-17 15:47:12 -05:00
+
+**Step D58.9h: Task C output privacy, profile integration, and offline gate completion.**
+
+#### Harry action needed
+
+**NONE.**
+Claude must first produce and review the new read-only plan for the person/group blueprint.
+No new plan ID is supplied by this report.
+A fresh Admin-online confirmation is required before that connected command.
+The conditional command templates below are not instructions to run now.
+
+#### Changes made
+
+Harry approved minimal assertion updates in the existing step 9f and 9g tests.
+That approval resolves the blocker in the preceding report.
+No other predecessor test was edited.
+Harry's Option 1 remains selected: remove the owned membership and retain the empty group.
+Maturity remains **Level 2**. Harry decides maturity.
+
+| File | Result |
+|---|---|
+| [bridge-plan.ps1](../scripts/bridge-plan.ps1) | Keep `W_DETACHED_USER_PRESENT`. Replace the detached display name with a generic label and numeric user ID. Reject a missing or invalid ID. Keep the ten-warning limit and one warning per user. |
+| [diag-detached-user.ps1](../scripts/spikes/diag-detached-user.ps1) | Use `a detached vault user` for recognized detached associations. Use `a vault user` for other records. Keep numeric IDs, HRESULTs, and redacted exception details. Do not fetch display names. |
+| [provisioning-live.ps1](../scripts/lib/provisioning-live.ps1) | Mask detached names in evidence and retain numeric IDs. Reject missing detached IDs. Sort detached records without exposing their old names. |
+| [bridge-apply.ps1](../scripts/bridge-apply.ps1) | Mask detached member labels in group evidence. Forward the explicit profile to native write adapters. Permit the new group through shared apply gates only for the exact valid profile. Refuse an empty security plan under `PersonGroup`. |
+| [provisioning-real-adapter.ps1](../scripts/lib/provisioning-real-adapter.ps1) | Require both `PersonGroup` and an open guard before native group creation or membership writes. Close native group deletion. User and login deletion remain closed. |
+| [provisioning-person-group.ps1](../scripts/lib/provisioning-person-group.ps1) | Recover a failed membership intent only after a fresh read proves absence. Record `alreadyAbsent` without claiming creation ownership. A present unowned membership stops recovery. |
+| [test-d58-step9h.ps1](../scripts/spikes/test-d58-step9h.ps1) | Extend this step's new test to 81 checks. Include actual approval statements, apply/rollback dispatchers, engines, readback, storage redaction, and native-wrapper tests with mocks. |
+| [test-d58-step9f.ps1](../scripts/spikes/test-d58-step9f.ps1) | Harry-approved assertion and label change only: expect the generic detached label and numeric ID, not the display name. |
+| [test-d58-step9g.ps1](../scripts/spikes/test-d58-step9g.ps1) | Harry-approved assertion and label change only: expect the generic detached diagnostic label. |
+| [run-gate.ps1](../scripts/spikes/run-gate.ps1) | Add `d58-step9h`, all requested predecessor suites, and parsing of the new profile library. Keep the offline-only MCP exception. |
+| [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md) | Update both group maturity rows and the profile rules. Keep Level 2, CRLF, and no BOM. Record partial-intent recovery and detached evidence privacy. |
+| [skills.md](./skills.md) | Add two new lessons: detached display names are unsafe; failed intent is not creation ownership. |
+| [PROGRESS.md](./PROGRESS.md) | Append this full completion report after the blocker report. |
+
+#### Confirmed
+
+| Check | Result |
+|---|---|
+| Login rollback message | The source already contains `Owned account disabled and verified.` with the space. The real rollback result and public wrapper JSON both preserve it in the new test. No speculative text or formatter change was made. |
+| Detached warning | Generic label and numeric ID only. The warning code is unchanged. |
+| Detached diagnostic | Generic label and numeric ID only. The diagnostic does not read the display-name list. |
+| Detached evidence | Generic user labels and numeric IDs replace detached display names. Group-member evidence follows the same rule. |
+| Real profile approval flow | Apply and rollback approvals succeed with the new switch against isolated mock storage. The apply consumer enforces the profile marker. |
+| Apply order and checkpoints | Login, vault user, group, membership. Intent and completion checkpoints precede later writes. |
+| Second planner pass | All four operations are no-ops: login `skip`, vault user `skip`, group `skip`, membership `retain`. |
+| Apply readback | Four entries and the complete membership-set check match: five checks. |
+| Rollback order | Owned membership removal; empty group retention; user disable; login disable. |
+| Partial apply | Membership failure after group creation leaves a usable journal. Verified absence gives `alreadyAbsent`; group stays; owned accounts can be disabled. |
+| Protected objects | Pre-existing/unowned group, member, user, and login are not changed. Renamed or replaced groups and unknown operator state stop further changes. |
+| Scope | Non-spike group, two groups, two members, default group scope, and profile without guard are refused. |
+| Native group write guards | Default profile refuses writes. Explicit profile without an open guard also refuses writes. |
+| Storage privacy | New isolated plan, journal, approval, run-record, and evidence fixtures contain no calculated private value. Fixtures are removed in `finally`. |
+| Focused suite | Step 9h passes 81 checks. |
+| Required gate | `d58-step9h` passes. It runs steps 4, 5, 7, 8, 8b, 8b2, 9a, 9b, 9c, 9d, 9e, 9f, 9g, and 9h. |
+| Independent canonical comparison | Checker 22/22 byte-identical; planner 20/20 byte-identical; zero differences from `wp0-run-2`. |
+| Generated gate-file scan | The final gate folder contains no calculated private value. No matched content was printed. |
+| Formatting | ASCII checks pass after edit batches. Scoped whitespace checks pass. The design file retains CRLF and no BOM. |
+
+The final gate folder is [d58-step9h-gate-2](../scripts/spikes/baselines/d58-step9h-gate-2/).
+The earlier [d58-step9h-gate](../scripts/spikes/baselines/d58-step9h-gate/) passed the intermediate 78-check implementation.
+Use the second folder as the final result.
+Raw files have timestamps and are not compared.
+
+Exact offline verification commands:
+
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step9h.ps1
+pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step9h
+pwsh -NoProfile -File .\scripts\spikes\compare-baseline.ps1 -Baseline wp0-run-2 -Current d58-step9h-gate-2
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+```
+
+Independent comparison output:
+
+```text
+canonical: baseline=22; current=22; identical=22; different=0
+plan-canonical: baseline=20; current=20; identical=20; different=0
+```
+
+#### Decisions and reasons
+
+| Decision | Reason |
+|---|---|
+| Update only the two conflicting predecessor assertions. | Harry explicitly approved this narrow exception. No fixture-specific production behavior or test exclusion is used. |
+| Keep the existing spaced rollback text. | The missing space cannot be reproduced from the current source or public JSON. A regression test proves the required current output. |
+| Hide every diagnostic display name. | The diagnostic does not need a name to show exception shape. An unknown association error must not expose an unsafe name. |
+| Mask detached evidence too. | Fixing the warning alone would still allow the old identifier into evidence files and group-member labels. |
+| Fail on legacy detached evidence without a numeric ID. | Do not invent identity, hide an unexplained difference, or rewrite historical evidence. |
+| Preserve membership `retain` on the second plan. | This is the established no-op membership action. Do not invent a `skip` membership action or misreport its actual output. |
+| Allow the group through shared gates only for a valid complete profile. | The real console integration exposed `E_UNSUPPORTED` after the profile's earlier scope check. Do not widen default supported kinds. |
+| Recover only a verified absent uncreated membership intent. | A failed call does not prove that the bridge added a member. Never remove a present membership with unknown ownership. |
+| Keep native deletion closed for the group too. | Harry selected retention, so no native group delete route is needed. |
+| Keep the existing offline gate exceptions. | Required predecessor suites use redacted temporary approval fixtures. No production approval or repository-local data is accessed. |
+
+#### Reflection results
+
+The following signatures were rechecked against the installed interop DLL without COM activation.
+No new native API member is introduced by Task C.
+The full earlier group and reference-surface reflection tables remain in the preceding step 9h report.
+
+| Exact signature | Use | Runtime status |
+|---|---|---|
+| `MFilesAPI.UserGroupAdmin IVaultUserGroupOperations.AddUserGroupAdmin(MFilesAPI.UserGroupAdmin)` | Create the approved empty group. | Not verified at runtime |
+| `MFilesAPI.UserGroupAdmin IVaultUserGroupOperations.GetUserGroupAdmin(Int32)` | Read the name-resolved group and members. | Not verified at runtime |
+| `MFilesAPI.KeyNamePairs IVaultUserGroupOperations.GetUserGroupList()` | Resolve group names. | Not verified at runtime |
+| `Void IVaultUserOperationsEx.AddMemberToUserGroup(Int32, Int32)` | Add the one approved member. | Not verified at runtime |
+| `Void IVaultUserOperationsEx.RemoveMemberFromUserGroup(Int32, Int32)` | Remove only the journal-owned member. | Not verified at runtime |
+
+#### Mock boundaries and native calls not run
+
+| Boundary | Real code that ran offline | Real code that did not run |
+|---|---|---|
+| Planner | Real blueprint, person/group planning functions, security block, fingerprint builder, summary, and stored-plan construction. | Live inventory reads, actual server metadata, planner main, and connected plan storage. |
+| Console approval | Actual approval statements, target checks, fingerprint/hash binding, profile marker, expiry, prompts, and approval writing against temporary fixtures. | Human console input, real target verification, child bridge commands, and production approval files. |
+| Apply and rollback commands | Actual dispatch blocks, profile scope, shared apply gates, approval consumer, live wrappers, engines, completion closure, and result projection. | Real connection helper and interactive answers. The test substitutes these boundaries before execution. |
+| Native object construction | Real adapter routing is exercised separately. | COM constructors `LoginAccountClass`, `UserAccountClass`, `UserGroupClass`, `UserGroupAdminClass`, and `IDsClass`. Plain objects replace them. |
+| Login calls | Real create/disable adapter closures run over fake API objects. | Native `GetLoginAccounts`, `AddLoginAccount`, and `ModifyLoginAccount`. |
+| Vault-user calls | Real inventory, association, create, operator, and disable logic run over fake API objects. | Native `GetUserAccounts`, `GetUserList`, `GetLoginAccountOfUser`, `AddUserAccount`, `ModifyUserAccount`, and the current-operator property read. |
+| Group calls | Real guarded adapter closures, group state checks, and membership logic run over fake API objects. | Native `GetUserGroupList`, `GetUserGroupAdmin`, `AddUserGroupAdmin`, `IUserGroup.Members` reads, `AddMemberToUserGroup`, and `RemoveMemberFromUserGroup`. |
+| Cross-vault coverage | Real coverage logic runs over fake complete inventories. | Native `GetVaults`, `GetOnlineVaults`, and `LogInToVault`. Shared-server coverage still needs live proof. |
+| Metadata and counts | Real evidence projection and comparison run with fixed mock counts and version. | Actual count operations, `GetGUID`, and `GetMetadataStructureVersionID` on a native vault. |
+| Storage | Actual approval file logic uses an isolated OS-temporary fixture. Plan/journal readers preserve actual identities in memory; disk fixtures are redacted. Actual evidence writers run in that temporary folder. | Production plan, approval, journal, audit, or protected evidence file access. Journal checkpoint durability is not proved by the memory recorder. |
+| Diagnostic | Actual diagnostic functions and exception classifier run over fake association exceptions. | Native connection and association calls. Actual exception/session behavior remains unverified. |
+| Deletion | Closed account/group wrappers and throwing mock delete methods protect the tested path. | No native user, login, or group deletion. |
+
+The isolated temporary fixtures are the existing offline-only exception requested for this gate.
+They are not production approvals.
+No directory or file under the repository's `local\` was read, listed, opened, or changed.
+No repository protected attempt folder or protected step 7 document was touched.
+
+#### Conditional commands for Harry after Claude supplies the plan ID
+
+**Do not run these commands yet.**
+Replace `PLAN_ID_APPLY` only after Claude reviews the new read-only plan.
+Use an interactive PowerShell 7 console at the repository root.
+Confirm Admin is online before connected work.
+At target and approval prompts, type `testVault` exactly.
+Answer `yes` to design and Admin-online questions only when each statement is true.
+Stop on any refusal or unexpected result.
+
+**Batch 1: approve, apply, readback**
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId PLAN_ID_APPLY -OpenProvisioningGuard -ProvisioningProfile PersonGroup
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId PLAN_ID_APPLY -Apply -ApprovalFile .\local\approvals\PLAN_ID_APPLY.apply.json -OpenProvisioningGuard -ProvisioningProfile PersonGroup
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback PLAN_ID_APPLY -OpenProvisioningGuard -ProvisioningProfile PersonGroup
+```
+
+| After command | Paste back to Claude |
+|---|---|
+| Approve | Approval result and expiry. |
+| Apply | `ok`, write counts, status, errors, and warnings. |
+| Readback | `ok`, matched/mismatched counts, and group/membership results. |
+
+Do not paste login identifiers, temporary values, connection details, or encoded error blocks.
+Claude reviews batch 1 and runs the second read-only plan.
+Do not apply that second plan.
+
+**Batch 2: approve rollback, apply rollback, readback**
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId PLAN_ID_APPLY -Rollback -OpenProvisioningGuard -ProvisioningProfile PersonGroup
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback PLAN_ID_APPLY -Apply -ApprovalFile .\local\approvals\PLAN_ID_APPLY.rollback.json -OpenProvisioningGuard -ProvisioningProfile PersonGroup
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback PLAN_ID_APPLY -OpenProvisioningGuard -ProvisioningProfile PersonGroup
+```
+
+| After command | Paste back to Claude |
+|---|---|
+| Approve rollback | Approval result, expiry, and dry-run counts for membership removal, group retention, and account disable. |
+| Apply rollback | `ok`, each recovery status, disabled counts, errors/warnings, and evidence comparison summary. |
+| Readback | `ok`, disabled account results, and retained empty-group/membership-absence result. |
+
+No command in either batch was run in this step.
+
+#### Blockers
+
+- No offline blocker remains.
+- Live group behavior needs the separately controlled live pass.
+- No new plan ID is available from this offline work.
+
+#### Not verified
+
+- Native group creation, membership persistence/removal, default ACLs, effective access, and concurrent-change behavior.
+- Actual server-required group fields and cross-vault login-use coverage.
+- Native checkpoint durability and recovery after process interruption.
+- Whether a group change increments metadata version. Strict comparison still reports unexplained changes.
+- The cause of the earlier missing-space display. The current literal and tested public JSON both contain the space.
+- Compatibility with historical detached evidence that lacks numeric IDs. Such evidence fails closed and is not rewritten.
+
+#### Not done
+
+- No vault or server connection, production bridge command, live plan, apply, approval, rollback, readback, or status.
+- No production approval access and no repository-local data access.
+- No protected attempt folder or protected step 7 document change.
+- No PRD, ARCHITECTURE, CLAUDE, checklist, or maturity tracker change.
+- No existing test edit beyond the two assertion/label updates Harry approved.
+- No user/login/group delete call, account enable, permission change, role change, or add-in change.
+- No staging, commit, push, or maturity increase.
+- No identifier, temporary value, or encoded error block was added to this report.
+
+#### Needs approval
+
+- No further offline decision is needed.
+- The prior Option 1 decision and the narrow predecessor-assertion approval are recorded.
+- Future connected work still needs a fresh Admin-online confirmation.
+- Future writes still need separate single-use console approval, an open guard, and the explicit `PersonGroup` profile.
+
+### Report: D58 step 9h, Claude verification, 2026-11-17 15:50 -05:00 (Claude)
+
+#### Changes made
+- stepsTodemo.md: status block 15:55 added. No script change.
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| Gate folders d58-step9h-gate and -gate-2 vs wp0-run-2 | Canonical 22 of 22 and plan-canonical 20 of 20 identical in both. Confirmed by Claude. |
+| `bridge_check` on `blueprints\spikes\provision-person-group.json` (offline) | ok true, no errors, no warnings. Items: group ZZ_SPIKE_Reviewers, member ZZ_SPIKE_Casey Moore. Confirmed. |
+
+#### Blockers
+- None.
+
+#### Not verified
+- Live plan, apply, readback and rollback of the person-group blueprint.
+
+#### Needs approval
+- Harry: Admin-online confirmation before the read-only plan (rule 13).
+
+### Report: D58 step 9h, live plan ok, 2026-11-17 15:54 -05:00 (Claude)
+
+#### Changes made
+- None. Read-only plan only.
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| Admin online | Harry confirmed at 15:54. |
+| `bridge_plan` on `blueprints\spikes\provision-person-group.json` | ok true, no errors. Plan ID (PLAN_ID_APPLY): 22d33e2c-cb15-48d8-b205-924251505175. Items: person ZZ_SPIKE_Casey Moore (login create, vault user create, rollback yes), group ZZ_SPIKE_Reviewers create (rollback yes), membership add (before false, after true). Summary: loginAccounts create 1, vaultUsers create 1, groups create 1, memberships add 1. |
+| Warning | W_DETACHED_USER_PRESENT now reads "a detached vault user (ID 3)": the 9h masking fix works live. Confirmed. |
+| Observation, not verified | The plan fingerprint (8c94e82c...dfdcb) is the same as the second plan of the previous person (5caca78b). The fingerprint seems to cover the vault inventory by name and metadata decisions, not the security items or the enabled state. If true, the approval binds the plan only through the stale-state checks at apply. Copilot to check what the fingerprint covers. |
+
+#### Blockers
+- None.
+
+#### Not verified
+- Native group create and member add and remove on a real server. Live apply, readback and rollback of this plan.
+
+#### Needs approval
+- Harry runs batch 1 and batch 2 (console).
+
+### Report: D58 step 9h, live apply, readback and second plan, 2026-11-17 15:57 -05:00 (Claude)
+
+#### Changes made
+
+| Item | Result |
+|---|---|
+| Approval (Harry, console, about 15:55) | Approved for plan 22d33e2c-cb15-48d8-b205-924251505175, profile PersonGroup, valid 15 minutes. |
+| Apply (Harry, console, about 15:56) | ok true, status complete, writtenCount 4 (login, vault user, group, membership). Names: ZZ_SPIKE_Casey Moore (vault user and login Full name), group ZZ_SPIKE_Reviewers. No errors, no warnings. |
+| Readback (Harry, console, about 15:56) | ok true, status matched, matched 5 of 5 (login, vaultUser, group, membership, membershipSet). |
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| Second plan (PLAN_ID_CHECK 03953d35-df06-40ec-a345-3810ca5a6d1f, read-only, not applied) | ok true. Login Skip, vault user Skip (ID 5), group Skip (ID 101), membership Retain (before true, after true). Rollback labels "no (not created by the bridge)". Create and add counts 0. Confirmed. |
+| Evidence "before" (read by Claude) | Counts 18/7/95/7/0, version 487. Users: Harry Joseph, Harry JosepH, ZZ_SPIKE_Jordan Ellis (disabled), one detached disabled user. 13 logins. Groups: the two built-in groups, empty. No temporaryValue in the file. |
+| Native calls | Confirmed live for the first time: user group creation and add member to group (writtenCount 4, readback 5 of 5, second plan finds ID 101 and the membership). |
+
+#### Blockers
+- None.
+
+#### Not verified
+- Disable rollback with membership removal and kept group on a real server. Admin visual check of the group and member. Account Name, seat use.
+
+#### Findings for Copilot (not blocking)
+- The apply summary block reports loginCreatedCount and vaultUserCreatedCount only. Add groupCreatedCount and membershipAddedCount for the PersonGroup profile.
+
+#### Needs approval
+- Harry runs batch 2 (approve rollback, rollback, readback). Do not apply the second plan.
+
+### Report: D58 step 9h, live rollback stopped after the membership removal, 2026-11-17 15:59 -05:00 (Claude)
+
+#### Changes made
+
+| Item | Result |
+|---|---|
+| Rollback approval (Harry, console, about 15:58) | Approved for plan 22d33e2c-cb15-48d8-b205-924251505175, profile PersonGroup. Dry run: would remove owned memberships 1, retain groups 1, disable accounts 2. |
+| Rollback apply (Harry, console, about 15:58) | ok false, status partiallyRolledBack. Items: personGroup kept, E_IN_USE "Ownership, group state, operator protection, or checkpoint could not be verified; further changes stopped." Then E_EVIDENCE_DIFFERENT. The approval was used. |
+| Readback (Harry, console, about 15:58) | ok false, mismatched 3. The accounts are not disabled and the group state is not the rolled-back state. |
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| Live state after the failed rollback (read-only plan 6c9252bd, evidence "after", read by Claude) | Membership of ZZ_SPIKE_Casey Moore in ZZ_SPIKE_Reviewers is GONE (plan says add, "not yet a member"). Group ZZ_SPIKE_Reviewers exists with 0 members. The vault user and the login are still enabled. Counts 18/7/95/7/0. Harry's accounts unchanged. Confirmed. |
+| Cause (source read, `scripts/lib/provisioning-person-group.ps1`, Invoke-PersonGroupRollbackWithAdapter) | A catch-all turns every exception into the same generic E_IN_USE text, so the failing stage is hidden. The dry run passed the real reads, so the failure is in a write-mode stage after the removal: the re-read that verifies the removal, or RecordCompletion for the membership. Not verified. |
+| Fingerprint | The plan fingerprint changed (8bb2aae0...) after the membership change. The fingerprint does cover the membership state. Earlier observation about security items is withdrawn for membership. |
+
+#### Blockers
+- Step 9i (Copilot): name the failing stage, fix it, prove that a retry completes the rollback.
+
+#### Not verified
+- Which stage failed. Disable of the two accounts in the PersonGroup flow.
+
+#### Needs approval
+- None now. Harry runs the rollback again after step 9i (new approval).
+
+### Report: D58 step 9i, 2026-11-17 16:29:17 -05:00
+
+#### Harry action needed
+
+NONE for this offline step. No live command or typed answer is requested.
+Claude must review this result before a separate live retry.
+This report does not authorize that retry.
+
+#### Step D58.9i: PersonGroup rollback stages and retry
+
+Maturity remains **Level 2**. Harry decides maturity.
+The host clock supplied the report time.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Confirm the generic error cause in source | PASS | One catch hid removal verification, checkpoint, and account failures behind the same `E_IN_USE` message. |
+| 2 | Reproduce an empty member collection defect offline | PASS | Before the fix, the real field reader returned null for an empty non-array enumerable. Reflection shows that native `IDs` implements `IEnumerable`. |
+| 3 | Identify all eight rollback stages | PASS | The new tests inject failures and check the active stage, code, privacy, and stopped writes. |
+| 4 | Retry from the reported partial state | PASS | Real rollback engine, real native-adapter wrappers, fake native objects, empty group, absent membership, enabled accounts, and no membership rollback marker. |
+| 5 | Test the real completion callback | PASS | The callback extracted from production source saves all four entries through an in-memory save boundary. Both constructed and JSON-loaded journals pass. |
+| 6 | Check existing offline behavior | PASS | Unchanged step 4, 5, 9f, and 9g tests pass. |
+| 7 | Prove live recovery and native cache behavior | NOT RUN | Vault and server connections are prohibited for this step. |
+| 8 | Run the full step 9h gate and canonical comparison | NOT RUN | The full gate includes approval-file fixtures. No approval file may be created, read, or changed. |
+
+#### Changes made
+
+| File | Change in this step |
+|---|---|
+| [provisioning-recovery.ps1](../scripts/lib/provisioning-recovery.ps1) | Preserve enumerable field values in both dictionary and object-property reads. Empty native-like member collections remain collections, not null. |
+| [provisioning-person-group.ps1](../scripts/lib/provisioning-person-group.ps1) | Track rollback stages; distinguish ownership conflicts, operation failures, and checkpoint failures; redact exception details; keep original account-adapter exceptions when the account engine returns failure. |
+| [test-d58-step9i.ps1](../scripts/spikes/test-d58-step9i.ps1) | Add 63 offline checks. Use only in-memory journal snapshots and fake native objects. No approval or journal file is used. |
+| [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md) | Document stage codes, collection preservation, fresh reads, and retry rules. Keep CRLF and no BOM. |
+| [PROGRESS.md](./PROGRESS.md) | Append this full report. |
+
+The field-reader diff is the same in both value branches:
+
+```diff
+- if ($value -is [array]) { return ,$value }
++ if ($value -is [System.Collections.IEnumerable]) { return ,$value }
+```
+
+No vault object was created, removed, disabled, or changed by this step.
+No existing test was edited.
+No approval file was created, read, or changed.
+No protected local or attempt folder was inspected.
+No production console command was run.
+No PRD, architecture, shared-rule, or tracker maturity change was made.
+There was no staging or commit.
+Default production guards and deletion guards remain closed.
+
+##### Stage and error changes
+
+| Stage | Failure result |
+|---|---|
+| `ownership` | `E_IN_USE` for an invalid owned identity or ownership record; `E_ROLLBACK_STAGE` for an API failure or incomplete current data. |
+| `operator` | `E_IN_USE` for a protected operator identity; `E_ROLLBACK_STAGE` for unreadable or incomplete operator evidence. |
+| `removeMember` | `E_ROLLBACK_STAGE` if the removal call fails. |
+| `verifyRemoval` | `E_ROLLBACK_STAGE` for a failed read or a member that remains; `E_IN_USE` if current group identity no longer matches ownership. |
+| `checkpointMembership` | `E_CHECKPOINT` if completion cannot be saved. |
+| `retainGroup` | `E_IN_USE` if another member remains. No group deletion is attempted. |
+| `checkpointGroup` | `E_CHECKPOINT` if retention cannot be saved. |
+| `accounts` | `E_CHECKPOINT` for a failed account checkpoint; `E_IN_USE` for proven ownership or dependency conflicts; `E_ROLLBACK_STAGE` for other account failures. |
+
+Each failed item and error carries its stage.
+Its message includes the stage, caught exception type, hexadecimal HRESULT, and a one-line detail preview.
+The preview uses at most the first 120 message characters after encoded blocks and line breaks are removed.
+Masking preserves character positions, so it does not push an in-range HRESULT token past the limit.
+Complete and unclosed encoded blocks are removed.
+No exception stack or raw error blob is emitted.
+
+Decision: allow only a fixed set of technical words and HRESULT tokens in the preview.
+Mask unknown word tokens, journal-private values, and all two-character word tokens.
+This also covers unrelated private identifiers that are not in the journal.
+This conservative rule can hide useful native wording.
+The stage, exception type, and HRESULT remain available.
+
+##### Checkpoint wiring findings
+
+| Check | Finding |
+|---|---|
+| Entry matching | Neither callback searches for an entry by kind or sequence. Each updates the supplied entry object. The PersonGroup engine validates the ordered kind/sequence prefix before use. |
+| Ownership and after-state | The callback does not change `bridgeCreated`, `priorAbsence`, `rollbackOwned`, intent status, or `afterState`. The tests preserve the membership creation flag and apply-state record. |
+| Membership completion | `removed` sets `rollbackStatus` and `removedAt`; an absent uncreated intent uses `alreadyAbsent`. No different matching rule is used. |
+| Group completion | `retained` sets `rollbackStatus`. It does not need an account disable timestamp. |
+| Account completion | `disabled` and `alreadyDisabled` set `rollbackStatus` and the first disable timestamp. |
+| Full versus account-only journal | The PersonGroup closure captures the original full journal and save function. It does not save the account-only view passed into the account engine. |
+| Save implementation | The real save serializes the journal to a temporary file and moves it over the journal path. This storage operation did not run in these tests. |
+
+Confirmed: the callback works with the loaded dictionary/list shape and with in-memory ordered entries in the new test.
+No clear kind, sequence, ownership-flag, after-state, or intent-matching defect was found.
+No change was made to the console callback or real adapter.
+Filesystem permissions, native session behavior, and live save failures remain not verified.
+
+##### Fresh-read and root-defect findings
+
+Confirmed by source inspection: every rollback group read calls the native-adapter `ReadUserGroup` operation.
+That operation calls `GetUserGroupAdmin(Int32)` each time.
+The adapter captures the operations object, not a group or member-list object.
+Removal verification already performs a second group-list and group-admin read.
+No cache-clear call, delay, or speculative retry was added.
+
+Confirmed offline: the old field reader preserved arrays only.
+A nonempty native-like collection expanded into member values.
+After the last removal, its empty collection expanded into no value.
+The group-state check then treated the member list as missing and stopped rollback before its membership checkpoint.
+The new field reader preserves the enumerable object itself.
+A true null or missing member list still fails closed.
+An injected stale list that still contains the member also fails closed at `verifyRemoval`.
+
+This source defect matches the observed stopping point.
+It is **not verified** as the actual live exception for the reported run.
+The native COM collection and the live failure were not inspected.
+The new stage output is needed if live recovery still fails.
+
+##### Retry proof
+
+| Starting state | Verified outcome |
+|---|---|
+| Membership absent; group present and empty; accounts enabled; membership marker absent | No removal call. Save membership `removed`, save group `retained`, disable vault user, save it, disable login, save it. |
+| Same state with JSON-loaded entries and a list container | Same successful order; each save receives all four journal entries. |
+| Removal succeeds; verification read fails | Retry from the last durable in-memory snapshot makes no second removal and completes recovery. |
+| Removal succeeds; membership or group checkpoint fails | Retry from the last durable snapshot repairs the missing checkpoint and completes recovery. |
+| Vault user is disabled; its checkpoint fails | Retry records `alreadyDisabled`, does not disable that user again, and then disables the login. |
+| Uncreated membership intent; membership absent | Save `alreadyAbsent` without adopting or removing a membership. |
+| Completed rollback repeated | No membership or account write; readback still verifies the empty retained group and both disabled accounts. |
+
+Decision: a completed bridge-created membership keeps the existing `removed` status when already absent.
+Only an uncreated intent uses `alreadyAbsent`.
+This preserves existing journal and readback rules.
+Unknown evidence keeps the affected object.
+An incomplete checkpoint adapter is refused before a membership write.
+
+#### Reflection results
+
+Offline assembly reflection only; no COM object was created.
+
+| Member or type | Resolved | Exact reflected signature or relationship | Runtime status |
+|---|---|---|---|
+| `IVaultUserGroupOperations.GetUserGroupAdmin` | Yes | `MFilesAPI.UserGroupAdmin GetUserGroupAdmin(Int32)` | Not verified at runtime in this step |
+| `IVaultUserGroupOperations.GetUserGroupList` | Yes | `MFilesAPI.KeyNamePairs GetUserGroupList()` | Not verified at runtime in this step |
+| `IUserGroup.Members` | Yes | `MFilesAPI.IDs Members` | Not verified at runtime in this step |
+| `IDs`, `IDsClass`, `IIDs` | Yes | Each exposes `System.Collections.IEnumerable` | The actual returned COM instance was not inspected |
+
+No new native API member was introduced.
+
+#### Confirmed
+
+| Validation | Result |
+|---|---|
+| New [step 9i test](../scripts/spikes/test-d58-step9i.ps1) | 63 checks pass. |
+| Existing [step 4 test](../scripts/spikes/test-d58-step4.ps1) | Pass, unchanged. |
+| Existing [step 5 test](../scripts/spikes/test-d58-step5.ps1) | Pass, unchanged. |
+| Existing [step 9f test](../scripts/spikes/test-d58-step9f.ps1) | 31 checks pass, unchanged. |
+| Existing [step 9g test](../scripts/spikes/test-d58-step9g.ps1) | 43 checks pass, unchanged. |
+| ASCII checker | Pass after each edit batch. |
+| Script parser | Zero errors in the two changed libraries and the new test. |
+| Design formatting | CRLF, no bare LF, no UTF-8 BOM. |
+| Guard state | Closed after all in-memory test scopes. |
+| Scoped whitespace check | Edited lines and the new test are clean. The full-file probe flags one unchanged recovery-library line, noted below. |
+
+The first new-test run exposed a fake login-modification check that accepted only `disabled`.
+The existing engine correctly checkpoints an already disabled user as `alreadyDisabled` on retry.
+Only the new fake was corrected to accept both verified states.
+The final test run passes.
+
+##### Mock boundaries and real code not run
+
+| Boundary | Real code used | Real code not run |
+|---|---|---|
+| Journal construction and load shape | Real journal-entry helper; JSON round trip in memory; real PersonGroup journal validation | Journal-file read, plan-file read, approval read or consumption |
+| Completion callback | Exact PersonGroup callback block extracted from console source; actual full-journal capture and entry updates | Real `Save-Journal`, directory creation, temporary-file write, rename, and storage permissions; an in-memory copy replaces storage |
+| User and login inventory | Real adapter and association helpers | Native `GetUserAccounts`, `GetUserList`, `GetLoginAccountOfUser`, and `GetLoginAccounts`; fake script methods supply the records |
+| Group reads | Real adapter, group-state reader, and ownership checks | Native `GetUserGroupList`, `GetUserGroupAdmin`, and COM `UserGroup.Members`; fake fresh objects contain a non-array .NET list |
+| Membership write | Real guarded adapter method and real rollback engine | Native `RemoveMemberFromUserGroup`; the fake removes only the expected owned member from memory |
+| Account writes | Real disable engine, adapter methods, verification, and completion order | Native `ModifyUserAccount` and `ModifyLoginAccount`; fake methods change persisted test state only |
+| Operator and login-use evidence | Real normal-path adapter logic | Native `CurrentLoggedInUserID`, `GetGUID`, `GetVaults`, `GetOnlineVaults`, and any server/vault access; fake values expose one fake vault only |
+| Failure injection | Real stage handling and error redaction | The operator-error and known/unknown login-use cases replace those adapter reads; no native operator or cross-vault dependency check runs for those cases |
+
+#### Exact commands for Harry
+
+No required command for this offline step.
+Optional offline verification, from the repository root in PowerShell 7:
+
+```powershell
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step9i.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step4.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step5.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step9f.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step9g.ps1
+```
+
+These are the test commands run for this step.
+No live approval, apply, plan, readback, or rollback command is supplied.
+
+#### Blockers
+
+No offline blocker remains.
+Live confirmation requires a separate authorized run.
+
+#### Not verified
+
+- The exact exception and stage in the reported live failure.
+- The runtime COM collection shape and native cache behavior.
+- Live membership removal, journal storage, account disable, after-rollback evidence, and readback after this fix.
+- Full gate results or new canonical checker/planner comparisons for this step.
+- Complete cross-vault dependency evidence outside the fake single-vault inventory.
+
+#### Not done
+
+- No live retry, connection, approval action, or protected-file access.
+- No full gate or existing approval-file fixture.
+- No new gate package was requested or added.
+- No group, user, or login deletion.
+- No maturity increase or unrelated code change.
+- Existing trailing whitespace at line 242 of [provisioning-recovery.ps1](../scripts/lib/provisioning-recovery.ps1) was left unchanged. That line is outside the two field-reader edits.
+
+#### Needs approval
+
+None for this completed offline step.
+A live retry still needs Harry's separate console approval.
+That action was not performed or authorized here.
+
+### Report: D58 step 9i completion, 2026-11-17 16:52:29 -05:00
+
+#### Harry action needed
+
+**Step 1: Run the rollback retry batch below.**
+Confirm that the M-Files Admin tools are online before running the batch.
+If the tools are offline, do not run the batch.
+Use one interactive PowerShell 7 console at the repository root.
+The approval is valid for 15 minutes.
+Run the batch without a break.
+Do not open or paste the approval file.
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId 22d33e2c-cb15-48d8-b205-924251505175 -Rollback -OpenProvisioningGuard -ProvisioningProfile PersonGroup
+if ($LASTEXITCODE -eq 0) {
+    pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback 22d33e2c-cb15-48d8-b205-924251505175 -Apply -ApprovalFile .\local\approvals\22d33e2c-cb15-48d8-b205-924251505175.rollback.json -OpenProvisioningGuard -ProvisioningProfile PersonGroup -Json
+    pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback 22d33e2c-cb15-48d8-b205-924251505175 -OpenProvisioningGuard -ProvisioningProfile PersonGroup -Json
+}
+```
+
+The condition prevents apply after a refused approval.
+Readback still runs if the rollback command reports failure.
+
+| Prompt | What Harry types |
+|---|---|
+| Approval command: open the provisioning guard | `testVault` |
+| Approval command: approve this rollback, valid 15 minutes | `testVault` |
+| Rollback command: open the provisioning guard | `testVault` |
+| Readback command: open the provisioning guard | `testVault` |
+
+Expected result: the membership is already absent; the group is retained; the vault user is disabled before the login.
+There must be no second membership-removal call.
+The completed owned membership keeps its existing `removed` journal status.
+Both accounts must exist and be disabled at readback.
+No account or group is deleted.
+Unknown login-use evidence must keep the login enabled and report failure.
+
+Paste the console output from all three commands back to Claude.
+Include the approval outcome, rollback JSON, and readback JSON.
+Do not paste approval-file contents or private values.
+If an unexpected private value or encoded error block appears, replace that value or block with `[REDACTED]`.
+Stop if a prompt differs from the four prompts above.
+
+#### Step D58.9i: Complete rollback evidence, counters, integration tests, and gate
+
+Maturity remains **Level 2**. Harry decides maturity.
+The host clock supplied this report time.
+This report completes the earlier step 9i report.
+The new gate result supersedes the earlier statement that the gate was not run.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Eight rollback failure stages | PASS | Real engine and command-flow tests identify each stage and stop later account writes. |
+| 2 | Retry from the reported live state | PASS | Absent membership, empty retained group, enabled accounts, and an unmarked membership checkpoint recover without double removal. |
+| 3 | Failed-midway evidence facts | PASS | Membership, group, vault-user, and login facts remain readable while `E_EVIDENCE_DIFFERENT` remains present. |
+| 4 | PersonGroup apply counters | PASS | Full apply returns four counts of one. Partial membership failure returns group one and membership zero. |
+| 5 | Default profile behavior | PASS | The real FirstPass approval, apply, rollback, and readback flow passes without the two PersonGroup fields. |
+| 6 | Full package gate | PASS | All required predecessor tests and the new test pass. |
+| 7 | Canonical checker and planner bytes | PASS | Independent comparison finds 22/22 checker and 20/20 planner files identical to `wp0-run-2`. |
+| 8 | Live retry | NOT RUN | Only Harry runs the batch above. |
+
+#### Changes made
+
+| File | Complete step 9i change |
+|---|---|
+| [provisioning-recovery.ps1](../scripts/lib/provisioning-recovery.ps1) | Earlier part: preserve enumerable fields, including an empty non-array native-like member collection. |
+| [provisioning-person-group.ps1](../scripts/lib/provisioning-person-group.ps1) | Earlier part: stage-specific failures and safe retries. Completion: add observed rollback facts and populate account/group comparison outcomes. |
+| [bridge-apply.ps1](../scripts/bridge-apply.ps1) | Add the two PersonGroup counters. Mark unresolved group-member evidence as unknown instead of silently reporting an empty list. |
+| [provisioning-live.ps1](../scripts/lib/provisioning-live.ps1) | Preserve member names across repeated normalization. Accept known empty raw ID lists. Keep unknown member lists different. |
+| [test-d58-step9i.ps1](../scripts/spikes/test-d58-step9i.ps1) | Extend the new step file to 209 checks, including real planner, approval, command, apply, rollback, evidence, and readback control flow. |
+| [run-gate.ps1](../scripts/spikes/run-gate.ps1) | Add `d58-step9i`, all required predecessor tests, and the same offline-only MCP exception. |
+| [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md) | Document counters and partial rollback facts. Preserve CRLF and no BOM. |
+| [PROGRESS.md](./PROGRESS.md) | Append this full result and the exact Harry retry batch. |
+
+Generated gate captures remain under the baseline folder.
+The passing run is [d58-step9i-gate-2](../scripts/spikes/baselines/d58-step9i-gate-2/).
+The first run is not the passing gate result.
+No existing test file was edited.
+Only the new step 9i test file was extended.
+
+Harry explicitly allowed temporary mock approval files outside the repository in this continuation.
+The tests used isolated, redacted temporary fixtures.
+The tests removed their temporary fixture roots.
+No real approval file or repository-local store was created, read, listed, or changed.
+No vault or server connection was made.
+No protected attempt file, PRD, architecture file, or shared-rule file was changed.
+There was no commit or staging.
+Production guards remain closed by default.
+User, login, and PersonGroup group deletion remain closed.
+
+##### Partial evidence facts
+
+The comparison now includes `facts`.
+Each fact has `kind`, `outcome`, `observed`, `changed`, `checkpoint`, and `message`.
+Existing account and group comparison items carry the same fields.
+The pre-existing comparison item also has a nonempty outcome.
+The membership fact is separate, so membership removal is not confused with retaining the group.
+
+| Item after removal and before account disable | Outcome | Observed state | Changed | Checkpoint |
+|---|---|---|---|---|
+| Membership | `removed` | `absent` | true | `notRecorded` if its save has not completed |
+| Group | `retained` | `empty` | false | `notRecorded` until retention is saved |
+| Vault user | `unchanged` | `enabled` | false | `notRecorded` until disable is saved |
+| Login | `unchanged` | `enabled` | false | `notRecorded` until disable is saved |
+
+Facts report state, not permission to change state.
+`changed` uses the recorded PersonGroup apply state as its reference.
+It does not identify which retry changed the object or prove who changed it.
+For accounts, `unchanged` means the enabled state remains unchanged.
+The full comparison still checks other account fields and pre-existing objects.
+Comparison status remains different until the required rollback state and checkpoints are verified.
+The new facts do not suppress `E_EVIDENCE_DIFFERENT`.
+
+Decision: derive facts from the unfiltered snapshot before removing explained owned objects from comparison.
+Otherwise a retained group can disappear from its own diagnostic facts.
+Keep a missing checkpoint distinct from an observed state change.
+Do not infer a saved checkpoint from successful removal.
+
+Two related evidence defects were fixed:
+
+1. Repeated normalization previously read only `memberNames` and discarded an existing normalized `members` list.
+2. The source builder silently omitted unresolved member IDs and could report a nonempty group as empty.
+
+Known member names now survive normalization.
+A known empty raw ID list remains known empty.
+A missing or unresolved list receives `membersKnown: false`.
+Such a list cannot prove membership removal or an empty group.
+Matching unknown lists also cannot prove that a pre-existing group is unchanged.
+No group name is guessed for an unresolved ID.
+
+##### Apply summary
+
+| Field | Default FirstPass | PersonGroup | Count rule |
+|---|---|---|---|
+| `loginCreatedCount` | Kept | Kept | Login create entry with `bridgeCreated: true` |
+| `vaultUserCreatedCount` | Kept | Kept | Vault-user create entry with `bridgeCreated: true` |
+| `groupCreatedCount` | Not added | Added | Group create entry with `bridgeCreated: true` |
+| `membershipAddedCount` | Not added | Added | Membership add entry with `bridgeCreated: true` |
+
+The existing `status` and `evidenceFile` summary fields remain.
+A failed membership call does not count its uncreated intent.
+The partial-apply test verifies group one and membership zero after group creation.
+
+#### Reflection results
+
+No new native API member was introduced in this continuation.
+The earlier step 9i reflection result still applies:
+`GetUserGroupAdmin(Int32)` returns `MFilesAPI.UserGroupAdmin`;
+`GetUserGroupList()` returns `MFilesAPI.KeyNamePairs`;
+`UserGroup.Members` has type `MFilesAPI.IDs`;
+the reflected ID collection exposes `System.Collections.IEnumerable`.
+These members remain **Not verified at runtime in this step**.
+The evidence and counter changes operate on snapshots and journal data only.
+
+The adapter already requests a fresh group-admin read after membership removal.
+No cached group object, delay, or speculative retry was added.
+No clear checkpoint entry-matching defect was found.
+The earlier callback test still proves that an account-only engine view saves the full captured journal.
+Live storage and native COM collection behavior remain not verified.
+
+#### Confirmed
+
+| Test in the required package | Result |
+|---|---|
+| [Step 4](../scripts/spikes/test-d58-step4.ps1) | PASS |
+| [Step 5](../scripts/spikes/test-d58-step5.ps1) | PASS |
+| [Step 7](../scripts/spikes/test-d58-step7.ps1) | PASS |
+| [Step 8](../scripts/spikes/test-d58-step8.ps1) | PASS |
+| [Step 8b](../scripts/spikes/test-d58-step8b.ps1) | PASS |
+| [Step 8b2](../scripts/spikes/test-d58-step8b2.ps1) | PASS, 162 checks |
+| [Step 9a](../scripts/spikes/test-d58-step9a.ps1) | PASS, 34 checks |
+| [Step 9b](../scripts/spikes/test-d58-step9b.ps1) | PASS, 87 checks |
+| [Step 9c](../scripts/spikes/test-d58-step9c.ps1) | PASS, 22 checks |
+| [Step 9d](../scripts/spikes/test-d58-step9d.ps1) | PASS, 434 checks |
+| [Step 9e](../scripts/spikes/test-d58-step9e.ps1) | PASS, 30 cases and 360 checks |
+| [Step 9f](../scripts/spikes/test-d58-step9f.ps1) | PASS, 31 checks |
+| [Step 9g](../scripts/spikes/test-d58-step9g.ps1) | PASS, 43 checks |
+| [Step 9h](../scripts/spikes/test-d58-step9h.ps1) | PASS, 81 checks, unchanged |
+| [Step 9i](../scripts/spikes/test-d58-step9i.ps1) | PASS, 209 checks |
+
+| Canonical comparison against `wp0-run-2` | Baseline | Current | Identical | Different |
+|---|---|---|---|---|
+| Checker | 22 | 22 | 22 | 0 |
+| Planner | 20 | 20 | 20 | 0 |
+
+Only canonical files were compared.
+Raw timestamped files were not compared.
+The independent comparison was run after the passing gate.
+The gate still skips configured MCP tests for this offline-only package.
+All six step 9i PowerShell files parse with zero errors.
+ASCII checks pass after every edit batch.
+The design document retains CRLF and no BOM.
+
+The first gate run exposed a compatibility gap in the new evidence code.
+The unchanged step 9h test passes a raw snapshot with a known empty member-ID list.
+That list must remain valid empty evidence.
+Production normalization was corrected; the existing test was not changed.
+The targeted tests and the full gate then passed.
+
+##### Failure and retry coverage
+
+All eight stages are tested through the real planner-backed approval, apply, and rollback flow.
+Each stage test checks the stage in the public message, stopped later changes, and private output.
+The retention stage has no native retention write.
+Its fake returns an extra member, and the real stage throws the ownership/dependency refusal.
+This tests the actual retention rule instead of adding a test-only API.
+
+The native-like tests also cover stale reads, missing member lists, and missing checkpoint callbacks.
+They retry after failed removal verification, membership save, group save, and user-disable save.
+The retry uses the last durable in-memory checkpoint and never removes an absent member again.
+The approval-backed retry starts with enabled accounts and no membership rollback marker.
+It retains the group, disables the vault user, checkpoints the user, and then disables the login.
+Apply and rollback readback pass.
+The FirstPass control flow passes unchanged.
+
+##### Mock boundaries and real code not run
+
+| Boundary | Real code used | Real code not run |
+|---|---|---|
+| Planner | Actual planner functions, security block, fingerprint construction, and [PersonGroup blueprint](../blueprints/spikes/provision-person-group.json) | Native inventory connection and live plan verification |
+| Approval | Actual approval statements, profile transport rules, 15-minute approval data, file binding, consumption, and guard dispatch | Human console input and external command transport; fake input and in-process test dispatch replace them |
+| Approval storage | Real approval writes in unique temporary roots outside the repository | Real repository approval store; Harry explicitly allowed only isolated mock fixtures |
+| Plan and journal storage | Real command flow and journal updates; full-journal completion closure | Production plan/journal I/O boundaries use in-memory real identities and redacted temporary fixture files |
+| Evidence storage | Real evidence builder, file writer, normalization, comparison, and public result | Production evidence path; files remain under the generated temporary fixture root |
+| Apply | Real PersonGroup and FirstPass engines, preflight, ownership flags, ordering, counters, and checkpoint calls | Native `AddLoginAccount`, `AddUserAccount`, `AddUserGroupAdmin`, and `AddMemberToUserGroup`; fake adapters update test state |
+| Group rollback | Real PersonGroup engine, identity checks, failure stages, and callback order | Native `GetUserGroupList`, `GetUserGroupAdmin`, `UserGroup.Members`, and `RemoveMemberFromUserGroup`; fake collections and state supply results |
+| Account rollback | Real disable engine, operator checks, verification, and user-before-login order | Native `GetUserAccounts`, `GetUserList`, `GetLoginAccountOfUser`, `GetLoginAccounts`, `ModifyUserAccount`, and `ModifyLoginAccount` |
+| Operator and cross-vault evidence | Real normal-path native-adapter wrappers in the initial in-memory cases; real decision rules in integration cases | Native `CurrentLoggedInUserID`, `GetGUID`, `GetVaults`, `GetOnlineVaults`, and any secondary-vault login |
+| Injected failures | Real stage capture, exception redaction, error codes, fail-closed behavior, and diagnostic facts | API and checkpoint errors are generated by fakes; retention failure comes from the real dependency check |
+| Readback | Real apply and disabled readback engines and public command dispatch | Live account persistence, native cache behavior, and live effective access |
+
+No test proves native writes or live server-wide dependency completeness.
+No temporary file contains the calculated private identifier or D60 value.
+The new test checks public outputs and the isolated fixture files.
+The temporary fixture roots are removed in `finally` blocks.
+
+##### Exact offline verification commands
+
+These commands were run from the repository root.
+Harry does not need to repeat them before the requested live batch.
+
+```powershell
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step9h.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step9i.ps1
+pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step9i
+pwsh -NoProfile -File .\scripts\spikes\compare-baseline.ps1 -Baseline wp0-run-2 -Current d58-step9i-gate-2
+```
+
+#### Blockers
+
+No offline blocker remains.
+Harry must confirm the live retry result.
+
+#### Not verified
+
+- The exact exception in the original live failure.
+- The runtime COM collection shape and native cache behavior.
+- Live membership absence, account disable, journal storage, and evidence after this fix.
+- Native cross-vault dependency completeness and effective access.
+- The result of Harry's requested retry batch.
+
+#### Not done
+
+- No live command or vault/server connection by the assistant.
+- No real approval-file or repository-local access.
+- No account or group deletion.
+- No existing-test edit, maturity increase, commit, or staging.
+- No PRD, architecture, shared-rule, or protected attempt-file change.
+
+#### Needs approval
+
+Harry must grant the fresh single-use rollback approval in the batch above.
+The chat approval for temporary mock fixtures is not live operation approval.
+No assistant action has approved or executed the live retry.
+
+### Report: D58 step 9i, Claude verification, 2026-11-17 17:05 -05:00 (Claude)
+
+#### Changes made
+- stepsTodemo.md: status block 17:10 added. The group and membership row moves to level 3 (live apply, readback, second plan). No script change.
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| Gate folders d58-step9i-gate and -gate-2 vs wp0-run-2 | Canonical 22 of 22 and plan-canonical 20 of 20 identical in both. Confirmed by Claude. |
+| Copilot root-cause finding | Read by Claude. Plausible, matches the live stopping point. Not verified as the live exception. |
+
+#### Blockers
+- None.
+
+#### Not verified
+- The rollback retry on a real server.
+
+#### Needs approval
+- Harry runs the retry batch from the step 9i report (typed console acts).
+
+### Report: D58 step 9i, live rollback retry and final state, 2026-11-17 17:07 -05:00 (Claude)
+
+#### Changes made
+
+| Item | Result |
+|---|---|
+| Rollback approval (Harry, console, about 17:05) | Approved for plan 22d33e2c-cb15-48d8-b205-924251505175, profile PersonGroup. Journal status before: partiallyRolledBack. Dry run: would remove owned memberships 1, retain groups 1, disable accounts 2. |
+| Rollback apply (Harry, console, about 17:06) | ok true, status rolledBack. Membership removed 1 (absence verified), group retained, vault user disabled then login disabled, both verified. Removed 1, disabled 2, kept 0. No errors, no warnings. Evidence comparison: matched 4, different 0. |
+| Readback (Harry, console, about 17:06) | ok true, status matched, matched 3 of 3: login and vault user exist and are disabled; group exists, is empty, membership absent. |
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| `vault_status` (read-only, Claude) | Counts 18/7/95/7/0, metadata version 487. Identical to the start state. Confirmed. |
+| Evidence file before vs after (read by Claude) | Counts equal. Harry's two users unchanged and enabled. Jordan Ellis and the detached user unchanged (disabled). One new user and one new login (ZZ_SPIKE_Casey Moore), both disabled. One new group (ZZ_SPIKE_Reviewers), 0 members. No login missing, no login changed. Comparison matched 4, different 0. No temporaryValue in the file. Confirmed. |
+| Read-only plan after rollback (8c8d48da, not applied) | ok true. Login Skip, vault user Skip, group Skip, membership "add" (not a member). Warnings: W_EXISTING_DISABLED for the login and the vault user (the bridge does not re-enable). Confirmed. |
+| Root cause of the first rollback stop | Copilot's finding (empty native member collection read as missing) fits: the retry from the same live state passed. Still not proven as the original exception. |
+| Observation | The plan fingerprint (8bb2aae0...) equals the one before the rollback although the accounts changed from enabled to disabled. The fingerprint does not cover the enabled state of accounts. The stale-state checks at apply do. Copilot to review. |
+
+#### Blockers
+- None.
+
+#### Not verified
+- Admin visual check of the disabled accounts and the kept empty group.
+- Other license types, Update, Account Name, seat use, permissions, roles.
+
+#### Needs approval
+- Harry: confirm the maturity change (login, vault user, groups and memberships to level 4).
+
+### Note: stepsTodemo time correction, 2026-11-17 17:07 -05:00 (Claude)
+- Two status headings in `docs/stepsTodemo.md` carried estimated times later than the real time (17:10 and 17:20). Corrected: the first is marked approximate (17:05), the second reads 17:07 from the clock. No content change.
+
+### Report: Harry decisions and next capability, 2026-11-17 17:09 -05:00 (Claude)
+
+#### Changes made
+- `docs/stepsTodemo.md`: tracker rows for login creation, vault user and groups and memberships now read "confirmed by Harry, 2026-11-17 17:09; validated for the implemented scenarios". New block "Decision and next capability". No script change.
+
+#### Decisions (Harry, in chat)
+- Level 4 confirmed for login creation, vault user and association, groups and memberships. Scope: the implemented scenarios only.
+- Next capability: read-only solution discovery, before permissions and roles (link 4).
+- Housekeeping: Harry commits the work and turns bridge writes off when work stops.
+
+#### Not verified
+- Entry condition for the discovery step in `docs/PHASES-CHECKLIST.md`. Copilot checks it first (CLAUDE.md: one step at a time, in phase order).
+
+#### Needs approval
+- None.
+
+### Report: Step 10a Step 0, 2026-11-17 17:14:14 -05:00
+
+#### Harry action needed
+
+Step 1: Resolve the phase-entry decision before implementation.
+Recommended: authorize a narrow D52 exception for Step 10a, not a general phase-order waiver.
+Send this instruction to Claude:
+
+> Update PRD D52 to permit Step 10a before the Phase 1 gate. Limit the exception to offline implementation and later human-run, read-only discovery on testVault. Permit names, types, counts and structural links only. Exclude object data, people, logins, configuration values, add-ins and VAF inventory. Keep all write guards closed. Do not waive any other phase gate.
+
+This is a proposed next instruction, not an approval already given.
+The alternative is to complete and record the applicable normal phase prerequisites.
+No console command or typed vault answer is needed for this blocked step.
+Paste the decision back to Claude. Do not run a discovery or provisioning command for this report.
+
+#### Step 10a: Read-only solution discovery, slice 1 - entry check
+
+**Result: REFUSED at Step 0. Entry authorization is not established by the current records. No implementation started.**
+
+**Discovery maturity: Level 0.** Document inspection only. Harry decides maturity.
+Harry's Level 4 provisioning decision remains unchanged. It does not establish a discovery phase-entry exception.
+The report time comes from the host clock.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Discovery is a target capability | PASS | [PRD D56, line 325](./PRD.md#L325) includes configuration discovery and dependency mapping. It does not state a phase-entry exception. |
+| 2 | Early-demo exception covers this new step | REFUSED | [PRD D52, line 321](./PRD.md#L321) names demo steps 5, 7, 8 and 9, plus read-only vault status. It does not name Step 10a or a new discovery command. |
+| 3 | Normal demonstration prerequisites have recorded acceptance | NOT VERIFIED | [PRD line 784](./PRD.md#L784) requires steps 2.1, 2.2, 2.3 and 2.9. [Checklist line 28](./PHASES-CHECKLIST.md#L28) and [line 36](./PHASES-CHECKLIST.md#L36) leave those steps unchecked. |
+| 4 | Latest discovery decision resolves phase entry | NOT VERIFIED | [Latest decision](#report-harry-decisions-and-next-capability-2026-11-17-1709--0500-claude) selects discovery next, but explicitly leaves its entry condition unverified. |
+| 5 | Treat the label 10a as PRD Phase 10 | REFUSED | [PRD line 983](./PRD.md#L983) defines Phase 10 as the SQL, Replicator and ERP integration map. This slice is not that phase. |
+| 6 | Create or execute the discovery command | NOT RUN | Step 0 stops implementation until the entry decision is resolved. |
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| [PROGRESS.md](./PROGRESS.md) | Append this entry-check report only. Existing report text stays unchanged. |
+
+No code, test, design, checklist, PRD, architecture or governing-rule file changed.
+No vault objects were read, created, changed or removed.
+No approval file or protected local store was accessed.
+No commit or staging command ran.
+
+#### Reflection results
+
+No COM reflection ran for Step 10a. The entry check comes first.
+No native member was selected or called.
+All proposed discovery API members remain **Not verified at runtime**.
+No adapter-wrapper or native-call allowlist test exists from this step.
+
+#### Blockers
+
+The blocker is phase-entry authorization, not the discovery objective.
+[PRD section 13, line 1037](./PRD.md#L1037) prohibits starting a step whose entry condition is not met.
+The current records do not establish an applicable exception for this new demo step.
+
+The normal routes also need a clear mapping and accepted prerequisites:
+
+| Route | Governing requirement | Finding |
+|---|---|---|
+| Phase 1 export and trace | [PRD line 709](./PRD.md#L709), [line 713](./PRD.md#L713) and [line 722](./PRD.md#L722) | Closest structural scope. Requires reference-vault and testVault read access, plus step 0.5. Reference-vault access was not checked. This new command is not silently assigned to those existing steps. |
+| Normal Phase D | [PRD line 784](./PRD.md#L784) | Requires accepted steps 2.1, 2.2, 2.3 and 2.9. Their checklist acceptance remains open. |
+| Phase 9A | [PRD line 941](./PRD.md#L941) | Requires the Phase 1 gate. [Checklist line 16](./PHASES-CHECKLIST.md#L16) and [line 25](./PHASES-CHECKLIST.md#L25) leave export and trace acceptance open. |
+| PRD Phase 10 | [PRD line 987](./PRD.md#L987) | Requires Phase 1 and Phase 9A gates. Its earlier pilot exception concerns VaultDNA files, not a new vault reader. This is not the requested slice. |
+
+Unchecked boxes alone do not prove that work never ran.
+The earlier progress record explicitly accepts Phase 0 and step 0.5 despite their unchecked checklist boxes.
+This report does not reopen Phase 0 or claim that step 0.5 failed.
+Harry's recent provisioning evidence is also retained; it does not prove acceptance of the separate normal phase gates.
+
+#### Scope comparison and decisions
+
+| Point | Decision and reason |
+|---|---|
+| Inventory and dependency map | Consistent with D56 as a target subset. No implementation approval is inferred from that target statement. |
+| Names, types, counts and links only | Retain the requested limit. No object data, real-person names, logins or configuration values belong in this slice. |
+| Add-in and VAF inventory | Keep both out of slice 1, as requested. D56 names them as wider targets, not evidence of working support. |
+| Add-in phase rule | [PRD line 672](./PRD.md#L672) restricts add-in changes. It does not prohibit every read until Phase 9B. |
+| Later add-in reads | PRD D31 and Phase 9A place read-only capture and profiles after Phase 1. Phase 9B has separate write prerequisites. |
+| Runtime output location | Retain the proposed git-ignored discovery folder for a future approved command. No folder was created or inspected. |
+| Step numbering | Keep demo Step 10a separate from PRD Phase 10. Similar labels do not establish matching scope or entry conditions. |
+
+#### Confirmed
+
+- Read the governing rules, PRD decisions and phase conditions, phase checklist, feature design, and writing-style rules.
+- Checked the latest recorded discovery decision and tracker entry.
+- D52 names the existing early-demo steps; it does not name this new Step 10a.
+- D56 includes discovery and dependency mapping as target capabilities.
+- Changed only this progress report.
+- Ran no vault or server command.
+- Created, read and changed no approval file.
+- Read, listed and opened nothing under the protected local store.
+- Left existing tests, protected evidence files, production guards and frozen code unchanged.
+
+#### Not verified
+
+- Acceptance of the applicable normal phase prerequisites for this new capability.
+- Current reference-vault read access. No connection was attempted.
+- Discovery COM signatures, runtime behavior, inventory coverage or dependency completeness.
+- Secret exclusion, adapter read-only behavior, JSON output or Markdown output.
+- Any discovery result in testVault. No live result is claimed.
+
+#### Not done
+
+- No discovery script, adapter, test, schema or runtime output was created.
+- No DLL reflection, discovery test, bridge command or provisioning gate ran.
+- No existing test was edited.
+- No PRD exception, checklist acceptance or capability maturity was changed.
+- No add-in or VAF inspection ran.
+- No live commands are supplied for this blocked step.
+
+#### Validation
+
+Ran the required repository ASCII check after the report append:
+
+```powershell
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+```
+
+Result: **PASS**, exit code 0, output `OK`. No PowerShell file was edited.
+
+#### Needs approval
+
+Harry must resolve and record the narrow phase-entry exception, or record completion of the applicable normal prerequisites.
+Stop here. Do not implement Step 10a under an assumed exception.
+
+### Report: D58 step 10a, 2026-11-17 17:46:45 -05:00
+
+#### Harry action needed
+
+Step 1: Confirm that the M-Files Admin tools are online. Stop if the tools are offline.
+
+Step 2: Open an interactive PowerShell 7 console at the repository root.
+Run this read-only command once:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+```
+
+The script has no approval or guard prompt. No typed vault answer is required.
+Paste the printed counts and relative folder name back to Claude. Paste no file contents.
+The folder has the form `local\discovery\<generated-guid>\`.
+Claude then reads that run's three output files and checks the three questions below.
+No other local files are needed.
+Report unavailable sections and unresolved links; do not treat them as evidence of absence.
+
+#### Step 10a: Read-only solution discovery, slice 1
+
+**Result: offline implementation and full offline gate PASS. Live discovery NOT RUN.**
+**Discovery maturity stays Level 0. Harry decides maturity.**
+The report time comes from the host clock.
+
+Harry answered the authorization form:
+
+| Decision | Answer | Effect |
+|---|---|---|
+| First slice | Structure inventory and dependency map only | Add-in inventory, metadata card analysis and property calculator analysis wait. |
+| Narrow D52 amendment | Authorized | The earlier Step 0 blocker is resolved for this slice only. |
+| Temporary mock approvals | Authorized outside the repository | The required unchanged predecessor suites can run. Real approvals remain prohibited. |
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Phase-entry exception | PASS | D52 now names Step 10a, slice 1, with read-only scope and unchanged write guards. |
+| 2 | Offline DLL reflection | PASS | Interop.MFilesAPI version 7.0.0.0. Native signatures and getter fields were inspected. |
+| 3 | New discovery tests | PASS | 72 checks in the new test file. |
+| 4 | Full requested gate | PASS | Exit 0; includes all required predecessor suites. |
+| 5 | Canonical checker comparison | PASS | 22 baseline files, 22 current files, 22 identical, zero differences. |
+| 6 | Canonical planner comparison | PASS | 20 baseline files, 20 current files, 20 identical, zero differences. |
+| 7 | Encoding and syntax | PASS | ASCII check and PowerShell parser checks pass. Feature design retains CRLF. |
+| 8 | Runtime discovery | NOT RUN | Harry must run the single command above. |
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| [PRD.md](./PRD.md) | Append only Harry's authorized narrow Step 10a extension to D52. No other PRD requirement changed in this step. |
+| [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md) | Add inventory and dependency schemas, native allowlist, excluded reads, output rules, errors, questions and test plan. Preserve CRLF. |
+| [bridge-discover.ps1](../scripts/bridge-discover.ps1) | New PowerShell 7 console command. Counts and relative folder only; redacted fatal failures. |
+| [discovery.ps1](../scripts/lib/discovery.ps1) | New real wrapper, projection, isolated section reads, dependency builder, redaction and fixed-folder exporter. |
+| [test-d58-step10a.ps1](../scripts/spikes/test-d58-step10a.ps1) | New test only. Real discovery code with fake native objects and temporary filesystem output. |
+| [run-gate.ps1](../scripts/spikes/run-gate.ps1) | Add package d58-step10a and parse targets. Preserve the existing offline-only MCP exceptions. |
+| [stepsTodemo.md](./stepsTodemo.md) | Update the solution-intelligence row for offline slice 1. Keep maturity at Level 0. |
+| [PROGRESS.md](./PROGRESS.md) | Append this full completion report. Retain the earlier entry-check report as history. |
+
+Generated gate baselines are under
+[d58-step10a-gate](../scripts/spikes/baselines/d58-step10a-gate/) and
+[d58-step10a-gate-2](../scripts/spikes/baselines/d58-step10a-gate-2/).
+The second directory records the final code.
+Raw timestamped outputs were not compared.
+The gate compares canonical bytes only.
+Two valid blueprints were not planned without a vault; 20 schema-invalid planner results were captured offline.
+No existing test was edited. No vault object was read or changed.
+
+#### Inventory, map and output
+
+The complete schemas and native allowlist are in the new Step 10a design section.
+
+| Output | Shape and limit |
+|---|---|
+| `inventory.json` | Version 1.0; fixed vault; generated run ID; UTC timestamp; complete or partial status; seven structure sections. |
+| Structure sections | Value lists with item counts; object types; property definitions; classes with required properties; workflows with states and transitions; group counts; named ACL names. |
+| Section result | Available items or an unavailable section with an explicit redacted reason. Empty success and missing data remain distinct. |
+| Error result | `code`, `exceptionType`, `hresults`, and a fixed `message`. No native message text is retained. |
+| `dependencies.json` | Version 1.0; matching run ID; typed nodes; typed links; resolved or unresolved endpoints. |
+| Dependency links | Class to property, workflow and object type; property to lookup target; workflow to state and transition; transition to endpoint states. |
+| `summary.md` | Section status and counts. No structure names or native error text. |
+| Folder | Fixed `local\discovery\<generated-guid>\` under the command's repository root. No console output-path override. |
+| Console | Counts, unavailable-read count, unresolved-link count, dependency counts, and relative folder only. |
+
+Value-list items and group members remain opaque collections.
+Only their `Count` getters are read.
+Value-item names and member identities are never enumerated by the wrapper.
+Value-list counts request server data with external refresh set to None.
+Count completeness and native transport behavior remain unverified at runtime.
+
+A failed top-level read marks only its section unavailable.
+A failed item count keeps the list name and records an unavailable count.
+Workflow states and transitions have separate failure boundaries.
+Missing targets produce unresolved links, not guessed names.
+Duplicate metadata keys make their source section unavailable.
+Managed fake collections and native COM collection wrappers are accepted without requiring identical runtime types.
+
+Partial runs write usable files and exit zero.
+The explicit partial status and unavailable counts prevent an empty-success claim.
+Connection, vault identity and filesystem failures exit nonzero with redacted console output.
+Output reparse points are refused.
+
+#### Reflection results
+
+Confirmed by offline reflection only.
+**Every native member below is Not verified at runtime for discovery.**
+Reflection does not prove permissions, persistence, count completeness or absence of native side effects.
+
+| Exact reflected discovery signature | Projected information |
+|---|---|
+| `ObjTypes VaultValueListOperations.GetValueLists()` | Named value-list structure; filter by RealObjectType. |
+| `ValueListItems VaultValueListItemOperations.GetValueListItems(Int32, Boolean, MFExternalDBRefreshType)` | Count only; UpdateFromServer true; MFExternalDBRefreshTypeNone equals 0. |
+| `ObjTypes VaultObjectTypeOperations.GetObjectTypes()` | Object-type names and IDs. |
+| `PropertyDefs VaultPropertyDefOperations.GetPropertyDefs()` | Names, data types and lookup references. |
+| `ObjectClasses VaultClassOperations.GetAllObjectClasses()` | Names, property associations, required flags, object type and workflow. |
+| `WorkflowsAdmin VaultWorkflowOperations.GetWorkflowsAdmin()` | Workflow, state and transition structure. |
+| `UserGroups VaultUserGroupOperations.GetUserGroups()` | Group names and opaque member counts. |
+| `NamedACLs VaultNamedACLOperations.GetNamedACLs()` | Named ACL names and metadata IDs only. |
+
+Return types above omit the `MFilesAPI.` prefix.
+The getter allowlist was also reflected:
+
+| Surface | Getter fields |
+|---|---|
+| Vault and object types | Vault.Name; eight operation getters; IObjectType.ID, NameSingular, RealObjectType. |
+| Property definitions | ID, Name, MFDataType DataType, BasedOnValueList, ValueList. |
+| Classes and associations | ID, Name, ObjectType, Workflow, AssociatedPropertyDefs; PropertyDef and Required. |
+| Workflows | WorkflowAdmin.Workflow, States, StateTransitions; Workflow.ID and Name. |
+| States and transitions | StateAdmin.ID and Name; StateTransition.ID, Name, FromState, ToState. |
+| Groups and ACLs | UserGroup.ID, Name, Members; IDs.Count; NamedACL.ID and Name. |
+| Collections | ValueListItems.Count; GetEnumerator on structural collections and associated property definitions only. |
+
+Names return String; IDs, references and counts return Int32; flags return Boolean.
+No value-item getter, user account getter, ACL content getter or configuration getter is used.
+The initial reflection probe found empty coclass declarations.
+The interface probes then resolved the actual members, including IObjectType.
+
+The existing planner connection helper is reused without modification.
+Its reflected native calls are also **Not verified at runtime in this step**:
+
+| Exact reflected connection signature | Role |
+|---|---|
+| `MFServerConnection MFilesServerApplication.ConnectAdministrative(TimeZoneInformation, MFAuthType, Object, Object, Object, String, String, String, String)` | Existing administrative connection. |
+| `VaultsOnServer MFilesServerApplication.GetVaults()` | Existing vault enumeration. |
+| `VaultOnServer VaultsOnServer.GetVaultByName(String)` | Resolve testVault by name. |
+| `Vault MFilesServerApplication.LogInToVaultAdministrative(String)` | Existing login to the checked vault. |
+| `String Vault.GetGUID()` | Check the connected vault GUID. |
+
+The helper also reads VaultOnServer.Name, VaultOnServer.GUID and Vault.Name.
+Both name and GUID checks remain in the real helper.
+The test does not claim that those checks ran against a server.
+
+#### Redaction and decisions
+
+| Decision | Reason |
+|---|---|
+| Withhold native messages entirely | Native text can contain encoded blobs, identifiers and credentials. HRESULTs preserve useful classification. |
+| Bound message-token inspection to 600 characters per exception level | Match the planner's compatibility approach. Strip bin blocks before token matching. |
+| Keep a discovery-specific error classifier | Association classification remains scoped to association reads. Discovery does not weaken or misuse that scope. |
+| Classify access denial before Not found | A chain with both codes must not hide an access failure. |
+| Redact credential-shaped and two-letter labels | A short metadata label can match a demo identifier. Conservative redaction takes priority over label fidelity. |
+| Keep unknown references unresolved | Missing evidence does not prove an absent object or an entry state. |
+| Keep runtime output out of documentation | Structure names can expose customer information. Only counts and shape belong in a later redacted report. |
+
+The message-token fallback is a deliberate compatibility compromise.
+Codes are E_NOT_FOUND for 0x8004000B, E_ACCESS_DENIED for 0x80070005, and E_READ otherwise.
+Encoded blocks and native free text never enter the stored reason.
+
+Excluded reads include object data, files, users, logins, value-item fields, member identities and ACL contents.
+Also excluded: state permissions, scripts, actions, automatic values, descriptions, layout, configuration storage, add-ins and VAF settings.
+D56 allows wider target capabilities, but Harry selects the smallest slice first.
+D31 and Phase 9A place later add-in read work after Phase 1.
+Section 10 rule 9 restricts add-in changes; it does not prohibit every read until Phase 9B.
+No add-in or VAF inspection ran.
+
+#### Test results and exact offline commands
+
+Commands already run by the assistant:
+
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step10a.ps1
+pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step10a
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+```
+
+Harry does not need to repeat these commands before the requested live read.
+
+| Test group | Result |
+|---|---|
+| New discovery tests in the final gate | 72 checks passed. |
+| Required predecessors | Steps 4, 5, 7, 8, 8b, 8b2, 9a, 9b, 9c, 9d, 9e, 9f, 9g, 9h and 9i passed. |
+| Existing step 9i | 209 checks passed unchanged. |
+| Real wrapper call log | Only the eight listed read methods, structural getters, collection enumeration and Count getters were observed. |
+| Fault handling | Direct HRESULT, nested HRESULT, bounded token, access denial, unknown error, missing collection, duplicate IDs and nested read failures covered. |
+| Privacy | Forbidden fake getters throw. Synthetic credential labels, demo initials and blob text are absent from every generated test output file. |
+| Output confinement | Three files only, below the temporary local discovery root. No console output-path override. |
+| Command entry | Refuses another requested vault before connection. Counts-only output and redacted fatal errors pass. |
+| Canonical checker | 22 of 22 byte-identical to wp0-run-2. |
+| Canonical planner | 20 of 20 byte-identical to wp0-run-2. |
+| Final gate | PASS, exit 0. Both full gate runs passed. |
+| Source validation | ASCII and parser checks pass; feature design has no bare LF. |
+
+One new fake-type compilation failed because a C# member matched its enclosing type name.
+The new fixture type was corrected before the passing tests.
+One host-clock probe had a quoting error; the corrected probe supplied the report time.
+Neither failure connected to a vault or changed an existing test.
+
+#### Mock boundaries: real code that did not run
+
+| Boundary | Real code used | Real code not run |
+|---|---|---|
+| Connection | Real discovery orchestration calls an injected connection function. | The production Connect-BridgeVault body; ConnectAdministrative, GetVaults, GetVaultByName, LogInToVaultAdministrative, GetGUID and live GUID checks. |
+| Native API | Real New-BridgeDiscoveryAdapter, section readers, field projection, redaction and dependency builder. | All eight native discovery methods and their real COM getters. C# fake objects implement their shape and record calls. |
+| Counts and forbidden fields | Real Count-only access and real getter allowlist checks. | Real value-list and group collections, native transport, server count completeness and permission filtering. Fake value/member enumeration throws. |
+| Console harness | The real parsed try/catch entry, output loop and fatal handler. | Script-level dot-sourcing and normal process exit during the harness. Only repository root and exit statements are replaced. Param binding is parsed, not executed live. |
+| Filesystem | Real exporter, JSON serialization, UTF-8 files, summary, generated GUID and path construction. | Repository local output, OneDrive behavior, production access rights and real reparse-point failure paths. A temporary external root replaces the repository root. |
+| Predecessor suites | Existing offline suites run unchanged. | Their native provisioning adapters and real approvals. Temporary mock approval files stay outside the repository. |
+
+No fake is evidence that a native operation works on the target build.
+Temporary discovery trees are removed by the test.
+No actual local discovery folder was opened, listed or created by the assistant.
+
+#### Three example questions
+
+1. Which classes use workflow X?
+2. Which properties refer to value list Y, and which classes use those properties?
+3. Which states and transition endpoints belong to workflow X?
+
+The fake inventory proves these link traversals.
+Claude must check the same questions against Harry's runtime files before calling discovery working.
+The output cannot answer which groups may use a state.
+That question requires permission contents and effective-access analysis outside this slice.
+
+#### Confirmed
+
+- Implemented slice 1 and recorded Harry's explicit D52 amendment authorization.
+- Passed 72 new checks and the complete requested offline gate.
+- Preserved canonical checker and planner bytes at the required counts.
+- Preserved CRLF in the feature design and ASCII without BOM in the new scripts.
+- Left every pre-existing test unchanged.
+- Used isolated mock approvals only under Harry's new permission.
+- Ran no vault or server connection and no live bridge command.
+- Created, read and changed no real approval file.
+- Read, listed and opened nothing under the repository local store.
+- Left protected evidence, frozen code, architecture, CLAUDE.md and production write guards unchanged.
+- Made no commit and staged nothing.
+
+#### Blockers
+
+No offline implementation blocker remains.
+The former phase-entry blocker is resolved only by Harry's new narrow authorization and D52 amendment.
+Runtime proof remains a human action, not an offline gate result.
+
+#### Not verified
+
+- All native discovery and connection members at runtime.
+- Live collection completeness, access filtering, external-list count behavior and workflow sentinel interpretation.
+- Native transport internals and secrets placed arbitrarily inside structural names.
+- Production filesystem access, OneDrive behavior, real COM collection marshalling and reparse-point refusal.
+- Script-level live startup, actual output files and answers to the three runtime questions.
+- Add-in, VAF, metadata card, property calculator, permission or effective-access analysis.
+
+#### Not done
+
+- No live discovery, plan, approval, apply, readback or rollback.
+- No real local output or approval access.
+- No user names, login identifiers, member identities, configuration values or object data collected.
+- No customer runtime names copied into this report.
+- No other phase gate waived.
+- No existing test, architecture file, CLAUDE.md or frozen code edited.
+- No discovery maturity increase.
+
+#### Needs approval
+
+No further offline approval is needed.
+Harry must perform the Admin-online check and the read-only run in Harry action needed.
+Stop here. Wait for the printed counts and folder name.
+
+### Report: Claude verification of step 10a, 2026-11-17 17:51 -05:00 (Claude)
+
+Gate folders d58-step10a-gate and d58-step10a-gate-2: checker 22 of 22 and planner 20 of 20 identical to wp0-run-2 (confirmed by diff). New scripts present. PRD D52 extension present at line 321. Not verified by Claude: Harry's approval of the D52 extension (Copilot reports it). Live discovery not run. stepsTodemo.md updated. Waiting for Harry's Admin-online confirmation and the discovery run.
+
+### Report: D58 step 10b, 2026-11-17 18:22:12 -05:00
+
+#### Harry action needed
+
+Step 1: Confirm that the M-Files Admin tools are online. Stop if the tools are offline.
+
+Step 2: Open an interactive PowerShell 7 console at the repository root.
+Run the same read-only command once:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+```
+
+The script asks no typed questions. No approval file or guard is needed.
+Paste the printed lines only back to Claude.
+On failure, the line now includes the code, stage, exception type and HRESULT list.
+On success, paste the counts and relative folder line.
+Paste no file contents, native message, stack trace or error blob.
+This assistant did not run the command.
+
+#### Step 10b: Named diagnostics for the first live discovery failure
+
+**Result: diagnostic implementation and full offline gate PASS. Live cause Not verified.**
+**Discovery maturity stays Level 0.**
+The report time comes from the host clock.
+
+Harry reports the first live run returned E_READ with its native message withheld.
+No known folder does not prove that failure preceded section reads.
+The folder line is printed only after every output file is written.
+
+#### Most likely cause - Not verified
+
+The existing export guard rejects the repository root's ReparsePoint attribute.
+This is the most likely reported cause, **Not verified** until Harry's retry identifies the stage.
+The guard remains unchanged.
+This step does not claim that discovery now exports successfully from this repository root.
+
+| Evidence | Status | Meaning |
+|---|---|---|
+| Root attributes read without opening the local store | Confirmed | ReadOnly, Directory, Archive, ReparsePoint. |
+| Existing exporter tests the root's ReparsePoint flag before creating its first child folder | Confirmed from source | That flag causes a refusal if execution reaches export. |
+| Temporary junction passed to the real exporter | Confirmed offline | Refusal is E_READ at export.folder-create. Nothing is created through the junction. |
+| Old handler discarded stage and native type information | Confirmed from source | The same one-line E_READ could hide this refusal. |
+| Harry's original run reached the export guard | Not verified | An earlier connection or adapter failure remains possible. |
+
+No actual repository export was attempted to prove this inference.
+Only the repository root attributes were inspected.
+No path below the repository local store was inspected.
+Do not treat every OneDrive reparse point as safe.
+A path-policy change needs separate evidence; no such change is included here.
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| [discovery.ps1](../scripts/lib/discovery.ps1) | Add named stage wrappers and safe fatal metadata. Preserve shared-helper error codes. Put reader lookup inside section isolation. |
+| [bridge-discover.ps1](../scripts/bridge-discover.ps1) | Print code, stage, exception type and HRESULTs. Keep native messages withheld. Name startup and output failures. |
+| [test-d58-step10b.ps1](../scripts/spikes/test-d58-step10b.ps1) | New tests for fatal stages, isolated native failures, safe output, write failures and reparse-point refusal. |
+| [test-d58-step10a.ps1](../scripts/spikes/test-d58-step10a.ps1) | Change only the authorized obsolete fatal-format assertion. All 72 checks still pass. |
+| [run-gate.ps1](../scripts/spikes/run-gate.ps1) | Add d58-step10b, every existing required predecessor through 10a, and the new test. Preserve offline-only MCP exclusions. |
+| [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md) | Record stage names, error metadata, isolation boundaries and the unverified cause. Preserve CRLF. |
+| [stepsTodemo.md](./stepsTodemo.md) | Record Harry's reported first live failure. Keep discovery at Level 0. |
+| [PROGRESS.md](./PROGRESS.md) | Append this full report. Preserve the earlier reports. |
+
+Harry authorized two narrow exceptions before implementation:
+
+1. Change the single obsolete fatal-output assertion in the existing Step 10a test.
+2. Permit temporary mock approval fixtures outside the repository for the required predecessor suites.
+
+All other pre-existing tests remain unchanged.
+No real approval file was created, read or changed.
+
+#### Table of fatal points
+
+The table distinguishes before-read failures from failures after section reads.
+It lists the original fatal routes, not evidence that each route occurred live.
+
+| Point | Timing | Old E_READ route | New stage or handling |
+|---|---|---|---|
+| PowerShell version check or repository-root argument evaluation | Before sections | Generic exception reached the outer catch. | startup |
+| Requested vault name | Before connection | Normally E_VAULT_NOT_ALLOWED through the old special case, not E_READ. | vault-check; typed E_VAULT_NOT_ALLOWED |
+| COM object creation, ConnectAdministrative, GetVaults, administrative login | Before sections | Helper E_CONNECT metadata was ignored; an unrecognized HRESULT became E_READ. | connect; preserve E_CONNECT and native HRESULTs |
+| Vault lookup by name; helper name and GUID checks | Before sections | Helper E_VAULT_NOT_ALLOWED metadata was ignored and could become E_READ. | vault-check when the helper supplies that code |
+| An uncoded native exception inside the shared connection helper | Before sections | Generic outer classification could produce E_READ. | connect; type and HRESULTs retained |
+| Missing connection result, connected-vault name getter or wrong connected name | Before sections | Name checking in adapter construction could become E_READ. | Explicit vault-check before adapter creation |
+| Adapter construction, second name read, closure construction | Before sections | Unhandled adapter error became generic E_READ. | adapter |
+| Adapter reader lookup | At section entry | Lookup was outside the section catch and could escape. | Lookup is now inside section isolation |
+| First native inventory read, GetValueLists, and later native readers | During sections | A normal read error was already caught, not fatal. | Unavailable section with section-read:<section> |
+| Unexpected failure in the isolation helper itself | During sections | Could escape and lose the active section name. | Fatal section-read:<section>; stop further work |
+| Dependency-map construction | After sections | Duplicate keys or processing failures could escape as E_READ. | dependency-map |
+| Root path validation, root existence, attributes, reparse-point refusal, directory creation | After sections | Generic path or filesystem exception could become E_READ. | export.folder-create |
+| Count preparation, summary construction, run metadata assignment | After folder creation | A preparation error could become generic E_READ. | export.prepare |
+| JSON encoding, path construction and inventory file write | After reads | Unrecognized encoding or write error could become E_READ. | export.write.inventory |
+| JSON encoding, path construction and dependency file write | After reads | Same generic route. | export.write.dependencies |
+| Summary path construction and file write | After reads | Same generic route. | export.write.summary |
+| Console count or folder rendering | After export | A rendering exception could reach the generic handler. | output |
+
+The export wrapper also retains a generic export stage for an unexpected error outside its narrower boundaries.
+Inventory orchestration retains section-read when no section has become active.
+Nested wrappers preserve the most specific stage.
+
+Dot-sourcing failures occur outside the existing command try block.
+They cannot explain the reported single generic discovery-failure line.
+The load order is unchanged.
+
+#### Section-isolation result
+
+No evidence proves that Harry's E_READ came from a section.
+Normal native reader failures already stay inside Invoke-DiscoverySection.
+They produce unavailable sections and let the other readers continue.
+
+One real boundary gap existed: adapter reader lookup occurred before the section catch.
+Lookup now occurs inside that catch.
+A throwing dictionary lookup proves that only its section becomes unavailable.
+The real adapter uses an ordinary hashtable; this is not claimed as the original live cause.
+
+All seven top-level native reader failures were injected separately.
+Each leaves six other sections available.
+Workflow states, workflow transitions and value-list counts retain their separate unavailable results.
+Those results now include their fixed section stage.
+
+An artificial failure of the isolation helper itself is different from a normal native read failure.
+That failure is fatal, stops subsequent sections, and names the active section.
+The new test distinguishes those cases.
+
+#### Connection helper comparison
+
+| Item | Planner | Discovery | Finding |
+|---|---|---|---|
+| Shared helper | Connect-BridgeVault from bridge-guard.ps1 | Same function and file | No helper implementation change. |
+| Helper arguments | No arguments | Default callback calls the helper with no arguments | Native parameters are identical. |
+| Invocation | Direct function call | Scriptblock callback, now within a named stage | Diagnostic and test seam only. |
+| Dot-sourcing | Common file, then bridge-guard | Same order, then discovery library | Extra library defines discovery functions; it does not connect. |
+| PowerShell version | Major version 7 or later required | Same requirement | No version change. |
+| COM apartment | No explicit apartment change | No explicit apartment change | Fresh pwsh -NoProfile process reports STA in the offline check. |
+| StrictMode | No Set-StrictMode in the inspected entry/helper files | Same | No explicit StrictMode difference found. |
+| ErrorActionPreference | Stop after dot-sourcing, before connection | Same | No difference at the helper call. |
+| Extra process | Planner invokes the offline checker in pwsh | No checker process | The planner's connection still runs in its main process. |
+| Identity checks | Shared helper checks name and GUID before and after login | Same checks; an explicit returned-vault name check now precedes adapter creation | No GUID check removed or weakened. |
+| First inventory API | Planner starts its own inventory sequence | Discovery starts deferred section readers | These are different inventory implementations after the same connection helper. |
+
+The actual COM apartment used in Harry's failed process was not observed.
+Reflection does not establish a native COM apartment requirement.
+No STA/MTA switch or connection-parameter fix was guessed.
+
+Stage connect covers the shared helper call as a whole.
+Its known E_VAULT_NOT_ALLOWED failures are relabelled vault-check.
+An uncoded internal helper error remains connect; no native stack or message is used to guess a narrower stage.
+
+#### Reflection results
+
+Confirmed by offline DLL reflection. **Not verified at runtime in this step.**
+No reflected method was invoked.
+
+| Reflected signature | Use |
+|---|---|
+| `VaultsOnServer MFilesServerApplication.GetVaults()` | Shared helper enumerates vaults. |
+| `MFServerConnection MFilesServerApplication.ConnectAdministrative(TimeZoneInformation, MFAuthType, Object, Object, Object, String, String, String, String)` | Existing nine-argument connection call. |
+| `Vault MFilesServerApplication.LogInToVaultAdministrative(String)` | Existing administrative login. |
+| `VaultOnServer VaultsOnServer.GetVaultByName(String)` | Resolve the named target. |
+| `String Vault.GetGUID()` | Existing connected-vault identity check. |
+| `String VaultOnServer.Name`, `String VaultOnServer.GUID`, `String Vault.Name` getters | Existing identity fields; additional discovery name check uses the same reflected getter. |
+
+Type names above omit the MFilesAPI prefix.
+No new native discovery method was added.
+The existing read-method allowlist is unchanged.
+
+#### Error format and privacy
+
+Fatal lines contain only a fixed prefix, code, validated stage, exception type and hexadecimal HRESULTs.
+No exception object or native message is printed.
+Framework type names are retained; untrusted custom type names are withheld as Exception.
+Stage names come from a fixed allowlist, not native text, names or paths.
+HRESULTs include the bounded exception-chain and message-token evidence already used by discovery.
+Encoded blocks remain excluded from token inspection.
+The message-token fallback remains a deliberate compatibility compromise.
+
+The classifier's E_READ, E_NOT_FOUND and E_ACCESS_DENIED outcomes remain.
+Known shared-helper E_CONNECT and E_VAULT_NOT_ALLOWED codes now survive fatal formatting.
+No native credential, blob, absolute output path or user identifier is added.
+Successful console output remains counts and a relative run folder.
+
+#### Tests and exact offline commands
+
+Commands already run:
+
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step10a.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step10b.ps1
+pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step10b
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+```
+
+| Check | Result |
+|---|---|
+| New Step 10b tests | 65 checks passed. |
+| Step 10a regression | 72 checks passed, with only the authorized fatal-format assertion changed. |
+| Required predecessors | Steps 4, 5, 7, 8, 8b, 8b2, 9a, 9b, 9c, 9d, 9e, 9f, 9g, 9h, 9i and 10a passed. |
+| Fatal injection | Connect, helper identity, requested/returned vault, adapter, section-helper escape, dependency map, folder, prepare and all three file writes. |
+| Console stages | Startup version refusal simulated in the extracted entry; output rendering failure injected. |
+| Isolation | Seven native readers, three nested readers and throwing reader lookup covered. |
+| Privacy | Every injected fatal line excludes private fixture text, demo initials, blobs and paths. |
+| Stop behavior | No later sections or file writes after their fatal boundary. |
+| Path guard | Temporary junction refusal reproduced; guard unchanged. |
+| Canonical checker | 22 of 22 byte-identical to wp0-run-2; zero differences. |
+| Canonical planner | 20 of 20 byte-identical to wp0-run-2; zero differences. |
+| Complete gate | PASS, exit 0. |
+| Syntax and encoding | Parser and ASCII checks pass. Feature design retains CRLF. |
+
+Final canonical outputs are in [d58-step10b-gate](../scripts/spikes/baselines/d58-step10b-gate/).
+Only canonical outputs were compared.
+The existing offline planner-validation exception runs schema-invalid fixtures before any connection.
+Two valid blueprints remain unplanned without a vault.
+Raw timestamped outputs were not compared.
+
+Two new test fixtures needed correction before passing.
+A property-based prepare fault did not throw; a read-only fake map now produces a real preparation failure.
+Directory-target write failures correctly classify as access denied; the expected test code was corrected.
+No production path guard or native API behavior was changed to satisfy those tests.
+
+#### Mock boundaries
+
+| Boundary | Real code used | Code not run or replaced |
+|---|---|---|
+| Connection | Real orchestration and fatal stage wrappers | Production connection helper and all native server calls replaced by fake callbacks. |
+| Native inventory | Real adapter, field projection and section isolation | C# fake types reused from the earlier fixture definition; no real COM object. |
+| Adapter failure | Real constructor and name reads | Fake name getter fails on the second read. |
+| Isolation-helper escape | Real outer section stage | Helper itself replaced with a deliberate throw; normal reader isolation tested separately. |
+| Dependency-map fault | Real orchestration | Builder temporarily replaced with a throw for this boundary test. |
+| Export preparation | Real exporter | Fake read-only map causes metadata assignment failure. |
+| File writes | Real exporter and .NET writes | Temporary path joining targets a directory for the chosen file. No production output path is used. |
+| Reparse-point refusal | Real guard | Junction and target exist only inside the temporary test tree. |
+| Console | Real parsed try/catch and formatter | Repository root and exit statements replaced. Startup branch and output failure simulated. Script-level dot-sourcing is not executed by the harness. |
+| Predecessor approvals | Existing offline suites | Temporary mock approvals only, outside the repository. No real approval. |
+
+Temporary test trees and the temporary junction were removed.
+No runtime discovery folder or file under the repository local store was read, listed or created.
+
+#### Confirmed
+
+- Added fatal stages, framework exception type names and HRESULT lists without native message output.
+- Preserved helper error codes and normal section-isolation behavior.
+- Closed the reader-lookup isolation gap.
+- Observed the repository root's ReparsePoint flag without entering the local store.
+- Reproduced the guard refusal offline through a temporary junction.
+- Passed 65 new checks, 72 Step 10a checks and the complete required gate.
+- Preserved the required canonical counts and byte identity.
+- Left the connection helper, native arguments, read allowlist and path guard unchanged.
+- Kept discovery maturity at Level 0 and all write guards closed.
+- Made no vault/server connection, commit or staging operation.
+
+#### Blockers
+
+The live stage remains unknown until Harry returns the diagnostic line.
+The existing path guard will still reject a reparse-point output root if execution reaches it.
+This diagnostic patch does not approve a path-policy bypass or claim successful live discovery.
+
+#### Not verified
+
+- The original live failing stage, exception type and HRESULT list.
+- Whether Harry's run reached export or failed earlier in the shared helper.
+- Actual native counts, inventory completeness, COM marshalling or permissions.
+- Harry's failed-process apartment and runtime configuration.
+- A safe policy for the particular repository reparse point.
+- Successful runtime output or the three discovery questions.
+
+#### Not done
+
+- No connected discovery, plan, approval, apply, readback or rollback command.
+- No local-store inspection or real approval-file access.
+- No PRD, ARCHITECTURE.md, CLAUDE.md or frozen-code edit.
+- No other existing-test edit beyond the single authorized assertion.
+- No native API substitution, STA/MTA change or speculative connection fix.
+- No path guard bypass, output-folder relocation or maturity increase.
+
+#### Needs approval
+
+No further offline approval is needed for this diagnostic patch.
+Harry must confirm Admin-online status and run the command in Harry action needed.
+Stop here. Wait for the printed lines.
+
+### Report: Claude verification of step 10b, 2026-11-17 18:26 -05:00 (Claude)
+
+Gate folder d58-step10b-gate: checker 22 of 22, planner 20 of 20 identical to wp0-run-2 (confirmed by diff). New test file present. Live cause not verified. Waiting for Harry's retry line. No path policy change made.
+
+### Report: D58 step 10c, 2026-11-17 18:43:09 -05:00
+
+#### Harry action needed
+
+Step 1: Confirm that the M-Files Admin tools are online.
+Then run this command once in an interactive PowerShell 7 console at the repository root:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+```
+
+No typed approval, approval file, or guard switch is required.
+Paste back the printed lines only: counts and the relative output folder.
+If discovery fails, paste the printed diagnostic line instead.
+Do not paste output-file contents.
+
+Expected result: the non-link OneDrive root passes the folder guard.
+Discovery then writes its three files and prints counts and a relative folder.
+This result is **Not verified** until Harry runs discovery.
+
+#### Changes made
+
+**Step 10c: Discovery output-folder guard.**
+Discovery maturity stays **Level 0**. Harry decides maturity.
+The host clock supplied this report time.
+
+Entry condition: this is maintenance of the D52-authorized Step 10a slice, not a new phase.
+PRD D52 permits that slice before the normal prerequisites.
+Harry's present prompt approves the discovery-only path-policy change.
+No other phase gate changes.
+
+Harry reports the 18:28 live failure at `export.folder-create`.
+The reported exception is RuntimeException with HRESULT `0x80131501`.
+Earlier discovery stages completed, according to Harry.
+The assistant did not repeat that live run.
+
+| File or generated folder | Change |
+|---|---|
+| [discovery.ps1](../scripts/lib/discovery.ps1) | Replace attribute-only refusal with strict immediate link resolution. Keep stage-specific refusal. Check containment and existing run folders. |
+| [test-d58-step10c.ps1](../scripts/spikes/test-d58-step10c.ps1) | Add 69 offline checks, real junction fixtures, explicit symlink skip handling, and simulated non-link reparse data. |
+| [run-gate.ps1](../scripts/spikes/run-gate.ps1) | Add d58-step10c and all required predecessor suites. Preserve offline exclusions. |
+| [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md) | State the approved path policy, strict resolver choice, error behavior, and test boundaries. Preserve CRLF without BOM. |
+| [stepsTodemo.md](./stepsTodemo.md) | Update the solution-intelligence status row. Keep Level 0 and the live-verification limit. |
+| [PROGRESS.md](./PROGRESS.md) | Append this report after the earlier verification entry. |
+| `scripts\spikes\baselines\d58-step10c-gate` | Keep the preliminary passing gate outputs. |
+| `scripts\spikes\baselines\d58-step10c-gate-2` | Keep the final passing outputs for the strict-resolver implementation. |
+
+No existing test changed.
+In particular, the existing Step 10b junction-refusal assertion still passes unchanged.
+No change to the discovery command parameters, connection helper, native read list, inventory projection, or output contents.
+No other exporter or approval-file guard changed.
+
+#### Reflection results
+
+Confirmed runtime: PowerShell **7.7.0**, .NET **11.0.0**.
+
+| Check | Result | Evidence |
+|---|---|---|
+| DirectoryInfo.LinkTarget | Confirmed | Public readable String property, without index parameters. |
+| DirectoryInfo.ResolveLinkTarget(Boolean) | Confirmed | Public method returning FileSystemInfo. |
+| Real repository root | Confirmed, root only | Attributes include ReparsePoint. LinkTarget and immediate resolution return null. The new guard accepts the root. |
+| Real junctions | Confirmed offline | Immediate resolution identifies junctions at all four tested levels. |
+| Missing-directory resolution | Confirmed offline | The strict resolver throws an IOException rather than returning an accepted non-link result. |
+| M-Files members | No new member | This patch adds filesystem checks only. No COM call ran. |
+
+Decision: use `DirectoryInfo.ResolveLinkTarget(false)`, not the LinkTarget getter alone.
+The [public API contract](https://learn.microsoft.com/en-us/dotnet/api/system.io.filesysteminfo.resolvelinktarget)
+defines null as a non-link and supports symbolic links and junctions.
+Immediate resolution does not follow the link to its final target.
+
+The [public .NET Windows source](https://github.com/dotnet/runtime/blob/main/src/libraries/System.Private.CoreLib/src/System/IO/FileSystem.Windows.cs)
+uses `throwOnError: false` for LinkTarget and `throwOnError: true` for immediate resolution.
+The getter can therefore hide a native read error as null.
+The strict resolver avoids that ambiguity.
+The resolver already reads native reparse tags.
+A separate Windows reparse-tag implementation would duplicate that work and add interop code.
+The installed runtime's exact internal native implementation was not independently inspected.
+
+#### Guard behavior
+
+| Condition | Result |
+|---|---|
+| Symbolic link or junction at repository root | Refuse at export.folder-create. |
+| Symbolic link or junction at local | Refuse at export.folder-create. |
+| Symbolic link or junction at local\discovery | Refuse at export.folder-create. |
+| Symbolic link or junction at run folder | Refuse at export.folder-create. |
+| ReparsePoint directory with a null immediate target | Permit that directory. The attribute alone is not a refusal reason. |
+| Missing resolver, throwing check, or incomplete check data | Refuse at export.folder-create. Native message stays withheld. |
+| Existing file instead of a directory | Refuse at export.folder-create. |
+| Existing run folder | Refuse before writing or overwriting a file. |
+| Normalized child path outside the repository root | Refuse before creation. Require the directory-separator boundary, not a sibling-name prefix. |
+
+Folder names remain fixed: `local\discovery\<generated-guid>\`.
+The command still has no output-folder or run-ID override.
+Check each child before creation and after creation.
+Only the discovery exporter uses the new helper.
+All production write guards stay closed.
+
+Decision: keep explicit containment and existing-run checks in the folder stage.
+These checks preserve the approved output boundary without moving the output or adding a command option.
+An initial development test exposed an invalid negative-enum cast.
+The guard now checks the numeric attribute value; the final tests cover that invalid state.
+
+#### Validation
+
+Commands run offline:
+
+```powershell
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step10c.ps1
+pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step10c
+```
+
+The full gate ran twice.
+The final run includes the strict resolver and exits zero.
+Its baseline folder is `scripts\spikes\baselines\d58-step10c-gate-2`.
+Raw timestamped files are not compared.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | New Step 10c suite | PASS | 69 executed checks. |
+| 2 | Junction at each of four levels | PASS | Real temporary junctions; target directories remain empty after refusal. |
+| 3 | Symbolic link at each of four levels | SKIPPED | This process cannot create symbolic links. The suite prints an explicit skip note. Real junctions cover all four levels. |
+| 4 | Non-link ReparsePoint state | PASS | Simulated at all four levels; the real exporter writes exactly three files. |
+| 5 | Throwing check at each level | PASS | Each failure names export.folder-create; no run folder is created. |
+| 6 | Inconclusive check data | PASS | Null state, invalid existence value, missing target field, and invalid attributes are refused. |
+| 7 | Existing run folder | PASS | Existing inventory file remains unchanged. |
+| 8 | Parent escape and sibling prefix | PASS | Normalized outside path is refused without creating an outside folder. |
+| 9 | Existing Step 10a suite | PASS | 72 checks. |
+| 10 | Existing Step 10b suite | PASS | 65 checks, including the unchanged real junction refusal. |
+| 11 | Required predecessor suites | PASS | Steps 4, 5, 7, 8, 8b, 8b2, 9a, 9b, 9c, 9d, 9e, 9f, 9g, 9h, and 9i. |
+| 12 | Gate parser and ASCII checks | PASS | No parser errors; changed scripts are ASCII without BOM. ASCII check follows each edit. |
+| 13 | Design encoding | PASS | CRLF only, without BOM. |
+| 14 | Real repository root, no child inspection | PASS | The strict directory guard accepts the actual non-link root. No export runs there. |
+
+Canonical comparison against `wp0-run-2`:
+
+| Set | Baseline | Current | Byte-identical | Different |
+|---|---:|---:|---:|---:|
+| Checker canonical | 22 | 22 | 22 | 0 |
+| Planner canonical | 20 | 20 | 20 | 0 |
+
+The existing offline-only gate exceptions remain.
+Planner baseline cases stop before connection; valid connected-plan cases remain excluded.
+Configured MCP tests remain excluded from this package.
+Predecessor suites retain their isolated temporary mock approvals outside the repository under the existing offline fixture exception.
+No real approval file is used.
+
+#### Mocked boundaries and limits
+
+| Boundary | Real code that runs | Real code that does not run |
+|---|---|---|
+| Non-link reparse simulation | Real path-state reads on temporary directories, guard, folder creation, serialization, and three file writes. | No real OneDrive placeholder is created or hydrated. The seam replaces returned attributes and target data. |
+| Throwing and inconclusive checks | Real guard, stage wrapper, and safe fatal formatter. | No actual filesystem permission failure is forced. The path-state seam supplies the error or invalid data. |
+| Run-folder refusal fixtures | Real junctions, directory checks, containment checks, and existing-file protection. | A temporary Join-Path override fixes the generated run path in refusal tests. The production GUID generator and console options stay unchanged. |
+| Test inventory | Real exporter processes an empty, valid inventory and dependency map. | No connection helper, COM adapter, or native metadata operation runs in the new suite. |
+| Predecessor discovery suites | Existing wrapper, projection, map, stage, and exporter tests run with their fake connection and native objects. | No live authentication, GUID verification, native metadata read, or vault permission check is proved. |
+| Symbolic-link fixtures | Real creation is attempted; junction fallback tests run. | Symbolic-link refusal at the four levels is not exercised on this process because creation is not permitted. |
+
+No live native call is proved by this gate.
+The earlier adapter allowlist stays unchanged.
+The assistant does not inspect the repository's runtime output store.
+Temporary test trees are removed by their suites.
+
+#### Confirmed
+
+- Implemented the approved policy only for discovery output.
+- Used strict immediate resolution so native read errors cannot become accepted null results.
+- Kept symbolic-link and junction refusal, fixed folder names, confinement, and existing-run protection.
+- Passed 69 new checks and the complete required offline gate.
+- Kept checker 22 of 22 and planner 20 of 20 byte-identical.
+- Preserved existing tests and the feature-design CRLF format.
+- Kept discovery maturity at Level 0.
+- Made no vault or server connection.
+
+#### Blockers
+
+The process cannot create symbolic links.
+Their four live filesystem cases remain skipped, with real junction coverage instead.
+No blocker remains for Harry's requested discovery retry.
+
+#### Not verified
+
+- The fix remains **Not verified by a live discovery run**.
+- Successful output under the actual OneDrive-backed runtime output path.
+- Real placeholder behavior at each output level.
+- Real symbolic-link fixtures on this process.
+- Live inventory counts, completeness, and the three example discovery questions.
+- Runtime vault identity, COM behavior, and permissions.
+
+#### Not done
+
+- No connected discovery, apply, approval, plan, or rollback command.
+- No real approval-file creation, inspection, or change.
+- No read, listing, or opening under the repository's runtime output store.
+- No PRD, ARCHITECTURE.md, CLAUDE.md, existing-test, or frozen-code edit.
+- No output relocation, console override, write-guard opening, commit, or git add.
+- No maturity increase and no claim of live success.
+
+#### Needs approval
+
+Harry has approved this discovery-only path policy in the current prompt.
+No further offline choice is needed.
+Harry must perform the single live action listed first.
+Stop here. Wait for the printed lines.
+
+### Report: Claude verification of step 10c, 2026-11-17 18:45 -05:00 (Claude)
+
+Gate folder d58-step10c-gate: checker 22 of 22 and planner 20 of 20 identical to wp0-run-2 (confirmed by diff). Live result Not verified. Waiting for Harry's run.
+
+### Report: Claude review of live discovery slice 1, 2026-11-17 18:47 -05:00 (Claude)
+
+Run local\discovery\<run folder> (Harry, 18:46): status complete, 0 unavailable reads, 0 unresolved links. Counts 11/7/88/7/0/3/4, nodes 120, links 151. Graph totals reconcile with the inventory (confirmed by script). Question 2 passes. Questions 1 and 3 untestable: 0 workflows. Defects: over-redaction of 27 names, numeric data types, 88 vs 95 property count (Not verified). No file contents copied here.
+
+### Report: D58 step 10d, 2026-11-17 18:58:17 -05:00
+
+#### Harry action needed
+
+Step 1: Confirm that the M-Files Admin tools are online.
+Then run this command once in an interactive PowerShell 7 console at the repository root:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+```
+
+No approval file, typed approval, or guard switch is required.
+Paste back the printed lines only.
+Do not paste output-file contents.
+The output fixes remain **Not verified by a live run** until Harry returns the result and Claude checks the files.
+
+#### Changes made
+
+**Step 10d: Discovery labels, data types, and property-count analysis.**
+Discovery maturity is unchanged. The tracker remains at Level 0.
+Harry decides maturity.
+The host clock supplied this report time.
+
+This is maintenance of the D52-authorized read-only slice.
+No new phase starts and no phase gate changes.
+
+Harry reports a complete first live inventory:
+
+| Section | Reported count |
+|---|---:|
+| valueLists | 11 |
+| objectTypes | 7 |
+| propertyDefs | 88 |
+| classes | 7 |
+| workflows | 0 |
+| userGroups | 3 |
+| namedACLs | 4 |
+
+These are Harry's supplied counts, not a new assistant read.
+Harry reports 27 labels with excess redaction: 25 property definitions and two named ACLs.
+No runtime output store was opened.
+
+| File or generated folder | Change |
+|---|---|
+| [discovery.ps1](../scripts/lib/discovery.ps1) | Anchor the two-letter rule to the whole normalized label. Add reflected enum names and numeric values. |
+| [test-d58-step10d.ps1](../scripts/spikes/test-d58-step10d.ps1) | Add 49 offline checks through the real adapter projection, map, and exporter with fake native operations. |
+| [test-d58-step10a.ps1](../scripts/spikes/test-d58-step10a.ps1) | Change only the authorized obsolete output-redaction assertion described below. |
+| [run-gate.ps1](../scripts/spikes/run-gate.ps1) | Add d58-step10d with every required predecessor and the existing offline exclusions. |
+| [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md) | Define whole-label redaction, the new numeric field, reflected names, unknown values, and tests. Preserve CRLF. |
+| [stepsTodemo.md](./stepsTodemo.md) | Update one solution-intelligence status row. Do not change maturity. |
+| [PROGRESS.md](./PROGRESS.md) | Append this report after Claude's live-review entry. |
+| `scripts\spikes\baselines\d58-step10d-gate` | Keep the passing canonical and raw gate outputs. |
+
+No counting code, native enumeration call, output-folder guard, command parameter, or connection helper changed.
+No MCP server code changed.
+
+#### Label rule and authorized test change
+
+The old regular expression matched a two-letter token within a longer label.
+The new expression is `^\p{L}{2}$`, applied after whitespace normalization and trimming.
+Only a whole two-letter label triggers this rule.
+Longer labels retain ordinary words such as or, by, to, of, and in.
+Longer synthetic labels also remain intact.
+The existing secret-shaped-content guard still redacts the entire unsafe label.
+
+Decision: retain the secret-content guard and change only the short-initials rule.
+This fixes partial word replacement without weakening refusal of secret-shaped content.
+
+The only changed existing assertion is in the Step 10a output-file loop:
+
+| Before | After | Reason |
+|---|---|---|
+| `<file.Name> excludes secrets and demo initials` | `<file.Name> excludes secrets and whole-label demo initials` | The old expression rejects an initials token inside a longer synthetic label. The approved rule protects only whole-label initials. |
+
+The assertion still rejects secret payloads.
+Its initials check now rejects a whole JSON name value, not a token within a longer value.
+The single assertion runs for inventory.json, dependencies.json, and summary.md.
+The separate standalone-initials assertion remains unchanged.
+No fixture setup or other existing assertion changed.
+Step 10b and Step 10c tests remain unchanged.
+
+#### Reflection results
+
+Loaded `IngestionPropertiesMfiles\Interop.MFilesAPI.dll` offline.
+Assembly version: **7.0.0.0**.
+No COM object was instantiated.
+
+| Member or type | Confirmed signature | Runtime qualification |
+|---|---|---|
+| MFDataType | Enum with Int32 underlying type | Enum reflection ran offline; native marshalling is Not verified in this step. |
+| IPropertyDef.DataType | MFDataType getter | Not verified at runtime. |
+| IVaultPropertyDefOperations.GetPropertyDefs() | PropertyDefs, no parameters | Not verified at runtime. |
+| IVaultPropertyDefOperations.GetPropertyDefsAdmin() | PropertyDefsAdmin, no parameters | Not verified at runtime. |
+| IPropertyDefAdmin.PropertyDef | PropertyDef getter | Not verified at runtime. |
+| IPropertyDefs.Count / Item | Int32 / PropertyDef indexed by Int32 | Signatures only; neither count source is changed to this getter. |
+| IPropertyDefsAdmin.Count / Item | Int32 / PropertyDefAdmin indexed by Int32 | Signatures only; neither count source is changed to this getter. |
+
+Reflected enum values:
+
+| Number | Name |
+|---:|---|
+| 0 | MFDatatypeUninitialized |
+| 1 | MFDatatypeText |
+| 2 | MFDatatypeInteger |
+| 3 | MFDatatypeFloating |
+| 5 | MFDatatypeDate |
+| 6 | MFDatatypeTime |
+| 7 | MFDatatypeTimestamp |
+| 8 | MFDatatypeBoolean |
+| 9 | MFDatatypeLookup |
+| 10 | MFDatatypeMultiSelectLookup |
+| 11 | MFDatatypeInteger64 |
+| 12 | MFDatatypeFILETIME |
+| 13 | MFDatatypeMultiLineText |
+| 14 | MFDatatypeACL |
+
+Decision: keep `dataType` as a string and add integer `dataTypeNumber`.
+This preserves the existing field type and exposes the native number.
+The library resolves names from the DLL; it does not hard-code this table.
+Native enum values, numeric values, and defined name strings from existing fixtures use the same mapping.
+An unknown integer produces `Unknown(<n>)` and keeps that integer.
+Malformed data makes only the property section unavailable.
+The additive field keeps schema version 1.0.
+No native call is added for enum mapping.
+
+#### Property-count analysis: source only
+
+Confirmed source trace:
+
+1. [vault_status](../mcp/server.py) calls `_run_script("apply", ["-Status", "-Json"], "status")`.
+2. The script table selects [bridge-apply.ps1](../scripts/bridge-apply.ps1).
+3. Its status branch calls `Invoke-StatusCheck`, then `Get-Counts`.
+4. `Get-Counts` counts `@($Vault.PropertyDefOperations.GetPropertyDefsAdmin()).Count`.
+5. Python returns `counts.now` without recounting properties.
+6. [discovery.ps1](../scripts/lib/discovery.ps1) enumerates `GetPropertyDefs()` into projected property records.
+7. Its exporter counts the available section's `items` array.
+
+| Aspect | vault_status path | Discovery path |
+|---|---|---|
+| Native property method | GetPropertyDefsAdmin() | GetPropertyDefs() |
+| Native return collection | Administrative property envelopes | Basic property records |
+| Native arguments | None | None |
+| Count operation | PowerShell array count of returned envelopes | PowerShell array count after projection and validation |
+| Explicit property filter | None | None; no Where-Object or continue excludes a property |
+| Hidden or system properties | No explicit filter or flag | No explicit filter or flag |
+| Deleted properties | No explicit filter or flag | No explicit filter or flag |
+| Lookup by name versus ID | Neither; count all enumerated records | Neither; enumerate all records and retain their IDs |
+| Name and type projection | Not needed for the property count | Required fields are projected; lookup target is read only when BasedOnValueList is true |
+| Failed or malformed property | Native failure propagates through the command error path | Whole property section becomes unavailable; no reduced successful section |
+| Duplicate IDs | No explicit duplicate check in Get-Counts | Duplicate ID makes the section unavailable; it does not silently deduplicate |
+| Redaction | Does not process names for the count | Changes label text only; it does not remove a record |
+| Python processing | Passes through counts.now; list capping affects only top-level items/readback | No MCP layer in the discovery command |
+| Snapshot information | Also reads GetMetadataStructureVersionID | Captures export time, not a native metadata version |
+| Connection | Shared Connect-BridgeVault; status repeats name/GUID validation | Same helper; discovery also checks the returned name |
+| Process context | MCP starts a NoProfile, NonInteractive child | Harry starts the discovery process; matching identity and timing are Not verified |
+
+The two no-argument methods expose different native views.
+The repository does not show which hidden, system, or deleted definitions either view includes.
+Reflection shows no include-hidden or include-deleted argument on either method.
+Do not infer those semantics from the method names.
+
+**Most likely cause: Not verified.**
+The administrative and basic native methods return different property sets.
+This is the first source-level difference that can explain 95 versus 88.
+The code does not prove which seven records differ, or whether native visibility rules explain them.
+Different capture times or process identities remain alternatives.
+The live complete status is consistent with all 88 projected records passing discovery validation.
+It is not proof that the administrative collection also has 88 records.
+
+The value-list result has a separate explanation.
+Status counts GetValueListsAdmin without the discovery RealObjectType partition.
+Discovery reports ordinary value lists and real object types separately.
+The supplied 11 plus 7 equals 18; this does not explain the property difference.
+Do not infer one missing property per object type from the shared number seven.
+
+No clear counting defect is proved by repository code alone.
+No counting fix is made or proposed as proven.
+Proposed next investigation, not implemented: compare both enumerated property-ID sets during one approved read-only session.
+Use the same connection and record native collection counts.
+Project only IDs from the administrative PropertyDef envelope; do not export administrative configuration.
+That check can distinguish method coverage from capture-time drift.
+A counting-policy change needs that evidence before implementation.
+This report adds no second live command for Harry.
+
+#### Validation
+
+Commands run offline:
+
+```powershell
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step10d.ps1
+pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step10d
+```
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | New Step 10d suite | PASS | 49 checks. |
+| 2 | Ordinary two-letter words in longer labels | PASS | or, by, to, of, in; labels and saved ACL/dependency nodes. |
+| 3 | Whole-label initials | PASS | Lowercase, uppercase, surrounding whitespace, saved property and ACL names. |
+| 4 | Existing secret-content refusal | PASS | Entire unsafe label stays redacted. |
+| 5 | Reflected data-type mapping | PASS | All 14 defined values, typed enum and existing named fixture input. |
+| 6 | Unknown data types | PASS | 4, 987654, and -1 keep their number and explicit Unknown label. |
+| 7 | Saved JSON and count shape | PASS | Enum name is a string; number is numeric; every projected property remains counted. |
+| 8 | Malformed native type | PASS | Null, boolean, and invalid string isolate the property section. |
+| 9 | Existing discovery suites | PASS | Step 10a: 72; Step 10b: 65; Step 10c: 69. |
+| 10 | Required provisioning predecessors | PASS | Steps 4, 5, 7, 8, 8b, 8b2, 9a, 9b, 9c, 9d, 9e, 9f, 9g, 9h, 9i. |
+| 11 | Package gate | PASS | Exit 0; d58-step10d gate completed. |
+| 12 | Parser and ASCII checks | PASS | Gate parser passes; edited scripts are ASCII without BOM. ASCII check follows edits. |
+| 13 | Feature-design line endings | PASS | CRLF retained. |
+
+The existing Step 10c symbolic-link cases remain skipped because this process cannot create symbolic links.
+Its real junction cases pass at all four levels.
+No skip is added for Step 10d behavior.
+
+Canonical comparison against `wp0-run-2`:
+
+| Set | Baseline | Current | Byte-identical | Different |
+|---|---:|---:|---:|---:|
+| Checker canonical | 22 | 22 | 22 | 0 |
+| Planner canonical | 20 | 20 | 20 | 0 |
+
+Raw timestamped outputs are not compared.
+The package keeps the existing offline-only gate exceptions.
+Valid connected planner cases and configured MCP tests remain excluded.
+Existing predecessor suites keep isolated temporary mock approvals outside the repository under the existing fixture exception.
+No real approval file is used.
+
+#### Mocked boundaries
+
+| Boundary | Real code that runs | Real code that does not run |
+|---|---|---|
+| Native discovery operations | Real adapter, label projection, enum mapper, section validation, and dependency builder. Fake operations provide structural records. | No COM metadata method, server connection, vault login, GUID read, or native permission check. |
+| Enum metadata | Real DLL loading and enum reflection; real numeric and enum objects. | No native DataType getter or COM marshalling is proved. |
+| Export | Real guard, directory creation, JSON serialization, and three file writes in an external temporary tree. | No write, read, or listing in the repository runtime output store. |
+| Invalid type cases | Real isolated error path and remaining sections. | Malformed values are injected; no damaged native record is read. |
+| Count comparison | Repository source and offline interface reflection. | No call to either native enumeration method; no comparison of real property-ID sets. |
+
+The new suite removes its temporary output tree.
+All runtime write guards remain closed.
+
+#### Confirmed
+
+- Fixed token-level over-redaction in the short-label rule.
+- Kept whole-label initials and secret-shaped labels protected.
+- Added reflected enum names and retained native numeric values.
+- Changed only the named, authorized Step 10a assertion.
+- Kept all counting code and native enumeration calls unchanged.
+- Traced both property-count paths and recorded their differences.
+- Passed 49 new checks and the complete required offline gate.
+- Preserved checker 22 of 22 and planner 20 of 20 byte identity.
+- Left discovery maturity unchanged.
+
+#### Blockers
+
+No offline blocker remains.
+The cause of the seven-property difference needs native set-comparison evidence.
+This step deliberately does not collect that evidence.
+
+#### Not verified
+
+- The two output fixes on a live discovery run.
+- The identity or category of the seven differing properties.
+- Native hidden, system, deleted-item, permission, and version-specific enumeration rules.
+- Equal capture times, process identities, or metadata versions for the supplied counts.
+- Real output-file contents; no repository runtime output was inspected.
+- Workflow questions on this vault, whose supplied workflow count is zero.
+
+#### Not done
+
+- No connected discovery, apply, approval, plan, or rollback command.
+- No real approval file created, read, or changed.
+- No read, listing, or opening under the repository runtime output store.
+- No count change or switch to administrative enumeration.
+- No PRD, ARCHITECTURE.md, CLAUDE.md, MCP server, or frozen-code edit.
+- No existing-test edit beyond the single authorized redaction assertion.
+- No guard opening, maturity change, commit, or git add.
+
+#### Needs approval
+
+No further offline choice is needed.
+Harry must perform the single discovery retry listed first.
+A later property-set comparison remains a separate read-only task.
+Stop here. Wait for the printed lines.
+
+### Report: D58 step 10e, 2026-11-17 19:14:00 -05:00
+
+#### Harry action needed
+
+Step 1: Confirm that the M-Files Admin tools are online.
+Then run this command once in an interactive PowerShell 7 console at the repository root:
+
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\diag-property-views.ps1 -VaultName testVault
+```
+
+No approval file, typed approval, or guard switch is required.
+Paste back the printed lines only: basic, admin, onlyBasic, onlyAdmin, unavailableFlags, and the relative folder.
+If the command fails, paste the printed diagnostic line instead.
+Do not paste property names or file contents.
+
+The command writes one file, `property-views.json`, under `local\discovery-diag\<generated-guid>\`.
+The historical 95 and 88 counts are not assumed to remain current.
+The gap's cause remains **Not verified** until the live comparison is run and its output is checked.
+
+#### Changes made
+
+**Step 10e: Read-only property-view diagnostic.**
+Discovery maturity is unchanged.
+The tracker remains at Level 0; Harry decides maturity.
+The host clock supplied this report time.
+
+Entry condition: maintenance and diagnosis of the D52-authorized read-only slice.
+The current prompt authorizes the two native views and reflected scalar flags.
+No new phase starts and no phase gate changes.
+
+| File or generated folder | Change |
+|---|---|
+| [diag-property-views.ps1](../scripts/spikes/diag-property-views.ps1) | New read-only command, reflected flag selection, ID-set comparison, safe errors, and one-file export. |
+| [test-d58-step10e.ps1](../scripts/spikes/test-d58-step10e.ps1) | New fake-native suite with 66 checks. No existing test changes. |
+| [discovery.ps1](../scripts/lib/discovery.ps1) | Extract the existing folder guard into New-DiscoveryOutputFolder. Permit only the two fixed internal areas. Add fixed diagnostic stage names. |
+| [run-gate.ps1](../scripts/spikes/run-gate.ps1) | Add d58-step10e and every required predecessor. Preserve offline exclusions. |
+| [stepsTodemo.md](./stepsTodemo.md) | Update one solution-intelligence status row. Keep maturity unchanged. |
+| [PROGRESS.md](./PROGRESS.md) | Append this report as the last entry. |
+| `scripts\spikes\baselines\d58-step10e-gate` | Keep the passing canonical and raw gate outputs. |
+
+No discovery or status counting code changes.
+The regular discovery command keeps its folder and file names.
+No existing test, PRD, architecture, shared assistant rules, or frozen code changes.
+
+#### Reflection results
+
+Loaded `IngestionPropertiesMfiles\Interop.MFilesAPI.dll` offline.
+Assembly version: **7.0.0.0**.
+No COM object was instantiated.
+Every native signature below is confirmed by reflection, **Not verified at runtime** in this step.
+
+| Native member | Reflected result | Use |
+|---|---|---|
+| IVault.Name | String getter | Refuse a returned vault other than testVault. |
+| IVault.PropertyDefOperations | VaultPropertyDefOperations getter | Obtain the read operations. |
+| IVaultPropertyDefOperations.GetPropertyDefs() | PropertyDefs, no parameters | Read the basic view once. |
+| IVaultPropertyDefOperations.GetPropertyDefsAdmin() | PropertyDefsAdmin, no parameters | Read the administrative view once. |
+| IPropertyDefAdmin.PropertyDef | PropertyDef getter | Read each administrative record's structural identity. |
+| IPropertyDef.ID | Int32 getter | Build each view's ID set. |
+| IPropertyDef.Name | String getter | Read names only for differences. Apply discovery redaction. |
+
+The native flag projection is:
+
+| Interface | Getter | Reflected type |
+|---|---|---|
+| IPropertyDef | BasedOnValueList | Boolean |
+| IPropertyDef | UpdateType | MFUpdateType enum |
+| IPropertyDef | Predefined | Boolean |
+| IPropertyDef | ThisIsOwnerPD | Boolean |
+| IPropertyDef | ThisIsDefaultPD | Boolean |
+| IPropertyDef | AllObjectTypes | Boolean |
+| IPropertyDef | SortAscending | Boolean |
+| IPropertyDef | AutomaticValueType | MFAutomaticValueType enum |
+| IPropertyDef | ThisIsConflictPD | Boolean |
+| IPropertyDef | AllowedAsGroupingLevel | Boolean |
+| IPropertyDef | ObjectsSearchableByThisProperty | Boolean |
+| IPropertyDef | HistoryVersionsSearchableByThisProperty | Boolean |
+| IPropertyDefAdmin | AllowAutomaticPermissions | Boolean |
+
+Decision: select readable Boolean getters and only the UpdateType and AutomaticValueType enum getters.
+This keeps the projection scalar and excludes configuration payloads.
+The catalog is built from the DLL before the two native reads.
+Enum values retain their number and reflected name.
+An unknown enum number uses an explicit Unknown label.
+
+The DLL shows no property getter named Hidden, Deleted, or BuiltIn on these interfaces.
+Do not add false values for absent members.
+Predefined is reported under its native name; its exact runtime meaning is not inferred.
+Automatic behavior is described by AutomaticValueType and UpdateType, not by reading a formula or script.
+
+The existing connection helper remains unchanged.
+It resolves testVault by name and checks the recorded GUID before and after login.
+Its authentication and identity calls are separate from the metadata-read allowlist.
+No real authentication or GUID read runs in the tests.
+
+#### Native read boundary
+
+On a successful comparison, the metadata wrapper calls only:
+
+1. GetPropertyDefs(), once.
+2. GetPropertyDefsAdmin(), once.
+3. The reflected getters listed above, with collection enumeration.
+
+No property is fetched by ID or by name.
+IDs from the two enumerations are compared in memory.
+Common properties do not need names or flags.
+Only properties unique to one view receive the detailed projection.
+For a basic-only property, administrative flags have status `notPresent`.
+The command does not make a third call to fetch an administrative envelope.
+
+Not read:
+
+- AutomaticValue text or objects, AutomaticValueDefinition, validation objects, filters, ACL contents, aliases, or named-value namespaces.
+- Add-in or VAF configuration, connection settings, object data, users, logins, or credentials.
+- Any setter, create, update, delete, apply, or rollback API.
+
+AllowAutomaticPermissions is a Boolean metadata flag only.
+No automatic-permission content or principal identity is read.
+Some reflected properties also have setters; the command never invokes those setters.
+
+#### Output and failure rules
+
+One JSON file contains:
+
+| Field | Meaning |
+|---|---|
+| schemaVersion | 1.0 |
+| vault | testVault |
+| runId, capturedAt | Generated GUID and UTC export time |
+| status | complete, or partial when a flag read is unavailable |
+| counts.basic, counts.admin | Enumerated size of each valid view |
+| counts.onlyBasic, counts.onlyAdmin | ID-set difference sizes |
+| counts.unavailableFlags | Number of failed scalar flag reads |
+| onlyBasic, onlyAdmin | Difference records, ordered by metadata ID |
+| Difference record | id, redacted name, propertyDefFlags, propertyDefAdminFlags |
+| Flag result | status, value, error; errors contain no native message |
+
+Names use the discovery whole-label rule.
+Ordinary short words remain within longer names.
+A whole two-letter label and secret-shaped content remain redacted.
+No native object, reflection Type object, script, or configuration payload is serialized.
+
+The console prints the five counts and the relative folder only.
+The console accepts only VaultName; no path or run-ID override exists.
+The JSON uses UTF-8 without BOM.
+File creation uses CreateNew, so an existing file cannot be overwritten.
+
+Decision: share the discovery folder guard instead of duplicating its safety checks.
+The helper permits only `discovery` and `discovery-diag` as internal area names.
+Discovery keeps the former; this command uses the latter.
+Both paths refuse symbolic links and junctions at root, local, area, and run levels.
+Non-link reparse directories remain permitted.
+Containment, fixed names, unknown-check refusal, and existing-run refusal remain in force.
+
+| Stage | Failure result |
+|---|---|
+| startup | PowerShell version failure stops the command. |
+| connect | Shared connection failure stops the command. |
+| vault-check | A requested or returned wrong vault is refused. |
+| adapter | Reflection or operations-getter failure stops the command. |
+| section-read:propertyDefs | Missing, invalid, duplicate, or failed basic view stops the command. |
+| section-read:propertyDefsAdmin | Missing, invalid, duplicate, or failed administrative view stops the command. |
+| compare | Invalid difference identity or name stops the command. |
+| section-read:propertyFlags | One failed flag is unavailable; other flags and valid differences remain. |
+| export.folder-create | Folder guard or creation failure stops the command. |
+| export.prepare | Serialization preparation failure stops the command. |
+| export.write.diagnostic | File creation or write failure stops the command. |
+| output | Console-output failure stops the command. |
+
+Decision: both view enumerations must succeed before creating an output folder.
+A failed view must not become an empty set or a false difference.
+A successful empty collection is valid.
+Individual flag failures preserve the comparison and mark the file partial.
+The unavailableFlags count exposes those failures on the console.
+
+The command uses the existing safe fatal formatter from Step 10b.
+Fatal output contains a fixed stage, error code, exception type, and HRESULT list.
+Native messages, paths, and encoded blobs stay withheld.
+
+A development test found that ordinary PowerShell property access can lose a failing getter's native exception chain.
+The new diagnostic invokes the adapted property's get_Value method explicitly.
+The injected getter failure now retains E_ACCESS_DENIED without exposing its message.
+This fix is local to the new diagnostic; the existing discovery field helper is unchanged.
+The COM adapter's real get_Value behavior remains Not verified.
+
+#### Validation
+
+Commands run offline:
+
+```powershell
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step10e.ps1
+pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step10e
+```
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | New Step 10e suite | PASS | 66 checks. |
+| 2 | Native call allowlist | PASS | Only both list methods and reflected getters; each list method runs once. Forbidden configuration getters throw in the fake. |
+| 3 | Bidirectional comparison | PASS | Shared, basic-only, and admin-only properties; counts and IDs reconcile. |
+| 4 | Flag projection | PASS | Boolean false remains false, true remains true, enum includes name and number, missing envelope is explicit. |
+| 5 | Redaction | PASS | Long label retains of; whole-label demo pair and secret-shaped name are redacted. |
+| 6 | Flag failure | PASS | Both affected flags become unavailable; other flags remain. Error code is E_ACCESS_DENIED, without native text. |
+| 7 | View and identity failures | PASS | Missing view, duplicate ID, failed list, and failed name have named fatal stages. |
+| 8 | Vault boundary | PASS | Wrong requested vault never connects; wrong returned vault is refused. |
+| 9 | Successful empty views | PASS | Zero counts are valid and do not become unavailable. |
+| 10 | Export | PASS | Exactly one fixed JSON file in an external temporary diagnostic folder, without BOM. |
+| 11 | Shared folder guard | PASS | Root junction refused; target stays empty. Existing Step 10c coverage passes unchanged. |
+| 12 | File-write error | PASS | Real file creation failure names export.write.diagnostic. |
+| 13 | Real console entry with fake connection | PASS | Counts and relative folder only; safe fatal format on refusal. |
+| 14 | Existing discovery suites | PASS | Step 10a: 72; 10b: 65; 10c: 69; 10d: 49 checks. |
+| 15 | Required provisioning predecessors | PASS | Steps 4, 5, 7, 8, 8b, 8b2, 9a, 9b, 9c, 9d, 9e, 9f, 9g, 9h, 9i. |
+| 16 | Full gate | PASS | Exit 0; d58-step10e gate completed. |
+| 17 | Parser and encoding | PASS | Gate parser passes; new and changed scripts are ASCII without BOM. ASCII check follows edits. |
+
+No existing test changes.
+The existing Step 10c symbolic-link cases remain skipped because this process cannot create symbolic links.
+Real junction coverage passes at all four levels.
+No Step 10e behavior case is skipped.
+
+Canonical comparison against `wp0-run-2`:
+
+| Set | Baseline | Current | Byte-identical | Different |
+|---|---:|---:|---:|---:|
+| Checker canonical | 22 | 22 | 22 | 0 |
+| Planner canonical | 20 | 20 | 20 | 0 |
+
+Raw timestamped outputs are not compared.
+The package preserves the existing offline-only gate exceptions.
+Connected valid-plan cases and configured MCP tests remain excluded.
+Predecessor suites retain isolated temporary mock approvals outside the repository under the existing fixture exception.
+No real approval file is used.
+
+#### Mocked boundaries
+
+| Boundary | Real code that runs | Real code that does not run |
+|---|---|---|
+| Connection | Real diagnostic target checks and stage wrappers with injected connections. | No server connection, vault lookup, login, GUID read, or real permissions check. |
+| Metadata wrapper | Real two-view reader, strict getter access, ID comparison, and reflection-driven projection against C# fake objects. | No native GetPropertyDefs, GetPropertyDefsAdmin, or COM property getter. |
+| Reflection | Real interface and enum reflection from the local DLL. | No proof that the live server exposes each getter successfully. |
+| Fault injection | Real fatal formatter and per-flag partial handling. | Errors are injected; no damaged or inaccessible native record is accessed. |
+| Export | Real shared guard, directory creation, exclusive file creation, JSON serialization, and file write in a temporary tree. | No inspection or export in the repository runtime output store. |
+| Console | Real entry try/catch, with only the test root and exits replaced; connection helper is mocked. | No connected launch of the diagnostic command. |
+
+The new suite removes its temporary output tree and its explicit junction.
+All production write guards remain closed.
+
+#### Confirmed
+
+- Built the requested read-only diagnostic and its one-file output.
+- Reflected both property interfaces before selecting native getters.
+- Kept names, IDs, scalar flags, and redacted errors only.
+- Used the same connection helper and shared folder guard as discovery.
+- Kept each native list read to one call on the successful fake-native path.
+- Passed 66 new checks and the complete required offline gate.
+- Preserved checker 22 of 22 and planner 20 of 20 byte identity.
+- Left every existing test and discovery maturity unchanged.
+- Made no vault or server connection.
+
+#### Blockers
+
+No offline blocker remains.
+Harry's live diagnostic is needed to identify the real view differences.
+
+#### Not verified
+
+- The cause of the historical 95-versus-88 property count gap.
+- Which real properties appear in either difference.
+- Live COM getter support, native flag semantics, marshalling, or permissions.
+- Successful diagnostic output in the actual OneDrive-backed runtime folder.
+- Consistency while another process changes metadata between the two sequential reads.
+
+#### Not done
+
+- No connected diagnostic, discovery, status, plan, approval, apply, or rollback command.
+- No real approval file created, read, or changed.
+- No read, listing, or opening under the repository runtime output store.
+- No add-in or configuration-payload read.
+- No count change or automatic diagnosis of the seven-property gap.
+- No PRD, ARCHITECTURE.md, CLAUDE.md, existing-test, or frozen-code edit.
+- No guard opening, maturity change, commit, or git add.
+
+#### Needs approval
+
+No further offline choice is needed.
+Harry must perform the single diagnostic command listed first.
+Stop here. Wait for the printed lines.
+
+### Report: Claude review of step 10e live diagnostic, 2026-11-17 19:20 -05:00 (Claude)
+
+Counts basic 88, admin 95, onlyAdmin 7, onlyBasic 0, complete. The 7 are predefined owner properties, one per object type (confirmed by reading the file). Gap explained as a view difference. Defect: the diagnostic wrote to scripts\local\discovery-diag (repository root one level too high); git-ignored; fix pending. No file contents copied here beyond the generic pattern.
+
+### Report: Saving today's work to Git, 2026-11-17 19:32:22 -05:00
+
+#### Harry action needed
+
+NONE for the local commit.
+No push is authorized or performed.
+Do not repeat a live command for this save operation.
+
+#### Changes made
+
+Harry authorizes staging and a local commit in the current request.
+Save the D58 provisioning and discovery source, tests, synthetic blueprints, and related documentation.
+Include the existing staged prerequisites so the saved implementation remains coherent.
+Do not change source behavior, existing tests, guards, or maturity during this operation.
+
+Commit subject: `Complete D58 demo provisioning and read-only discovery diagnostics`.
+Git commit metadata records the resulting commit ID.
+This report is included in that commit.
+
+| Scope | Treatment |
+|---|---|
+| Existing staged and modified tracked source, schema, and documentation | Include current versions, with the existing PRD snapshot rename. |
+| New provisioning and discovery libraries and entry point | Include. |
+| New D58 tests and the two diagnostic scripts | Include. |
+| Three synthetic person-provisioning blueprints | Include. No credential field is present. |
+| Generated gate baseline folders | Leave untracked; do not stage timestamped raw output. |
+| Vendor/reference directories | Leave untracked and unchanged. |
+| Python cache, cycle6.txt, older untracked demo blueprint and transition probe | Leave outside this commit. |
+| Runtime output and secrets folders, including nested local folders | Do not inspect or stage. |
+| Protected historical evidence folders | Do not inspect or stage. |
+
+The scoped candidate set has 56 source/document paths before Git rename accounting.
+No new PRD, ARCHITECTURE.md, CLAUDE.md, or existing-test edit is made.
+Previously authorized changes already present in those tracked documents are saved, not rewritten.
+
+#### Validation
+
+| Check | Result | Evidence |
+|---|---|---|
+| ASCII check | PASS | `pwsh -NoProfile -File .\scripts\check-ascii.ps1` |
+| Tracked-change whitespace check | PASS | `git diff --check HEAD` with runtime and protected paths excluded. |
+| Full staged whitespace check | WARNING | Two existing formatting findings in newly tracked provisioning libraries: a blank line at EOF and trailing whitespace. Keep source unchanged for this commit-only request. |
+| Scoped credential-pattern scan | PASS | No high-confidence credential pattern in the 56 candidates. Values are never printed. This is not a security certification. |
+| Default Git hooks | PASS | No active default hook file; no configured custom hooks path. |
+| Latest full offline gate | Previously confirmed PASS | d58-step10e: 66 new checks; all required predecessors pass. No code change follows that gate. |
+| Latest canonical comparison | Previously confirmed PASS | Checker 22 of 22 and planner 20 of 20 byte-identical to wp0-run-2. |
+
+Local save procedure:
+
+1. Stage only the reviewed tracked changes and explicit new source/test/blueprint paths.
+2. Check the staged path list for runtime folders, binary files, and generated output.
+3. Run `git diff --cached --check`.
+4. Create the local commit with the requested co-author trailer.
+5. Read the resulting commit metadata.
+6. Check that tracked changes are saved; leave excluded untracked files untouched.
+
+#### Known pending finding
+
+Claude's preceding live review reports that the property-view diagnostic selected `scripts\local\discovery-diag`.
+The intended location is the repository-root `local\discovery-diag`.
+This root-selection defect remains pending.
+It is not fixed during a commit-only request.
+The source snapshot and its report preserve the finding without a claim that the diagnostic is defect-free.
+No runtime folder is opened to confirm or change the output.
+
+#### Reflection results
+
+No new COM member or native behavior is introduced.
+No reflection or connected check is needed for a Git save.
+
+#### Confirmed
+
+- Harry authorizes a local commit.
+- The source, documentation, and synthetic blueprint scope is checked.
+- Credential-pattern and whitespace checks pass.
+- The tracked-change whitespace check passes. The full staged check has the two formatting warnings recorded above.
+- The latest offline gate evidence remains recorded above.
+- No vault/server connection or runtime-output inspection occurs.
+- No push, guard change, or maturity change is part of this operation.
+
+#### Not verified
+
+- Credential-pattern scanning does not prove that every possible secret is absent.
+- Excluded generated outputs and vendor/reference folders are not audited for this commit.
+- The pending diagnostic root correction is not implemented or validated.
+
+#### Not done
+
+- No push.
+- No vault or server command.
+- No real approval-file access.
+- No unrelated source fix, existing-test edit, or removal of excluded files.
+- No new live validation or maturity change.
+
+#### Needs approval
+
+No further approval is needed for the requested local commit.
+A push or the diagnostic root fix is a separate action.

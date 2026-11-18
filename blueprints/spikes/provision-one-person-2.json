@@ -1,0 +1,13 @@
+{
+  "version": "1.0",
+  "target": { "vaultName": "testVault" },
+  "approval": { "design": true, "approvedBy": "Harry", "date": "2026-11-17" },
+  "valueLists": [],
+  "objectTypes": [],
+  "propertyDefs": [],
+  "workflows": [],
+  "classes": [],
+  "peopleToProvision": [
+    { "name": "ZZ_SPIKE_Jordan Ellis" }
+  ]
+}

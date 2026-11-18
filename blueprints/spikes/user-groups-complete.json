@@ -1,0 +1,17 @@
+{
+  "version": "1.0",
+  "target": { "vaultName": "testVault" },
+  "approval": { "design": false, "approvedBy": null, "date": null },
+  "valueLists": [],
+  "objectTypes": [],
+  "propertyDefs": [],
+  "workflows": [],
+  "classes": [],
+  "usersAndGroups": [
+    {
+      "group": "ZZ_SPIKE_Reviewers",
+      "members": ["ZZ_SPIKE_MemberOne"],
+      "membersComplete": true
+    }
+  ]
+}

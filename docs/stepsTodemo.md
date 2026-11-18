@@ -95,6 +95,7 @@ One row per proof or spike run. "Proven" always names the machine and the vault.
 | 2026-11-12 | Office | `testVault` | Data-type spike: 8 property data types with alias readback, value list with alias, duplicate-name test; cleanup | Pass. Counts returned to start. | Duplicate names are accepted by M-Files. Metadata version 17 to 38. |
 | 2026-11-12 | Office | `testVault` | Workflow and link spike: legacy script created `ZZ_SPIKE_Workflow` (2 states, 1 transition); structure spike with default and forced class links; cleanup | Pass for B, C and D (workflow 101 deleted by ID). Zero workflows confirmed by the START lines of later runs. | First run of the legacy script at the office. Legacy script has no vault-name guard. Metadata version 42 to 59. |
 | 2026-11-12 | Office | `testVault` | Custom-object-type class spike (D53), two runs: object types Vendor and Company, classes, lookups, Invoice class on Document | Run 1 and run 2 stopped on a readback error in the spike itself (`GetObjectClassAdmin` does not list associations). Run 2 output shows every association and required flag correct through `GetObjectClass`. Counts returned to 18 / 7 / 95 / 7 / 0 both times. | M-Files adds an automatic class and property with each custom object type; the class cannot be deleted alone, only with its type. Metadata version 60 to 78 to 108. |
+| 2026-11-16 09:37 | Office | `testVault` | Regression after the 2026-11-15 code changes: `bridge_status`, `vault_status`, read-only `bridge_plan` on `blueprints\demo-acme\acme-demo-1.0.json` through the MCP server | Pass on counts and warnings. Plan `b114a2ab-9114-450c-b467-37522ff5dbee`: 46 create, 3 reuse, 6 implicit, 0 conflict, 55 items, no errors, no warnings; same as plan 9578a9da. Baseline 18/7/95/7/0, metadata version 487. | Item-by-item and fingerprint comparison with 9578a9da not done by Claude (plan files are in `local\`); command for Harry in PROGRESS.md. `writesEnabled` true. |
 | | | | | | |
 
 ## Decisions needed from Harry
@@ -300,7 +301,7 @@ Local commit `054f859` (2026-11-15 12:37, not pushed): 67 files, the bridge scri
 
 Started 2026-11-15 18:35. This table supersedes the status column of the older "Capability tracker" above, which is kept as history. Update a row only when its evidence exists. Detail and API members are in `docs/ACME-FEATURES-DESIGN.md`; reports are in `docs/PROGRESS.md`.
 
-Levels: 0 discovered only; 1 blueprint and bridge_check; 2 plan builder (offline fixtures); 3 applied once on testVault in a ZZ_SPIKE_ run; 4 readback and rollback proven, version recorded. Colour: green = show live; yellow = show design; red = security track.
+Levels: 0 discovered only; 1 blueprint and bridge_check; 2 plan builder (offline fixtures); 3 applied once on testVault in a ZZ_SPIKE_ run; 4 readback and rollback proven, version recorded. Spoken labels (PRD D56): 0 discovered, 1 blueprintable, 2 plannable, 3 applied once, 4 readback and rollback proven; only level 4 is shown as operational. Colour: green = show live; yellow = show design; red = security track.
 
 | Colour | Area | Capability | Level | Evidence or status | Next step | Who |
 |---|---|---|---|---|---|---|
@@ -312,10 +313,13 @@ Levels: 0 discovered only; 1 blueprint and bridge_check; 2 plan builder (offline
 | Green | Workflow | Workflow shells, states, manual transitions | 4 | Same run (2 workflows) | None | |
 | Yellow | Metadata | Properties on an object type's implicit class | 2 (offline fixtures only; live plan unverified) | WP2 done 2026-11-15 20:26: schema field `objectTypes[].implicitClassProperties[]`, check, plan, apply, journal, readback, rollback in code; offline tests pass; baseline 22 of 22 and 20 of 20 identical | Regression plan on the Acme blueprint, then approved ZZ_SPIKE_ run (`blueprints\spikes\implicit-class-properties.json`) | Harry |
 | Yellow | Workflow | Entry transition from (no state) | 2 (offline fixtures only; live plan unverified) | WP3 done 2026-11-15 23:23: optional workflow field `entryTransition { name, to }`; check and plan in code; `from: null` stays `E_SCHEMA` (Harry's decision); apply refuses with `E_ENTRY_TRANSITION_GUARD_CLOSED`; the "no state" value 0 is unproven | Read-only look at an existing workflow to learn the real value, then approved spike; apply write still to be enabled | Harry, then Copilot |
-| Yellow | Organization | User groups with members that already exist | 2 (offline fixtures only; live plan unverified) | WP4 done 2026-11-15 23:36: `usersAndGroups` in schema, check and plan with SECURITY CHANGES section, `E_MEMBER_NOT_FOUND`, `E_USER_GROUP_AMBIGUOUS`; apply, journal, readback and rollback are NOT implemented (`E_USER_GROUP_APPLY_GUARD_CLOSED`) | Live read-only plan to test member resolution; then build apply, readback, rollback and the security approval wording | Harry, then Copilot |
+| Yellow | Organization | User provisioning chain, link 3: user groups and memberships (members that already exist) | 4 (confirmed by Harry, 2026-11-17 17:09; validated for the implemented scenarios). Plan 22d33e2c, 2026-11-17, M-Files 26.10: apply 4 objects, readback 5 of 5, second plan Skip and Retain, rollback (membership removed, empty group kept, accounts disabled), readback 3 of 3, final state equals start state except the disabled test objects and the empty kept group | WP4 done 2026-11-15 23:36: `usersAndGroups` in schema, check and plan with SECURITY CHANGES section, `E_MEMBER_NOT_FOUND`, `E_USER_GROUP_AMBIGUOUS`. D58 step 4 adds injected-mock apply/journal; step 5 adds injected-mock readback/rollback, membership before-state IDs, ownership-only reversal, and `E_IN_USE` dependency protection. D58 step 6 adds the Stop B live-pass design. D58 step 7 adds a first-pass harness with no group or membership. This step adds no evidence for link 3. Production guards remain closed. No live behavior is verified. Maturity stays Level 2. | Harry must approve Stop B before implementation. A live group or membership pass remains separate and subject to approval and a disposable spike. | Harry, then Copilot |
 | Yellow | Workflow | EUR 50,000 rule: condition plus group permission on manual transitions | 0 | Platform question open; fails closed | Not in the current build block; spike design | Later |
 | Yellow | Workflow | State icons | 0 | Icon is byte data on the value-list item; cleanup unverified | Not in the current build block | Later |
-| Red | Security | Login and vault user creation (PRD D55, demo track only) | 0 | Design only; design approval pending | Credential method (WP5); server and license check | Copilot design; Harry decides |
+| Yellow | Security | User provisioning chain, link 1: login account (server-wide). PRD D55, D57 | 4 (confirmed by Harry, 2026-11-17 17:09; validated for the implemented scenarios). Plan 9c50fe6f, 2026-11-17, M-Files 26.10: apply, readback 2 of 2, second plan Skip, rollback by disable (PRD D61), disabled readback, final state equals start state except the disabled test objects | D58 step 3 plans login `Create`/`Skip` and refuses name conflicts. Step 7 adds the guarded first-pass harness. Step 8a adds approved values, a one-person blueprint, offline preflight tests, and an evidence plan. No vault call ran. The production guard stays closed. | Approved live spike; a successful apply and rollback can raise maturity only with evidence | Harry, then Copilot |
+| Yellow | Security | User provisioning chain, link 2: vault user on an existing login, and association | 4 (confirmed by Harry, 2026-11-17 17:09; validated for the implemented scenarios). Plan 9c50fe6f, 2026-11-17, M-Files 26.10: apply, readback 2 of 2, second plan Skip, rollback by disable (PRD D61), disabled readback, final state equals start state except the disabled test objects | D58 step 2 plans vault-user `Create`/`Skip` and group-member resolution. Step 3 plans login `Create`/`Skip` before the vault-user disposition. Step 8a tests approved first-pass values and the one-person blueprint offline. No vault call ran. The production guard stays closed. | Approved live spike; a successful apply, association readback, and rollback can raise maturity only with evidence | Harry, then Copilot |
+| Red | Security | User provisioning chain, link 4: permissions and roles for the groups | 0 | Not designed beyond the transition-permission notes (EUR 50,000 rule row) | After links 2 and 3 | Later |
+| Yellow | Solution intelligence | Target demo capability (PRD D56), read-only: configuration discovery, add-in and VAF application inventory, metadata card analysis, property calculator analysis, dependency mapping, impact analysis | 0 | Harry reports a complete first live inventory. Step 10d fixes labels and data types. Step 10e adds an offline-tested, read-only comparison of both property views, with structural differences and reflected scalar flags. The count-gap cause remains Not verified until Harry runs the diagnostic. Counting is unchanged. Broader targets remain unimplemented. Earlier tools stay frozen. | Run the property-view diagnostic only after confirming Admin tools are online. Paste the printed counts and relative folder only. Maturity is unchanged; Harry decides maturity. | Harry |
 | Yellow | Organization | Assignments, parallel review, notifications | 0 | Not scheduled (medium priority) | After the demo | |
 | Yellow | Workflow | Automatic transitions, expiry, state actions, PDF and locking, named ACL use | 0 | Not scheduled | After the demo | |
 | Yellow | User experience | Views, metadata card sections, tooltips, Word templates | 0 | Not scheduled (lower priority) | After the demo | |
@@ -333,6 +337,13 @@ Levels: 0 discovered only; 1 blueprint and bridge_check; 2 plan builder (offline
 | 2026-11-15 14:11 | Maturity levels 0 to 4 and Area column | Design file |
 | 2026-11-15 15:12 | Demo target: bridge provisions missing users after approval | PRD D55, rule 8; `CLAUDE.md` rule 7 |
 | 2026-11-15 18:21 | Build block approved: implicit-class properties, entry transition, groups with existing members, offline only | Prompt to Copilot (WP0 to WP5) |
+| 2026-11-16 07:44 | Demo purpose: breadth across M-Files domains through one approval-controlled interface; every capability labelled by maturity level; user provisioning in demo scope under D55, demo time may be extended | PRD D56 (v2.1 copy only; `docs/PRD.md` not yet); Master Prompt v3.5 A3.19 |
+| 2026-11-16 08:00 | Scope widened (Harry): the Acme requirements are the scenario; the demo objective is platform-wide bridge coverage. Analysis and discovery capabilities in demo scope where available. User provisioning is a target demo capability (level 0, not implemented), no longer "roadmap only" | PRD D56 rewritten (v2.1 copy); Master Prompt v3.5 A3.19; tracker row "Solution intelligence" |
+| 2026-11-16 07:55 | Discovery in the demo: existing vault DNA and `IngestionPropertiesMfiles` output as supporting evidence; no new bridge discovery tool before the freeze | Tracker row "Solution intelligence" |
+| 2026-11-16 09:29 | Demo extension: no fixed date; readiness by capability maturity. Login creation stays in scope. User provisioning is a chain of five links, each with its own level. Rollback dependency rules and vault-user acceptance tests defined | PRD D57 (v2.1 copy); `docs/ACME-FEATURES-DESIGN.md` "User provisioning chain" |
+| 2026-11-16 09:37 | Harry's decisions: build order in seven steps; dispositions Create, Update, Remove, Skip in scope; demo login identifier from initials, bridge-generated temporary password; D56 to D58 promoted to `docs/PRD.md` | PRD D58 (both PRD files); design doc "User provisioning chain" |
+| 2026-11-16 09:52 | Demo boundary: capability proof, not a production identity solution; demo security accommodations are not production architecture; hardening concerns recorded separately. Execution location and password entry mechanism are implementation details; console-only apply is not a requirement | PRD D59 (both PRD files); design doc "Future provisioning-platform considerations" |
+| 2026-11-16 09:59 | Demo-only credential convention: login identifier and temporary password are both first initial plus last initial; plan shows them with Allow or Decline; no prompt. Rule 6 and D55 (d) carry a demo exception | PRD D60 and section 10 rule 6 (both PRD files); `CLAUDE.md` rule 6; design doc "Demo credentials" |
 
 Commit `09d30c0` (2026-11-15) holds the PRD D55 change and the design documents.
 
@@ -381,3 +392,376 @@ Order for the morning:
 5. Read-only checks: the real "no state" value on an existing workflow; a live plan of the groups spike blueprint to test member resolution (needs existing users).
 6. Copilot: WP5 (credential method, design only); then, if Harry wants groups in the demo, the group apply, readback and rollback.
 7. Writes off at end of day; resume OneDrive sync.
+
+Handover for the next chat written 2026-11-16 06:55: `docs/HANDOVER-NEXT-CHAT.md`.
+
+## Status update (Claude, 2026-11-16 07:50)
+
+Nothing was run against a vault today. Everything below is from files and Copilot's offline reports.
+
+| Item | State |
+|---|---|
+| Demo purpose | Recorded as PRD D56 (v2.1 copy): breadth through one approval-controlled interface, each capability labelled by maturity level. Domain map stays in `docs/VISION-FULL-COVERAGE.md`. |
+| Scenario and objective (widened 08:00) | The Acme requirements are the scenario (security, metadata, workflows, user experience). The demo objective is wider: breadth of bridge coverage across the platform, including add-in, application, metadata card and property calculator analysis, discovery, dependency and impact, shown where available with their level. |
+| Read-only layer | In demo scope as a target (tracker row "Solution intelligence", level 0). The bridge tools `describe`, `export`, `compare`, `trace`, `preflight`, `simulate` are not built (Master Prompt A2). It can be shown live only after a tool exists, has been run and its output checked. |
+| Today's steps 1 to 3 | Not started: regression plan, rehearsal 2, spike 1. All wait for Harry's "Admin online". Regression still comes first. |
+| Entry transition (step 4a) | `scripts\\spikes\\read-entry-transitions.ps1` is ready to run, not yet run. Checked by Claude 08:10: Get calls only, name and GUID guard, ASCII, no BOM; gate folders `wp3-gate-3` and `wp3-gate-4` byte-identical to `wp0-run-2` (22 of 22, 20 of 20). The DLL has no "no state" constant; `0` is repo-defined and unproven. The script prints raw `FromState` values and labels a source outside the workflow as unclassified. On the baseline (0 workflows) it will print `ENTRY_SOURCE_STATUS=NOT_OBSERVABLE_NO_WORKFLOWS`; the useful run is after an apply that creates a workflow, before rollback. |
+| Group members | Looked up in the `testVault` user list only (code read, not run). Last known: one vault user, Harry's Windows account (screenshot 2026-11-12). So the groups plan is expected to fail today. |
+| Master Prompt v3.5 | A3.19 added today. Rehearsal 2 now tests the amended file. A3.11 (describe add-ins) and A2 (describe not available) still disagree; fix in v3.6. |
+
+### User provisioning in the demo: gates
+
+| Gate | What | Vault write | Level reached | Needs |
+|---|---|---|---|---|
+| 1 | Plan lists missing logins and vault users as CREATE under SECURITY CHANGES, with REUSE for existing ones, in place of `E_MEMBER_NOT_FOUND` | No | 2 | Copilot build, offline tests, gate; then one live read-only plan |
+| 2 | Spike: one ZZ_SPIKE_ login and vault user created, read back, removed | Yes, server level | 3 | D55 conditions d, e, g: credential method (WP5), reflection, server and license check; Harry's console approval |
+| 3 | Create, journal, readback and rollback for logins, vault users, groups and memberships | Yes | 4 | Group apply code (not built), repeated live cycles |
+
+Superseded 09:35: there is no date target (PRD D57). The gates are now the chain links in the coverage tracker. In the demo, the chat "allow or decline" is a pre-check; the approval shown on screen is `bridge-approve.ps1` in the console.
+
+Open for Harry:
+1. Demo data: Table 1 people with Contract Managers and Executive Management, not the AP names in the drafted scenario.
+2. Credential method for created logins. Not recorded: a password convention (rule 6, D55 condition d). Options given in chat: reuse the ten existing sample logins (no password needed), or one value typed by Harry at apply.
+3. Apply D56 to `docs/PRD.md` as well, or keep it in the v2.1 copy only.
+4. Git state (`git status`, `git log --oneline -5`): the handover and the 2026-11-15 23:50 block disagree on which commit holds the corrected WP3.
+5. Answer Copilot's 06:57 question on the inventory script.
+
+## Status update (Claude, 2026-11-16 09:35)
+
+**Dates.** The Thursday 2026-11-19 demo and the Wednesday freeze no longer apply (PRD D57). Earlier blocks that name them are history. Readiness is by maturity level per capability.
+
+| Item | State |
+|---|---|
+| User provisioning | Now a chain in the tracker: login account, vault user and association, groups and memberships, permissions. Only link 3 has code (check and plan, level 2). |
+| Design added | Stages S1 to S5 of a run, rollback dependency rules, vault-user acceptance tests VU-1 to VU-17. Design only, not approved, none run. |
+| WP5 (Copilot, 09:01) | Reviewed: docs only, no credential text, no code change (Confirmed by `git status`). Recommends reuse of existing logins first. |
+| Recommended build order | Memberships and groups, then vault user on an existing login, then login account creation. Harry to confirm. |
+| Live work | Still none today. Regression plan on the Acme blueprint remains first. |
+
+Open for Harry (replaces the 07:50 list):
+1. M-Files Admin online, for the regression plan.
+2. Approve or change the chain design and the build order.
+3. Credential option for login creation (WP5). No password convention is recorded.
+4. `Skip` (login), `Update` (vault user), `Remove` (membership): in scope or not. Each touches something the bridge did not create.
+5. "Application and add-in management": discovery and configuration only (rule 9 today), or a rule change.
+6. D56 and D57 in `docs/PRD.md`, or the v2.1 copy only.
+7. Commit of today's docs.
+
+## Status update (Claude, 2026-11-16 09:45)
+
+| Item | State |
+|---|---|
+| Regression (today's step 1) | **Passed on counts and warnings**, live, read-only, 09:37. Plan `b114a2ab-9114-450c-b467-37522ff5dbee`: 46 / 3 / 6 / 0, 55 items, no errors or warnings, same as 9578a9da. Every item name in the new plan was read by Claude; the item-by-item and fingerprint comparison against the stored 9578a9da file is Harry's (one command, in PROGRESS.md). |
+| Vault | `testVault` 18 / 7 / 95 / 7 / 0, metadata version 487 (unchanged since the 2026-11-15 rollback). `writesEnabled` true. |
+| PRD | D56, D57, D58 now in `docs/PRD.md` and the v2.1 copy. |
+| Harry's decisions 09:37 | Build order approved (seven steps). Skip, Update, Remove in scope. Demo login identifier from initials. Initial password: revised 09:44, typed by Harry in his console at execution, used once, not retained (PRD D58). |
+| Next | Rehearsal 2 (new chat, Master Prompt v3.5), spike 1. Copilot: build step 1, membership management (prompt given in chat). |
+
+Open for Harry (replaces the 09:35 list):
+1. Run the plan comparison command (optional but closes the regression fully).
+2. Spike 1: `approval.design` for the spike blueprint.
+3. (closed by PRD D60: no password entry; formula shown in the plan.)
+4. Closed by the 2026-11-17 amendment: D55(g) is not a gate.
+5. "Application and add-in management": within rule 9, or a rule change.
+6. Commit of today's docs.
+
+## Status update (Copilot, 2026-11-16 11:25)
+
+| Item | State |
+|---|---|
+| Membership management | D58 step 1 extends offline check and plan to group `Create`/`Skip` and membership `Add`/`Remove`/`Retain`. `membersComplete` absent or false remains additive-only. Capability level remains 2; no live behavior is verified. |
+| Gate | `d58-step1` passed: 22/22 checker and 20/20 planner baseline files identical; the seven baseline PowerShell suites, existing user-group tests, new D58 tests, and configured MCP suite passed. |
+| Lifecycle | Apply, journaled membership operations, readback, and rollback remain unavailable behind closed guards. No vault connection or write was made. |
+| Next | D58 step 2 (vault user on an existing login) is not started. |
+
+## Status update (Claude, 2026-11-16 16:25)
+
+Level counts from the coverage tracker: level 4 = 6 capabilities; level 2 = 5; level 3 = 0; level 0 = 7 (one more row is out of scope).
+
+| Area | State |
+|---|---|
+| Level 4 (proven on testVault) | Pipeline, value lists, object types, property definitions, classes, workflows. Same run, 2026-11-15. |
+| Level 2 (code and offline tests only) | Implicit-class properties, entry transition, memberships and groups, login creation, vault user. |
+| Provisioning chain, offline build | D58 steps 1 to 5 are done: membership management, vault user on an existing login, login creation, apply and journal, readback and rollback. All run through mocks. The production guards are closed. |
+| Gates | Each step passed. Canonical checker output 22 of 22 and planner output 20 of 20 are identical to `wp0-run-2`. Claude compared the folders for steps 1 to 5. |
+| Live verification today | One read-only regression plan at 09:37. No write. No provisioning call. |
+| Not done from today's list | Rehearsal 2, spike 1 (implicit-class properties), the two read-only checks (the "no state" value, member resolution). |
+| Next | D58 step 6, Stop B: design of the live spike harness (Copilot). Then Harry approves the design. Then the live pass. |
+
+Open for Harry:
+1. Closed by the 2026-11-17 amendment: D55(g) is not a gate.
+2. Two screenshots: the New Login Account dialog and the New User dialog.
+3. Approve the Stop B design when Copilot reports it.
+4. Admin-online confirmation before each vault call.
+5. Commit of the uncommitted work.
+
+## Status update (Claude, 2026-11-16 23:58)
+
+Scope clarifications from Harry (recorded in `docs/ACME-FEATURES-DESIGN.md`, Stop B, "Dialog observations"):
+
+| Item | Decision |
+|---|---|
+| Password policy | Not a bridge responsibility. The bridge submits the planned password, captures any error from M-Files and reports it without the password. Removed from the open items. |
+| License type | An implementation detail. First pass: No license. A Concurrent user license can be assigned later. |
+| VU-17 | Not blocked. Assign a Concurrent user license when a login test needs it. |
+| Safety | Unchanged. Spike login: M-Files authentication, no System administrator role, isolated from existing administrator logins. The bridge never changes Harry's Windows login. |
+| Vault user creation | Select the existing login, save. No second password. |
+
+Open for Harry (replaces the 16:25 list):
+1. D55 condition (g): amended by Harry on 2026-11-17. It is no longer a gate. The server is Harry's local development server, not shared.
+2. Approve the proposed values (authentication, license, server role, vault user defaults).
+3. Approve the Stop B design with its three changes.
+4. Admin-online confirmation before each vault call.
+5. Commit of the uncommitted work.
+6. Decide whether this scope decision goes into `docs/PRD.md` as D61.
+
+## Status update (Claude, 2026-11-17 01:05)
+
+| Item | State |
+|---|---|
+| D58 steps 1 to 7 | Done offline, level 2. Step 7 built the real adapter (14 COM calls), the guard switch `-OpenProvisioningGuard`, pre-flight checks, evidence helpers and error redaction. The gate passed (canonical 22 of 22 and 20 of 20 identical to `wp0-run-2`; Claude compared the step 7 folder). |
+| Step 8 split | 8a (Copilot, offline): resolve the approved values, write the one-person `ZZ_SPIKE_` blueprint, tests, gate, evidence plan. 8b (Harry, live): plan, approval, login creation, vault user creation, readback, second plan shows Skip, rollback, comparison with the starting state. |
+| Blockers for 8b | No live command ran. M-Files API acceptance, Account Name behavior, readback, second-plan Skip, and rollback remain Not verified. |
+| Decisions (Harry) | Password policy: not a bridge concern. License type: implementation detail (first pass: No license). VU-17 not blocked. D55(g): amended, not a gate. Default language: non-goal. Account Name: spike-discovery item. ASD-STE100 style: standing requirement (PROGRESS.md O18). |
+| Maturity | Unchanged: level 4 = 6, level 2 = 5, level 3 = 0, level 0 = 7. Nothing is level 3 until 8b passes apply. |
+
+Open for Harry:
+1. Review the step 8a report and evidence plan.
+2. Approve the live run before any vault-connected command.
+3. Confirm M-Files Admin is online before the first vault-connected command.
+3. Commit of the uncommitted work.
+4. Turn off bridge writes if work stops.
+
+## Status update (Claude, 2026-11-17 13:55)
+
+| Item | State |
+|---|---|
+| Live first pass (8b), plan e6ee3f07 | Plan, approval, apply (login and vault user, written 2), readback (matched 2 of 2) and second plan (Skip, Skip) passed on `testVault`. Admin screenshots confirm both objects. Your own accounts were not changed (evidence file, before and after). |
+| Rollback | First live rollback failed safe: `E_IN_USE`, removed 0, because the real adapter cannot prove "no dependency". M-Files does not allow deleting a vault user, it advises disabling. Harry decided: rollback is disable, never delete (PRD D61, approved 2026-11-17). Step 9e built it offline (30 scenarios, 360 checks); live behavior Not verified. |
+| Defects found by the live run (all fixed offline, none caused a wrong write) | Plan failed on an empty `usersAndGroups` list (8b); scope check rejected the real person plan (8b2); run record name collided on retry (9a); approve script could not open the guard (9b); argument array binding (9c). Open: planner fails on a vault user with no login (9f, with Copilot). |
+| Old test objects | Login deleted and vault user disabled by Harry in M-Files Admin. The vault user remains as a detached disabled user. |
+| Next | Step 9f (Copilot) -> Claude read-only plan of `provision-one-person-2.json` (`ZZ_SPIKE_Jordan Ellis`) -> Harry runs apply, readback, second plan, approve and run disable rollback, final readback. |
+| Maturity | Level 4 = 6. Level 3 = 2 (login creation, vault user). Level 2 = 3 (implicit-class properties, entry transition, memberships and groups). Level 0 = 7. Person rollback by disable reaches level 4 only after a live pass and a final-state comparison. |
+
+Open for Harry: commit of the uncommitted work; turn bridge writes off when work stops.
+
+## Status update (Claude, 2026-11-17 15:05)
+
+| Item | State |
+|---|---|
+| Live pass 2, plan 9c50fe6f (`ZZ_SPIKE_Jordan Ellis`) | Plan, approval, apply (login and vault user), readback (matched 2 of 2), second plan (Skip, Skip), disable rollback (disabled 2, removed 0), disabled readback (matched 2 of 2) all passed on `testVault`. Counts and metadata version unchanged (18/7/95/7/0, 487). Claude read the evidence file: the only differences from the start state are the two bridge-created objects, now disabled. Harry's own accounts unchanged. |
+| What this proves | The governed chain for one person works end to end on a real server: login, vault user, association, idempotent re-plan, ownership-only rollback by disable, evidence comparison. Rollback is disable, not delete (PRD D61, approved 2026-11-17). |
+| Defects the live run found | Eight integration defects across the day, all failing safe, none a wrong write. Fixed with Copilot in steps 8b to 9g. Lesson (skills.md): drive the real scripts end to end; mocks hid every one of them. |
+| Maturity (Harry to confirm) | Level 4 = 8 (metadata pipeline 6, login creation, vault user). Level 2 = 3 (implicit-class properties, entry transition, memberships and groups). Level 0 = 7. |
+| Not verified | Admin visual check of the disabled objects, second person with group and membership, other license types, Update, Account Name, seat use. |
+| Next | Harry confirms level 4. Optional: Admin screenshot of the disabled user and login. Then the next capability: groups and memberships live (link 3), or the demo run. |
+
+Open for Harry: confirm the level 4 change; commit of the uncommitted work (Harry commits); turn bridge writes off when work stops.
+
+## Status update (Claude, 2026-11-17 15:55)
+
+| Item | State |
+|---|---|
+| Step 9h (Copilot, offline), person in a group | Done. New profile `PersonGroup` (one person, one group, one membership, all `ZZ_SPIKE_`, all Create), chosen by `-ProvisioningProfile PersonGroup`. The default one-person scope is unchanged and its refusals stay. Apply order: login, vault user, group, membership. Rollback order: membership removed, empty group kept (Harry chose Option 1), vault user disabled, login disabled. Step 9h test: 81 checks. Whole gate passes. Canonical 22 of 22 and 20 of 20 identical to `wp0-run-2` (Claude compared `d58-step9h-gate-2`). |
+| Also done | Detached vault user names no longer print (warning, diagnostic, evidence): generic label and numeric ID only. Two existing test assertions (9f, 9g) changed on Harry's approval, for that label only. Two lessons added to skills.md. |
+| Blueprint | `blueprints/spikes/provision-person-group.json`: person `ZZ_SPIKE_Casey Moore`, group `ZZ_SPIKE_Reviewers`, membership. `bridge_check` ok, no errors, no warnings (Claude, 15:50). |
+| Live status | Not run. Next: Claude read-only plan (needs Harry's Admin-online confirmation), then Harry runs batch 1 (approve, apply, readback) and batch 2 (approve rollback, rollback, readback). |
+| Maturity | Level 4 = 8 (metadata pipeline 6, login creation, vault user; Harry to confirm). Level 2 = 3 (implicit-class properties, entry transition, groups and memberships). The group rows stay level 2 until the live pass. Level 0 = 7. |
+| Not verified | Native group create and member add/remove calls on a real server; whether M-Files shows the empty kept group as expected; Admin visual check of the disabled user and login; Account Name; seat use. |
+| Known limit (by design) | Rollback keeps the empty bridge-created group (no M-Files disable for groups; deletion needs a dependency proof the bridge cannot yet give). |
+
+Open for Harry: confirm level 4 for login and vault user; commit of the uncommitted work; turn bridge writes off when work stops.
+
+## Status update (Claude, 2026-11-17 17:05, time approximate: written before the retry)
+
+| Item | State |
+|---|---|
+| Live pass 3, plan 22d33e2c (person `ZZ_SPIKE_Casey Moore` in group `ZZ_SPIKE_Reviewers`) | Plan, approval, apply (writtenCount 4: login, vault user, group, membership), readback (matched 5 of 5, including the membership set) and second plan (login Skip, vault user Skip, group Skip, membership Retain) passed on `testVault`. First live proof of the group-create and add-member calls. |
+| Rollback, first attempt | Stopped at its group check after removing the membership (membership gone, empty group kept, both accounts still enabled). Failed safe: no delete, no wrong write. Claude confirmed the live state with a read-only plan and the evidence file. The approval was used. |
+| Probable cause (Copilot, step 9i; not verified live) | An empty native member collection was read as "missing", so the group-state check stopped before the membership checkpoint. Also: one catch-all hid the failing stage. Fixed offline: eight named failure stages, field reader keeps empty collections, failed-midway evidence lists what changed, apply summary has group and membership counts. Step 9i test: 209 checks. Gate passes; canonical 22 of 22 and 20 of 20 identical to `wp0-run-2` (Claude compared `d58-step9i-gate` and `-gate-2`). |
+| Next | Harry runs one retry batch (approve rollback, rollback, readback) from the step 9i report. Expected: membership already absent, group kept, vault user then login disabled, readback matched. Claude then reads the evidence and compares with the start state. |
+| Maturity | Level 4 = 8 (metadata pipeline 6, login creation, vault user; Harry to confirm). Level 3 = 1 (groups and memberships, applied live; reaches level 4 after the rollback retry passes). Level 2 = 2 (implicit-class properties, entry transition). Level 0 = 7. |
+| Known limit (by design) | Rollback keeps the empty bridge-created group. M-Files has no disable for groups, and group deletion needs a dependency proof the bridge cannot give yet (Harry chose Option 1). |
+| Remaining for the demo | Permissions and roles (link 4, not designed). Read-only solution discovery (level 0). Optional Admin screenshots of the disabled accounts and the kept group. |
+
+Open for Harry: confirm level 4 for login and vault user; commit of the uncommitted work (Harry commits); turn bridge writes off when work stops.
+
+## Status update (Claude, 2026-11-17 17:07, read from the clock)
+
+| Item | State |
+|---|---|
+| Rollback retry, plan 22d33e2c | Passed live. Membership removed (absence verified), empty group kept, vault user then login disabled and verified, nothing deleted. Evidence comparison matched 4, different 0. Readback matched 3 of 3. Claude read the evidence file and a read-only plan: counts and metadata version unchanged (18/7/95/7/0, 487), Harry's accounts unchanged, no secret in the file. |
+| What this proves | The governed chain works end to end on a real server for a person in a group: login, vault user, group, membership, idempotent re-plan, ownership-only rollback (remove membership, disable accounts, keep empty group), evidence comparison. The first rollback stop was found, named and fixed the same day (step 9i), and the retry from the real half-state completed. |
+| Maturity (confirmed by Harry, 17:09) | Level 4 = 9: metadata pipeline 6, login creation, vault user, groups and memberships. Level 2 = 2 (implicit-class properties, entry transition). Level 0 = 7. |
+| Objects left in testVault (test data, all `ZZ_SPIKE_`, by design) | Vault users and logins for Jordan Ellis and Casey Moore, disabled. One detached disabled user from the first test. Empty group ZZ_SPIKE_Reviewers. Harry may remove them in M-Files Admin; the bridge never deletes users or logins. |
+| Remaining for the demo | Permissions and roles for the groups (link 4, not designed). Read-only solution discovery (level 0). Optional Admin screenshots of the disabled accounts and the empty group. Optional: Copilot review of what the plan fingerprint covers. |
+
+Open for Harry: commit of the uncommitted work (Harry commits); turn bridge writes off when work stops (`docs/LIVE-RUN-INSTRUCTIONS.md`).
+
+## Decision and next capability (Harry, 2026-11-17 17:09, read from the clock)
+
+| Item | State |
+|---|---|
+| Level 4 confirmed | Login creation, vault user and association, groups and memberships. Scope: validated for the implemented scenarios (one person, one group, one membership; first-pass shape; license No; M-Files authentication), not for every future provisioning variation. Level 4 = 9, level 2 = 2, level 0 = 7. |
+| Next capability | Read-only solution discovery (PRD D56 target capability) before permissions and roles (link 4). Reason: no write path, low risk, high demo value, and a stronger governance story: the AI understands the solution before it changes the solution. |
+| First slice (Claude proposal, Copilot confirms against the PRD and the phase checklist) | Offline design first. Then a read-only command that builds a structure inventory and a dependency map of `testVault` (value lists, object types, properties, classes, workflows with states and transitions, user groups). Names, types and links only. No configuration values, no add-in or VAF settings, no connection strings. Output stays under `local\` (git-ignored); only a redacted summary goes to `docs\`. Add-in and VAF inventory comes later, after the PRD phase that allows it. |
+| Housekeeping before stopping | Harry: commit the work; turn bridge writes off; keep the evidence files (`docs\d58-step7-evidence-*`, `docs\_attempts`). Claude: final status in PROGRESS.md (done). |
+
+## Status update (Claude, 2026-11-17 17:51, read from the clock): step 10a offline result
+
+Result: step 10a (read-only discovery, slice 1) is built and tested offline. It has not run live. Discovery maturity stays level 0 until Harry runs it and Claude checks the output.
+
+| Check (Claude, independent) | Result |
+|---|---|
+| Gate folders d58-step10a-gate and d58-step10a-gate-2 against wp0-run-2 | Checker 22 of 22 identical, planner 20 of 20 identical. Raw plan files differ only in timestamps and are not compared. |
+| New files exist | scripts\bridge-discover.ps1, scripts\lib\discovery.ps1, scripts\spikes\test-d58-step10a.ps1 |
+| Copilot report | 72 new checks pass. Predecessor suites 4 to 9i pass. Eight native read methods, all Not verified at runtime. |
+| PRD D52 | Narrow extension for Step 10a slice 1 is in the PRD (line 321). Copilot reports that Harry approved it on the authorization form. Claude did not see that form. Harry: confirm it is correct. |
+| Step 0 | Copilot first refused (phase-entry condition), then proceeded after the D52 extension. This is the governance working as intended. |
+
+Scope of slice 1: names, types, counts and links for value lists, object types, properties, classes, workflows (states, transitions), groups (member counts only), named ACLs (names only). Not read: object data, users, logins, value items, member identities, ACL contents, configuration, add-ins, VAF.
+
+Known limit: the output cannot answer "which groups may use a state". That needs permission analysis (link 4).
+
+Next (Harry, one action): confirm M-Files Admin is online, then run in pwsh 7 at the repo root:
+
+    pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+
+No approval or guard prompt. Paste back only the printed counts and the folder name. Claude reads the three files under local\discovery\ and tests three questions: classes per workflow; properties per value list and their classes; states and transition endpoints per workflow.
+
+## Status update (Claude, 2026-11-17 18:26, read from the clock): first live discovery failure and step 10b
+
+Result: the first live run of discovery (slice 1) failed with a generic read error. Step 10b adds named stages to the failure line. The cause is not yet verified. Discovery stays at level 0.
+
+| Item | Status |
+|---|---|
+| First live run (Harry, 17:55) | Failed: E_READ, native message withheld. No stage shown. |
+| Step 10b offline | Built and tested: 65 new checks, 72 step 10a checks, all earlier suites pass. |
+| Gate folder d58-step10b-gate against wp0-run-2 (Claude, by diff) | Checker 22 of 22, planner 20 of 20, zero differences. |
+| One existing test changed | Only one obsolete assertion in test-d58-step10a.ps1, with Harry's authorization (reported by Copilot). |
+| Most likely cause (Copilot, Not verified) | The output-folder guard refuses a repository root that carries the ReparsePoint attribute. The repo is inside OneDrive, which commonly sets that attribute. Copilot confirmed the attribute on the root and reproduced the refusal offline with a temporary junction. |
+| Other causes not excluded | An earlier failure in the connection helper or adapter. The new stage name will show which. |
+
+Lesson (for docs\skills.md): a catch-all that hides the failing stage cost one live run. Name the stages before the first live run.
+
+Next (Harry, one action): confirm M-Files Admin is online, run the same command once, paste back the printed line:
+
+    pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+
+If the stage is export.folder-create, the fix needs a path policy decision. Claude will give Harry one recommended option with its cost. Options expected: allow a OneDrive placeholder root only when the attribute is the OneDrive cloud tag, or write the output outside OneDrive. No policy change until Harry decides.
+
+## Status update (Claude, 2026-11-17 18:29, read from the clock): second live discovery run
+
+Result: the second live run (Harry, 18:28) failed at the named stage export.folder-create. Cause confirmed: the output-folder guard refuses the repository root because it has the ReparsePoint attribute. Discovery stays at level 0.
+
+| Item | Status |
+|---|---|
+| Live line (Harry) | E_READ; stage=export.folder-create; type=RuntimeException; hresults=[0x80131501] |
+| Stages completed before the failure | connect, vault-check, adapter, all section reads, dependency map. No fatal error. Sections may still be marked unavailable. Not visible until files exist. |
+| Written to disk | Nothing. The guard refused the folder first. |
+| Cause | The repository is inside OneDrive. OneDrive sets ReparsePoint on synced folders. The guard treats any reparse point as a link. |
+| Step 10b value | The named stage found the cause in one run. The Step 10b patch worked as designed. |
+
+Decision (Harry, by sending the step 10c prompt to Copilot, 18:29): change the discovery exporter guard only. Refuse real symlinks and junctions at the root, local\, local\discovery\ and the run folder. Accept a reparse point that is not a link. Output stays under local\discovery\<runId>\. No other path check is weakened.
+
+Next: Copilot step 10c (offline fix and tests). Then Harry confirms M-Files Admin is online and runs once: pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault. Claude reads the three output files and tests the three questions.
+
+## Status update (Claude, 2026-11-17 18:45, read from the clock): step 10c guard fix, offline
+
+Result: the output-folder guard is fixed offline. Live result not verified. Discovery stays at level 0.
+
+| Item | Status |
+|---|---|
+| Gate folders d58-step10c-gate and d58-step10c-gate-2 against wp0-run-2 (Claude, by diff) | Checker 22 of 22, planner 20 of 20 for d58-step10c-gate. Zero differences. |
+| Copilot report | 69 new checks, 72 (10a) and 65 (10b) pass unchanged, all earlier suites pass. No existing test changed. |
+| Guard rule | Refuse real junctions and symlinks at root, local\, local\discovery\ and the run folder. Accept a reparse point with no link target. Fail closed if the check throws or cannot decide. Refuse an existing run folder and any path outside the repository root. |
+| Method | DirectoryInfo.ResolveLinkTarget(false), strict. Chosen over the LinkTarget getter because the getter can hide a native read error as null. |
+| Real root | Copilot confirmed the real repository root has ReparsePoint and no link target, so the guard accepts it. No export ran there. |
+| Limits | Symlink tests skipped (the process cannot create symlinks). Real junctions cover all four levels. Live OneDrive behaviour is Not verified. |
+
+Next (Harry, one action): confirm M-Files Admin is online, run once: pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault. Paste back the printed lines only. Claude then reads the three files under local\discovery\ and tests the three questions.
+
+## Status update (Claude, 2026-11-17 18:47, read from the clock): first successful live discovery
+
+Result: slice 1 ran live on testVault and wrote its three files. Status "complete", 0 unavailable reads, 0 unresolved links. Claude read the files and tested the three questions. Two of three cannot be tested on live data. Recommended maturity: level 3 (run once live, output checked). Harry decides.
+
+| Section | Count (live) |
+|---|---|
+| Value lists / object types / property definitions / classes / workflows | 11 / 7 / 88 / 7 / 0 |
+| User groups (counts only) / named ACLs | 3 / 4 |
+| Dependency nodes / links | 120 / 151 |
+
+| Check (Claude, on the real files) | Result |
+|---|---|
+| Node total equals the section totals (11+7+88+7+3+4) | Confirmed: 120 |
+| Class-to-property links equal the sum of each class's properties | Confirmed: 97 |
+| Property-to-value-list (34) plus property-to-object-type (13) equal the lookup properties in the inventory (47) | Confirmed |
+| Question 2: properties per value list, and the classes that use them | Works. 18 lookup targets traced to classes. |
+| Question 1 (classes per workflow) and question 3 (states and transitions) | Not testable live: testVault has 0 workflows. Proven with fake data only. |
+| Files contain no secrets and no real-person names | Confirmed by reading structure and name lists. Not a full scan of every field. |
+
+Defects found (to fix before showing it to others):
+1. Over-redaction: 27 names lose short words (25 property definitions, 2 named ACLs). The rule for credential-shaped two-letter labels also hits ordinary words inside longer names. Fidelity loss. Fix: redact only when the whole label equals the pattern.
+2. Data types print as numbers, not names (for example 9, 10, 1). Fix: map the MFDataType number to its name.
+3. Count mismatch: an earlier vault_status read showed 95 property definitions, discovery shows 88. The value list count matches (11 plus 7 object types = 18). The cause is not verified. Needs a read-only comparison.
+
+Next: Copilot step 10d fixes 1 and 2 and traces count 3 from the code. A live workflow in testVault (from the blueprint pipeline) would let questions 1 and 3 be tested live. Housekeeping unchanged: Harry commits, turns bridge writes off when stopping.
+
+## Status update (Claude, 2026-11-17 19:00, read from the clock): step 10d offline result
+
+Result: the redaction and data-type fixes are built offline. Live check pending. The 95 versus 88 gap has a source-level explanation, not yet proven.
+
+| Item | Status |
+|---|---|
+| Gate folder d58-step10d-gate against wp0-run-2 (Claude, by diff) | Checker 22 of 22, planner 20 of 20, zero differences |
+| Copilot report | 49 new checks. One existing assertion in test-d58-step10a.ps1 changed with Harry's authorization (whole-label initials). 10b and 10c tests unchanged. |
+| Redaction | Two-letter rule now applies to the whole label only. Secret-shaped content still redacts the whole label. |
+| Data types | Name from the reflected MFDataType enum plus the number (dataTypeNumber). Unknown number prints Unknown(n). Schema stays 1.0. |
+| Count gap, source trace | vault_status counts GetPropertyDefsAdmin() (95). Discovery counts GetPropertyDefs() (88). Neither filters. Two different native views. Most likely cause (Not verified): the admin view returns 7 more records. |
+
+Next: (1) Harry runs discovery once and pastes the printed lines; Claude checks names and data types in the files. (2) A read-only diagnostic (step 10e) lists the ID and name of the properties that appear in the admin view and not in the basic view, to prove the cause. Then decide whether discovery should read the admin view.
+
+## Status update (Claude, 2026-11-17 19:01, read from the clock): second live discovery run, fixes confirmed
+
+Result: the step 10d fixes work live. Run 2 (Harry, 19:01): complete, 0 unavailable reads, 0 unresolved links, same counts as run 1. Recommended maturity stays level 3 until the count gap is explained (step 10e), then level 4 for the implemented scenarios. Harry decides.
+
+| Check (Claude, on the real files, run 1 against run 2) | Result |
+|---|---|
+| Counts and graph | Identical: 11/7/88/7/0/3/4, nodes 120, links 151 |
+| Structure (all IDs, class-to-property, property-to-list, property-to-object-type links) | Identical between the two runs (repeatability confirmed) |
+| Over-redaction | Fixed. Redacted names fell from 27 to 3. Names such as "Name or title" and "Only for me" now print in full. |
+| Remaining 3 redactions | Property names that are exactly two letters long. Redacted by design: they look like the demo credential pattern. Known limit, accepted for the demo. |
+| Data types | Names and numbers present on all 88 properties (for example MFDatatypeText 1, MFDatatypeLookup 9). No Unknown values. |
+| Secret scan of run 2 files | No match for password, secret, token or connection string (grep) |
+
+Open for level 4: the 95 versus 88 property count (step 10e diagnostic pending). Questions 1 and 3 stay proven offline only (testVault has 0 workflows).
+
+## Status update (Claude, 2026-11-17 19:17, read from the clock): step 10e diagnostic built offline
+
+Result: the read-only property-view diagnostic is built and tested offline. Live run pending. Maturity unchanged.
+
+| Item | Status |
+|---|---|
+| Gate folder d58-step10e-gate against wp0-run-2 (Claude, by diff) | Checker 22 of 22, planner 20 of 20, zero differences |
+| Copilot report | New diagnostic script and 66 new checks. No existing test changed. |
+| One shared change | The discovery output-folder guard is now one function (New-DiscoveryOutputFolder), used by discovery and the diagnostic, with two fixed output areas. Earlier suites pass. |
+| What it does | Reads GetPropertyDefs and GetPropertyDefsAdmin once. Writes one file under local\discovery-diag\. Lists IDs and names that appear in one view only, plus reflected scalar flags (update type, automatic value type, predefined, and similar). No hidden, deleted or built-in getter exists in the DLL, so none is invented. |
+
+Next (Harry): confirm M-Files Admin is online and run once: pwsh -NoProfile -File .\scripts\spikes\diag-property-views.ps1 -VaultName testVault. Paste back the printed lines (basic, admin, onlyBasic, onlyAdmin, unavailableFlags, folder). Claude reads property-views.json and decides whether the gap is a counting rule difference or a discovery defect.
+
+## Status update (Claude, 2026-11-17 19:20, read from the clock): property count gap explained
+
+Result: the 95 versus 88 gap is a counting-view difference, not a data error. Recommended: level 4 for the implemented scenarios (structure inventory of value lists, object types, properties, classes, groups, named ACLs). Harry decides.
+
+| Check (Claude, on the real file) | Result |
+|---|---|
+| Diagnostic run (Harry, 19:19) | basic 88, admin 95, onlyBasic 0, onlyAdmin 7, unavailable flags 0. Status complete. |
+| The 7 extra properties | All 7 are the predefined owner properties, one per object type ("Owner (<object type>)"). Seven owner properties for seven object types. All have ThisIsOwnerPD true and Predefined true. |
+| Cause | GetPropertyDefs() omits the owner properties. GetPropertyDefsAdmin() includes them. vault_status counts the admin view. |
+| Effect on discovery | Class-to-property links are not affected (owner properties are not in the class associations, links reconcile). The owner relationships between object types are missing from the dependency map. |
+
+Known limit, recorded: slice 1 does not map owner (parent) relationships between object types. A later slice can read the admin view and add a link "object type owned by object type".
+
+Defect found in step 10e (not blocking): the diagnostic script wrote its file to scripts\local\discovery-diag\ instead of local\discovery-diag\. The repository root is computed one level too high for a script in scripts\spikes\. The folder is git-ignored (the pattern local/ matches it), so there is no leak. The printed relative folder line is wrong for the same reason. The offline tests did not catch it. Fix is a small Copilot step. The stray folder can stay or be removed by Harry later (the files hold structure names only).
+
+Level 4 for slice 1 stands on: two live runs with identical results, graph totals reconcile with the inventory, redaction and data types fixed and confirmed live, count gap explained. Questions 1 and 3 (workflows) remain proven offline only.

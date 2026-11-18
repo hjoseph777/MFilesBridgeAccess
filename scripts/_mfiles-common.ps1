@@ -21,6 +21,7 @@
 #   . "$PSScriptRoot\_mfiles-common.ps1"
 # See skills.md's matching entry for the full incident history.
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+. (Join-Path $PSScriptRoot 'lib\user-association.ps1')
 
 # Historical entry marker candidate; unverified until an approved live spike.
 $EntryTransitionNoStateIdUnverified = 0

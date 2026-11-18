@@ -18,6 +18,9 @@ $result = [ordered]@{
 }
 
 function Add-Error([string]$Code, [string]$Message, [string]$Where) {
+    $Message = [regex]::Replace($Message, '(?is)<bin\b[^>]*>.*?(?:</bin\s*>|$)', '')
+    $Message = [regex]::Replace($Message, '\s+', ' ').Trim()
+    $Message = $Message.Substring(0, [Math]::Min(400, $Message.Length))
     $result.errors.Add([ordered]@{ code = $Code; message = $Message; where = $Where })
 }
 
@@ -25,10 +28,85 @@ function Add-Warning([string]$Code, [string]$Message, [string]$Where) {
     $result.warnings.Add([ordered]@{ code = $Code; message = $Message; where = $Where })
 }
 
+function Get-SecurityChangeDisplayLines($SecurityChanges, [bool]$IncludeTemporaryValues) {
+    $lines = [System.Collections.Generic.List[string]]::new()
+    $people = @($SecurityChanges.items | Where-Object { $_.kind -ceq 'personProvisioning' })
+    if ($people.Count -eq 0) { return @() }
+    if ($IncludeTemporaryValues -and @($people | Where-Object { $_.loginAction -ceq 'create' }).Count -gt 0) {
+        $lines.Add('Demo-only convention. Not intended for production use.')
+    }
+    foreach ($person in $people) {
+        $loginAction = [string]$person.loginAction
+        $vaultUserAction = [string]$person.vaultUserAction
+        if ($loginAction.Length -gt 0) { $loginAction = $loginAction.Substring(0, 1).ToUpperInvariant() + $loginAction.Substring(1) }
+        if ($vaultUserAction.Length -gt 0) { $vaultUserAction = $vaultUserAction.Substring(0, 1).ToUpperInvariant() + $vaultUserAction.Substring(1) }
+        $loginLine = if ($person.loginAction -ceq 'skip') {
+            "Login: $($person.loginName) - Skip (login exists, password not changed)"
+        } else {
+            "Login: $($person.loginName) - $loginAction"
+        }
+        $lines.Add("Person: $($person.name)")
+        $lines.Add($loginLine)
+        $lines.Add("Vault user: $($person.vaultUserName) - $vaultUserAction; association: $($person.association)")
+        $memberships = @($SecurityChanges.items | Where-Object {
+            $_.kind -ceq 'userGroupMember' -and
+            (Test-BridgeNameEqual ([string]$_.name) ([string]$person.name) -IgnoreCase)
+        })
+        if ($memberships.Count -eq 0) {
+            $lines.Add('Memberships: none planned')
+        } else {
+            $membershipText = @($memberships | ForEach-Object {
+                $action = [string]$_.action
+                if ($action.Length -gt 0) { $action = $action.Substring(0, 1).ToUpperInvariant() + $action.Substring(1) }
+                "$($_.group) - $action; Rollback: $($_.rollback)"
+            })
+            $lines.Add("Memberships: $($membershipText -join '; ')")
+        }
+        if ($IncludeTemporaryValues -and $person.loginAction -ceq 'create') {
+            $lines.Add("Temporary value: $($person.loginName)")
+        }
+        $lines.Add("Rollback: $($person.loginRollback) - login")
+        $lines.Add("Rollback: $($person.vaultUserRollback) - vault user")
+    }
+    $lines.Add('Review the SECURITY CHANGES above. Select Allow to continue to the required console approval, or Decline to make no changes.')
+    return @($lines)
+}
+
+function Get-D60DisplayResult {
+    $displayResult = [ordered]@{}
+    foreach ($key in $result.Keys) { $displayResult[$key] = $result[$key] }
+    if (-not $result.Contains('securityChanges')) { return $displayResult }
+
+    $displaySecurityChanges = [ordered]@{}
+    foreach ($key in $result.securityChanges.Keys) {
+        if ($key -cne 'items') { $displaySecurityChanges[$key] = $result.securityChanges[$key] }
+    }
+    $displayItems = [System.Collections.Generic.List[object]]::new()
+    foreach ($item in $result.securityChanges.items) {
+        $displayItem = [ordered]@{}
+        foreach ($key in $item.Keys) { $displayItem[$key] = $item[$key] }
+        if ($result.ok -and $item.kind -ceq 'personProvisioning' -and $item.loginAction -ceq 'create') {
+            $displayItem.temporaryValue = [string]$item.loginName
+        }
+        $displayItems.Add($displayItem)
+    }
+    $displaySecurityChanges.items = @($displayItems)
+    if ($result.ok -and @($displayItems | Where-Object {
+        $_.kind -ceq 'personProvisioning' -and $_.loginAction -ceq 'create'
+    }).Count -gt 0) {
+        $displaySecurityChanges.demoOnlyConvention = 'Demo-only convention. Not intended for production use.'
+    }
+    if (@($displayItems | Where-Object { $_.kind -ceq 'personProvisioning' }).Count -gt 0) {
+        $displaySecurityChanges.decision = 'Review the SECURITY CHANGES above. Select Allow to continue to the required console approval, or Decline to make no changes.'
+    }
+    $displayResult.securityChanges = $displaySecurityChanges
+    return $displayResult
+}
+
 function Finish-Result {
     $result.ok = $result.errors.Count -eq 0
     if ($Json) {
-        $result | ConvertTo-Json -Depth 100 -Compress
+        (Get-D60DisplayResult) | ConvertTo-Json -Depth 100 -Compress
     } else {
         foreach ($field in @('command', 'ok', 'bridgeVersion', 'blueprintVersion', 'vault', 'startedAt', 'auditFolder', 'planId', 'fingerprint', 'planPath')) {
             if ($result.Contains($field)) { Write-Output ("{0}: {1}" -f $field, $result[$field]) }
@@ -38,15 +116,26 @@ function Finish-Result {
         }
         if ($result.Contains('securityChanges')) {
             Write-Output 'SECURITY CHANGES'
-            Write-Output ("Groups: REUSE {0}, CREATE {1}" -f $result.securityChanges.summary.groups.reuse, $result.securityChanges.summary.groups.create)
-            Write-Output ("Memberships: REUSE {0}, CREATE {1}" -f $result.securityChanges.summary.memberships.reuse, $result.securityChanges.summary.memberships.create)
-            Write-Output ("Login accounts: REUSE {0}, CREATE {1}" -f $result.securityChanges.summary.loginAccounts.reuse, $result.securityChanges.summary.loginAccounts.create)
-            Write-Output ("Vault users: REUSE {0}, CREATE {1}" -f $result.securityChanges.summary.vaultUsers.reuse, $result.securityChanges.summary.vaultUsers.create)
+            Write-Output ("Groups: SKIP {0}, CREATE {1}" -f $result.securityChanges.summary.groups.skip, $result.securityChanges.summary.groups.create)
+            Write-Output ("Memberships: ADD {0}, REMOVE {1}, RETAIN {2}" -f
+                $result.securityChanges.summary.memberships.add, $result.securityChanges.summary.memberships.remove, $result.securityChanges.summary.memberships.retain)
+            if ($result.securityChanges.summary.loginAccounts.Contains('skip')) {
+                Write-Output ("Login accounts: CREATE {0}, SKIP {1}" -f $result.securityChanges.summary.loginAccounts.create, $result.securityChanges.summary.loginAccounts.skip)
+            } else {
+                Write-Output ("Login accounts: REUSE {0}, CREATE {1}" -f $result.securityChanges.summary.loginAccounts.reuse, $result.securityChanges.summary.loginAccounts.create)
+            }
+            if ($result.securityChanges.summary.vaultUsers.Contains('skip')) {
+                Write-Output ("Vault users: SKIP {0}, CREATE {1}" -f $result.securityChanges.summary.vaultUsers.skip, $result.securityChanges.summary.vaultUsers.create)
+            } else {
+                Write-Output ("Vault users: REUSE {0}, CREATE {1}" -f $result.securityChanges.summary.vaultUsers.reuse, $result.securityChanges.summary.vaultUsers.create)
+            }
+            foreach ($line in (Get-SecurityChangeDisplayLines $result.securityChanges ($result.ok))) { Write-Output $line }
         }
         foreach ($item in $result.items) {
             $id = if ($item.Contains('vaultId')) { $item.vaultId } else { '' }
-            Write-Output ("item: kind={0}; key={1}; name={2}; alias={3}; action={4}; reason={5}; vaultId={6}" -f
-                $item.kind, $item.key, $item.name, $item.alias, $item.action, $item.reason, $id)
+            $rollback = if ($item.Contains('rollback')) { "; Rollback: $($item.rollback)" } else { '' }
+            Write-Output ("item: kind={0}; key={1}; name={2}; alias={3}; action={4}; reason={5}; vaultId={6}{7}" -f
+                $item.kind, $item.key, $item.name, $item.alias, $item.action, $item.reason, $id, $rollback)
         }
         foreach ($errorItem in $result.errors) {
             Write-Output ("error: {0}; {1}; {2}" -f $errorItem.code, $errorItem.where, $errorItem.message)
@@ -68,7 +157,21 @@ function New-Record([string]$Kind, [int]$Id, [string]$Name, $Aliases, $Admin, [b
     return [pscustomobject]@{ kind = $Kind; id = $Id; name = (Normalize-BridgeName $Name); aliases = @($Aliases | ForEach-Object { Normalize-BridgeName ([string]$_) }); admin = $Admin; builtIn = $BuiltIn }
 }
 
-function Get-Inventory($Vault, [bool]$IncludeSecurity = $false) {
+function Add-DetachedUserWarnings($Users) {
+    $seen = [System.Collections.Generic.HashSet[int]]::new()
+    foreach ($user in @($Users | Where-Object detached -EQ $true | Sort-Object id)) {
+        if ($seen.Count -ge 10) { break }
+        $id = 0
+        if (-not [int]::TryParse([string]$user.id, [ref]$id) -or $id -le 0) {
+            throw 'Detached vault-user identity is missing or invalid.'
+        }
+        if ($seen.Add($id)) {
+            Add-Warning 'W_DETACHED_USER_PRESENT' ("a detached vault user (ID {0}) has no login and is not a person match." -f $id) 'securityChanges'
+        }
+    }
+}
+
+function Get-Inventory($Vault, [bool]$IncludeSecurity = $false, $Server = $null, [bool]$IncludeProvisioning = $false) {
     $assembly = [Reflection.Assembly]::LoadFrom((Resolve-Path (Join-Path $PSScriptRoot '..\IngestionPropertyDeploy\Interop.MFilesAPI.dll')).ProviderPath)
     $builtInType = $assembly.GetType('MFilesAPI.MFBuiltInValueList', $true)
     $builtInIds = [System.Collections.Generic.HashSet[int]]::new()
@@ -83,9 +186,24 @@ function Get-Inventory($Vault, [bool]$IncludeSecurity = $false) {
     if ($IncludeSecurity) {
         $inventory.user = [System.Collections.Generic.List[object]]::new()
         $inventory.userGroup = [System.Collections.Generic.List[object]]::new()
-        foreach ($pair in $Vault.UserOperations.GetUserList()) {
-            $inventory.user.Add((New-Record 'user' ([int]$pair.Key) ([string]$pair.Name) @() $null))
+        $userPairs = if ($IncludeProvisioning) {
+            foreach ($state in @(Get-BridgeUserInventory $Vault.UserOperations)) {
+                [pscustomobject]@{ Key = $state.id; Name = $state.name; state = $state }
+            }
+        } else { $Vault.UserOperations.GetUserList() }
+        foreach ($pair in $userPairs) {
+            $user = New-Record 'user' ([int]$pair.Key) ([string]$pair.Name) @() $null
+            if ($IncludeProvisioning) {
+                $user | Add-Member -NotePropertyName loginName -NotePropertyValue $pair.state.loginName
+                $user | Add-Member -NotePropertyName disabled -NotePropertyValue $pair.state.disabled
+                if ($pair.state.detached -eq $true) {
+                    $user | Add-Member -NotePropertyName association -NotePropertyValue $null
+                    $user | Add-Member -NotePropertyName detached -NotePropertyValue $true
+                }
+            }
+            $inventory.user.Add($user)
         }
+        if ($IncludeProvisioning) { Add-DetachedUserWarnings $inventory.user }
         foreach ($pair in $Vault.UserGroupOperations.GetUserGroupList()) {
             $groupId = [int]$pair.Key
             $groupAdmin = $Vault.UserGroupOperations.GetUserGroupAdmin($groupId)
@@ -96,6 +214,18 @@ function Get-Inventory($Vault, [bool]$IncludeSecurity = $false) {
             $inventory.userGroup.Add([pscustomobject]@{
                 kind = 'userGroup'; id = $groupId; name = (Normalize-BridgeName ([string]$pair.Name))
                 aliases = @(); admin = $groupAdmin; memberIds = @($memberIds | Sort-Object -Unique)
+            })
+        }
+    }
+    if ($IncludeProvisioning) {
+        if ($null -eq $Server) { throw 'Server inventory is required for user provisioning planning.' }
+        $inventory.loginAccount = [System.Collections.Generic.List[object]]::new()
+        foreach ($loginAccount in $Server.LoginAccountOperations.GetLoginAccounts()) {
+            if ($loginAccount.Enabled -isnot [bool]) { throw 'Login enabled state is unknown.' }
+            $inventory.loginAccount.Add([pscustomobject]@{
+                kind = 'loginAccount'; name = [string]$loginAccount.AccountName
+                fullName = [string]$loginAccount.FullName
+                disabled = -not $loginAccount.Enabled
             })
         }
     }
@@ -571,10 +701,207 @@ function Get-Fingerprint($Vault, $Inventory, $Decisions) {
     return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
 }
 
-function Add-SecurityChanges($Declarations, $Inventory) {
+function Add-PeopleToProvision($PeopleToProvision, $Inventory) {
+    $items = [System.Collections.Generic.List[object]]::new()
+    $peopleByName = @{}
+    $loginOwners = @{}
+    if ($null -eq $PeopleToProvision) { $PeopleToProvision = @() }
+    if ($PeopleToProvision -isnot [array]) {
+        Add-Error 'E_SCHEMA' 'peopleToProvision must be an array.' 'peopleToProvision'
+        return [ordered]@{
+            items = @(); peopleByName = @{}
+            summary = [ordered]@{
+                loginAccounts = [ordered]@{ reuse = 0; create = 0 }
+                vaultUsers = [ordered]@{ skip = 0; create = 0 }
+            }
+        }
+    }
+    foreach ($declaration in $PeopleToProvision) {
+        if ($declaration -isnot [System.Collections.IDictionary] -or
+            $declaration.Count -ne 1 -or -not $declaration.Contains('name') -or
+            $declaration['name'] -isnot [string] -or
+            [string]::IsNullOrWhiteSpace([string]$declaration['name'])) {
+            Add-Error 'E_SCHEMA' 'Each peopleToProvision entry must contain only a nonempty person name.' 'peopleToProvision'
+            continue
+        }
+        $personName = Normalize-BridgeName ([string]$declaration['name'])
+        $nameParts = @($personName -split '\s+' | Where-Object { $_ -ne '' })
+        $loginName = if ($nameParts.Count -ge 2) {
+            ("{0}{1}" -f $nameParts[0].Substring(0, 1), $nameParts[-1].Substring(0, 1)).ToLowerInvariant()
+        } else { '' }
+        if ([string]::IsNullOrWhiteSpace($loginName) -or
+            -not [regex]::IsMatch($loginName, '\A\p{L}{2}\z')) {
+            Add-Error 'E_LOGIN_IDENTIFIER_INVALID' 'The D60 login identifier is empty or contains characters other than two initials.' "peopleToProvision.$personName"
+            continue
+        }
+        $person = [ordered]@{
+            kind = 'personProvisioning'; key = $personName; name = $personName
+            loginName = $loginName; loginAction = 'refuse'; loginReason = ''
+            loginRollback = 'not applicable (plan refused)'
+            vaultUserName = $personName; vaultUserAction = 'refuse'; vaultUserReason = ''
+            vaultUserRollback = 'not applicable (plan refused)'
+            association = 'not planned'
+        }
+        if ($loginOwners.ContainsKey($loginName)) {
+            $loginOwners[$loginName].Add($person)
+        } else {
+            $loginOwners[$loginName] = [System.Collections.Generic.List[object]]::new()
+            $loginOwners[$loginName].Add($person)
+        }
+        $peopleByName[(Get-BridgeNameKey $personName)] = $person
+    }
+    foreach ($loginName in @($loginOwners.Keys)) {
+        if ($loginOwners[$loginName].Count -gt 1) {
+            $collisionNames = @($loginOwners[$loginName] | ForEach-Object { $_.name })
+            Add-Error 'E_PERSON_INITIALS_COLLISION' "People $($collisionNames -join ', ') calculate to the same login identifier '$loginName'." 'peopleToProvision'
+        }
+    }
+    foreach ($person in @($peopleByName.Values)) {
+        if ($loginOwners[$person.loginName].Count -gt 1) {
+            $person.loginReason = 'Calculated login identifier collides with another declared person.'
+            $person.vaultUserReason = 'Provisioning is refused because the login identifier is ambiguous.'
+        } else {
+            $loginMatches = @($Inventory.loginAccount | Where-Object {
+                [string]::Equals([string]$_.name, [string]$person.loginName, [StringComparison]::OrdinalIgnoreCase)
+            })
+            $fullNameMatches = @($Inventory.loginAccount | Where-Object {
+                $_.PSObject.Properties['fullName'] -and
+                -not [string]::IsNullOrWhiteSpace([string]$_.fullName) -and
+                (Test-BridgeNameEqual ([string]$_.fullName) ([string]$person.name) -IgnoreCase)
+            })
+            $differentAccountMatches = @($fullNameMatches | Where-Object {
+                -not [string]::Equals([string]$_.name, [string]$person.loginName, [StringComparison]::OrdinalIgnoreCase)
+            })
+            if ($differentAccountMatches.Count -gt 0) {
+                $accountNames = @($differentAccountMatches | ForEach-Object { [string]$_.name } | Select-Object -Unique)
+                $person.loginReason = "Full name '$($person.name)' already exists under server login account name(s) '$($accountNames -join ', ')', not '$($person.loginName)'."
+                $person.vaultUserReason = 'Vault-user planning is refused because the login name conflicts with the existing full-name match.'
+                Add-Error 'E_LOGIN_NAME_CONFLICT' $person.loginReason "peopleToProvision.$($person.name)"
+            } elseif ($loginMatches.Count -gt 1) {
+                $person.loginReason = "More than one server login account matches '$($person.loginName)'."
+                $person.vaultUserReason = 'Vault-user planning requires a unique server login.'
+                Add-Error 'E_LOGIN_AMBIGUOUS' $person.loginReason "peopleToProvision.$($person.name)"
+            } else {
+                if ($loginMatches.Count -eq 1) {
+                    $existingLogin = $loginMatches[0]
+                    if ($existingLogin.PSObject.Properties['fullName'] -and
+                        -not [string]::IsNullOrWhiteSpace([string]$existingLogin.fullName) -and
+                        -not (Test-BridgeNameEqual ([string]$existingLogin.fullName) ([string]$person.name) -IgnoreCase)) {
+                        $person.loginReason = "Calculated login '$($person.loginName)' belongs to full name '$($existingLogin.fullName)', not '$($person.name)'."
+                        $person.vaultUserReason = 'Vault-user planning is refused because the login name conflicts with a different full name.'
+                        Add-Error 'E_LOGIN_NAME_CONFLICT' $person.loginReason "peopleToProvision.$($person.name)"
+                    } else {
+                        $person.loginAction = 'skip'
+                        if ($existingLogin.disabled -eq $true) {
+                            Add-Warning 'W_EXISTING_DISABLED' 'Existing login is disabled; the bridge does not re-enable it.' 'securityChanges'
+                        }
+                        $person.loginReason = 'Case-insensitive server login account match; existing login will not be changed.'
+                        $person.loginRollback = 'no (not created by the bridge)'
+                    }
+                } else {
+                    $person.loginAction = 'create'
+                    $person.loginReason = 'No server login account matches the calculated identifier or full name.'
+                    $person.loginRollback = 'yes (bridge will create it)'
+                }
+                if ($person.loginAction -in @('create', 'skip')) {
+                    $person.association = [string]$person.loginName
+                    $nameMatches = @($Inventory.user | Where-Object {
+                        Test-BridgeNameEqual ([string]$_.name) ([string]$person.name) -IgnoreCase
+                    })
+                    if (@($nameMatches | Where-Object detached -EQ $true).Count -gt 0) {
+                        $person.vaultUserReason = 'A detached vault user has this person name; create must not duplicate it.'
+                        Add-Error 'E_VAULT_USER_NAME_CONFLICT' $person.vaultUserReason "peopleToProvision.$($person.name)"
+                    } elseif ($nameMatches.Count -gt 1) {
+                        $person.vaultUserReason = "More than one vault user matches '$($person.name)'."
+                        Add-Error 'E_VAULT_USER_AMBIGUOUS' $person.vaultUserReason "peopleToProvision.$($person.name)"
+                    } elseif ($nameMatches.Count -eq 1) {
+                        $existingUser = $nameMatches[0]
+                        if (-not (Test-BridgeNameEqual ([string]$existingUser.name) ([string]$person.name))) {
+                            $person.vaultUserReason = "Existing vault-user name '$($existingUser.name)' differs only in case from '$($person.name)'."
+                            Add-Error 'E_DIFFERS' $person.vaultUserReason "peopleToProvision.$($person.name)"
+                        } elseif (-not $existingUser.PSObject.Properties['loginName'] -or
+                            [string]::IsNullOrWhiteSpace([string]$existingUser.loginName)) {
+                            $person.vaultUserReason = 'Existing vault-user login association could not be resolved.'
+                            Add-Error 'E_API' $person.vaultUserReason "peopleToProvision.$($person.name)"
+                        } elseif ([string]::Equals([string]$existingUser.loginName, [string]$person.loginName, [StringComparison]::OrdinalIgnoreCase)) {
+                            $person.vaultUserAction = 'skip'
+                            if ($existingUser.disabled -eq $true) {
+                                Add-Warning 'W_EXISTING_DISABLED' 'Existing vault user is disabled; the bridge does not re-enable it.' 'securityChanges'
+                            }
+                            $person.vaultUserReason = 'Exact vault-user name and login association already exist.'
+                            $person.vaultUserId = [int]$existingUser.id
+                            $person.vaultUserRollback = 'no (not created by the bridge)'
+                        } else {
+                            $person.vaultUserReason = "Existing vault user is associated with '$($existingUser.loginName)'; updating the association is deferred."
+                            Add-Error 'E_USER_UPDATE_DEFERRED' $person.vaultUserReason "peopleToProvision.$($person.name)"
+                        }
+                    } else {
+                        $loginUserMatches = @($Inventory.user | Where-Object {
+                            -not (Test-BridgeDetachedUser $_) -and $_.PSObject.Properties['loginName'] -and
+                            [string]::Equals([string]$_.loginName, [string]$person.loginName, [StringComparison]::OrdinalIgnoreCase)
+                        })
+                        if ($loginUserMatches.Count -gt 0) {
+                            $person.vaultUserReason = "The login '$($person.loginName)' is already associated with another vault user."
+                            Add-Error 'E_USER_LOGIN_CONFLICT' $person.vaultUserReason "peopleToProvision.$($person.name)"
+                        } else {
+                            $person.vaultUserAction = 'create'
+                            $person.vaultUserReason = 'No existing vault user matches this person.'
+                            $person.vaultUserRollback = 'yes (bridge will create it)'
+                        }
+                    }
+                }
+                if ($person.vaultUserAction -notin @('create', 'skip')) { $person.association = 'not planned' }
+            }
+        }
+        $person.action = if ($person.loginAction -in @('create', 'skip') -and $person.vaultUserAction -in @('create', 'skip')) { 'plan' } else { 'refuse' }
+        $person.reason = "login=$($person.loginAction); vaultUser=$($person.vaultUserAction); association=$($person.association)"
+        $items.Add($person)
+        $result.items.Add($person)
+    }
+    return [ordered]@{
+        items = @($items)
+        peopleByName = $peopleByName
+        summary = [ordered]@{
+            loginAccounts = [ordered]@{
+                create = @($items | Where-Object { $_.loginAction -ceq 'create' }).Count
+                skip = @($items | Where-Object { $_.loginAction -ceq 'skip' }).Count
+            }
+            vaultUsers = [ordered]@{
+                skip = @($items | Where-Object { $_.vaultUserAction -ceq 'skip' }).Count
+                create = @($items | Where-Object { $_.vaultUserAction -ceq 'create' }).Count
+            }
+        }
+    }
+}
+
+function Add-SecurityChanges($Declarations, $Inventory, $PeopleByName = @{}) {
     $securityItems = [System.Collections.Generic.List[object]]::new()
     $unresolvedMembers = [System.Collections.Generic.List[string]]::new()
+    if ($null -eq $Declarations) { $Declarations = @() }
+    if ($Declarations -isnot [array]) {
+        Add-Error 'E_SCHEMA' 'usersAndGroups must be an array.' 'usersAndGroups'
+        return [ordered]@{
+            title = 'SECURITY CHANGES'
+            summary = [ordered]@{
+                loginAccounts = [ordered]@{ reuse = 0; create = 0 }
+                vaultUsers = [ordered]@{ reuse = 0; create = 0 }
+                groups = [ordered]@{ reuse = 0; skip = 0; create = 0 }
+                memberships = [ordered]@{ reuse = 0; create = 0; add = 0; remove = 0; retain = 0 }
+            }
+            items = @()
+        }
+    }
     foreach ($declaration in $Declarations) {
+        if ($declaration -isnot [System.Collections.IDictionary] -or
+            -not $declaration.Contains('group') -or $declaration['group'] -isnot [string] -or
+            -not $declaration.Contains('members') -or $declaration['members'] -isnot [array]) {
+            Add-Error 'E_SCHEMA' 'Each usersAndGroups entry must have a group name and members array.' 'usersAndGroups'
+            continue
+        }
+        if ($declaration.Contains('membersComplete') -and $declaration['membersComplete'] -isnot [bool]) {
+            Add-Error 'E_SCHEMA' 'membersComplete must be a Boolean when supplied.' 'usersAndGroups.membersComplete'
+            continue
+        }
         $groupName = Normalize-BridgeName ([string]$declaration.group)
         $groupCandidates = @($Inventory.userGroup | Where-Object {
             Test-BridgeNameEqual ([string]$_.name) $groupName -IgnoreCase
@@ -593,7 +920,7 @@ function Add-SecurityChanges($Declarations, $Inventory) {
                 $groupReason = "Existing group '$($groupRecord.name)' differs only in case from '$groupName'."
                 Add-Error 'E_DIFFERS' $groupReason "usersAndGroups.$groupName"
             } else {
-                $groupAction = 'reuse'
+                $groupAction = 'skip'
                 $groupReason = 'Exact group name match.'
             }
         } else {
@@ -603,39 +930,117 @@ function Add-SecurityChanges($Declarations, $Inventory) {
         $groupItem = [ordered]@{
             kind = 'userGroup'; key = $groupName; name = $groupName
             action = $groupAction; reason = $groupReason
+            rollback = if ($groupAction -ceq 'create') { 'yes (bridge will create it)' }
+                elseif ($groupAction -ceq 'skip') { 'no (not created by the bridge)' }
+                else { 'not applicable (plan refused)' }
         }
         if ($null -ne $groupRecord) { $groupItem.vaultId = [int]$groupRecord.id }
         $result.items.Add($groupItem)
         $securityItems.Add($groupItem)
+        $declaredMemberIds = [System.Collections.Generic.HashSet[int]]::new()
 
         foreach ($memberNameValue in $declaration.members) {
-            $memberName = Normalize-BridgeName ([string]$memberNameValue)
-            $memberCandidates = @($Inventory.user | Where-Object {
-                Test-BridgeNameEqual ([string]$_.name) $memberName
-            })
-            if ($memberCandidates.Count -ne 1) {
-                $reason = if ($memberCandidates.Count -eq 0) { 'no exact name match' } else { 'ambiguous exact name match' }
-                $unresolvedMembers.Add("'$memberName' ($reason)")
+            if ($memberNameValue -isnot [string] -or [string]::IsNullOrWhiteSpace([string]$memberNameValue)) {
+                Add-Error 'E_SCHEMA' 'Each member must be a nonempty user name.' "usersAndGroups.$groupName.members"
                 continue
             }
-            $memberRecord = $memberCandidates[0]
-            $alreadyMember = $null -ne $groupRecord -and [int]$memberRecord.id -in @($groupRecord.memberIds)
-            $memberAction = if ($groupAction -ceq 'refuse') { 'refuse' } elseif ($alreadyMember) { 'reuse' } else { 'create' }
-            $memberReason = if ($groupAction -ceq 'refuse') {
-                'Group resolution failed.'
-            } elseif ($alreadyMember) {
-                'User is already a member of this group.'
-            } else {
-                'Existing vault user is not yet a member of this group.'
+            $memberName = Normalize-BridgeName ([string]$memberNameValue)
+            $personKey = Get-BridgeNameKey $memberName
+            $personRecord = if ($PeopleByName.ContainsKey($personKey)) { $PeopleByName[$personKey] } else { $null }
+            if ($null -ne $personRecord -and
+                -not (Test-BridgeNameEqual ([string]$personRecord.name) $memberName)) {
+                $unresolvedMembers.Add("'$memberName' (person name differs only in case)")
+                continue
             }
-            $memberItem = [ordered]@{
-                kind = 'userGroupMember'; key = "$groupName/$memberName"; name = $memberName
-                group = $groupName; action = $memberAction; reason = $memberReason
-                memberVaultId = [int]$memberRecord.id
+            $memberRecord = $null
+            if ($null -ne $personRecord -and $personRecord.vaultUserAction -ceq 'skip') {
+                $personUsers = @($Inventory.user | Where-Object { [int]$_.id -eq [int]$personRecord.vaultUserId })
+                if ($personUsers.Count -eq 1) { $memberRecord = $personUsers[0] }
+            } elseif ($null -eq $personRecord) {
+                $memberCandidates = @($Inventory.user | Where-Object {
+                    -not (Test-BridgeDetachedUser $_) -and (Test-BridgeNameEqual ([string]$_.name) $memberName)
+                })
+                if ($memberCandidates.Count -eq 1) {
+                    $memberRecord = $memberCandidates[0]
+                } else {
+                    $reason = if ($memberCandidates.Count -eq 0) { 'no exact name match' } else { 'ambiguous exact name match' }
+                    $unresolvedMembers.Add("'$memberName' ($reason)")
+                    continue
+                }
+            }
+            if ($null -ne $personRecord -and $personRecord.vaultUserAction -notin @('create', 'skip')) {
+                $memberAction = 'refuse'
+                $memberReason = 'Person provisioning did not resolve to an executable vault-user disposition.'
+            } else {
+                if ($null -ne $memberRecord) { [void]$declaredMemberIds.Add([int]$memberRecord.id) }
+                $alreadyMember = $null -ne $groupRecord -and $null -ne $memberRecord -and
+                    [int]$memberRecord.id -in @($groupRecord.memberIds)
+                $memberAction = if ($groupAction -ceq 'refuse') { 'refuse' } elseif ($alreadyMember) { 'retain' } else { 'add' }
+                $memberReason = if ($groupAction -ceq 'refuse') {
+                    'Group resolution failed.'
+                } elseif ($alreadyMember) {
+                    'User is already a member of this group.'
+                } elseif ($null -ne $personRecord -and $personRecord.vaultUserAction -ceq 'create') {
+                    'Provisioned vault user is planned for addition to this group.'
+                } else {
+                    'Existing vault user is not yet a member of this group.'
+                }
+            }
+            if ($null -ne $memberRecord) {
+                $memberItem = [ordered]@{
+                    kind = 'userGroupMember'; key = "$groupName/$memberName"; name = $memberName
+                    group = $groupName; action = $memberAction; reason = $memberReason
+                    rollback = if ($memberAction -ceq 'add') { 'yes (bridge will create it)' }
+                        elseif ($memberAction -ceq 'remove') { 'yes (restore prior membership)' }
+                        elseif ($memberAction -ceq 'retain') { 'no (not created by the bridge)' }
+                        else { 'not applicable (plan refused)' }
+                    memberVaultId = [int]$memberRecord.id
+                    before = [bool]$alreadyMember
+                    after = ($groupAction -cne 'refuse' -and $memberAction -cne 'refuse')
+                }
+            } else {
+                $memberItem = [ordered]@{
+                    kind = 'userGroupMember'; key = "$groupName/$memberName"; name = $memberName
+                    group = $groupName; action = $memberAction; reason = $memberReason
+                    rollback = if ($memberAction -ceq 'add') { 'yes (bridge will create it)' }
+                        elseif ($memberAction -ceq 'remove') { 'yes (restore prior membership)' }
+                        elseif ($memberAction -ceq 'retain') { 'no (not created by the bridge)' }
+                        else { 'not applicable (plan refused)' }
+                    before = $false
+                    after = ($groupAction -cne 'refuse' -and $memberAction -cne 'refuse')
+                    memberPersonName = [string]$personRecord.name
+                }
             }
             if ($null -ne $groupRecord) { $memberItem.groupVaultId = [int]$groupRecord.id }
             $result.items.Add($memberItem)
             $securityItems.Add($memberItem)
+        }
+        if ($null -ne $groupRecord -and $groupAction -ceq 'skip' -and
+            $declaration.Contains('membersComplete') -and [bool]$declaration.membersComplete) {
+            if ($groupRecord.memberIds -isnot [array]) {
+                Add-Error 'E_API' "Existing member names for group '$groupName' could not be resolved." "usersAndGroups.$groupName.members"
+                continue
+            }
+            foreach ($existingMemberIdValue in $groupRecord.memberIds) {
+                $existingMemberId = [int]$existingMemberIdValue
+                if ($declaredMemberIds.Contains($existingMemberId)) { continue }
+                $existingMemberCandidates = @($Inventory.user | Where-Object { [int]$_.id -eq $existingMemberId })
+                if ($existingMemberCandidates.Count -ne 1) {
+                    Add-Error 'E_API' "Existing member name could not be resolved for group '$groupName'." "usersAndGroups.$groupName.members"
+                    continue
+                }
+                $existingMember = $existingMemberCandidates[0]
+                $memberItem = [ordered]@{
+                    kind = 'userGroupMember'; key = "$groupName/$($existingMember.name)"; name = [string]$existingMember.name
+                    group = $groupName; action = 'remove'
+                    reason = 'Complete member list omits this existing member.'
+                    rollback = 'yes (restore prior membership)'
+                    memberVaultId = $existingMemberId; groupVaultId = [int]$groupRecord.id
+                    before = $true; after = $false
+                }
+                $result.items.Add($memberItem)
+                $securityItems.Add($memberItem)
+            }
         }
     }
     if ($unresolvedMembers.Count -gt 0) {
@@ -649,12 +1054,16 @@ function Add-SecurityChanges($Declarations, $Inventory) {
             loginAccounts = [ordered]@{ reuse = 0; create = 0 }
             vaultUsers = [ordered]@{ reuse = 0; create = 0 }
             groups = [ordered]@{
-                reuse = @($groups | Where-Object { $_.action -ceq 'reuse' }).Count
+                reuse = @($groups | Where-Object { $_.action -ceq 'skip' }).Count
+                skip = @($groups | Where-Object { $_.action -ceq 'skip' }).Count
                 create = @($groups | Where-Object { $_.action -ceq 'create' }).Count
             }
             memberships = [ordered]@{
-                reuse = @($memberships | Where-Object { $_.action -ceq 'reuse' }).Count
-                create = @($memberships | Where-Object { $_.action -ceq 'create' }).Count
+                reuse = @($memberships | Where-Object { $_.action -ceq 'retain' }).Count
+                create = @($memberships | Where-Object { $_.action -ceq 'add' }).Count
+                add = @($memberships | Where-Object { $_.action -ceq 'add' }).Count
+                remove = @($memberships | Where-Object { $_.action -ceq 'remove' }).Count
+                retain = @($memberships | Where-Object { $_.action -ceq 'retain' }).Count
             }
         }
         items = @($securityItems)
@@ -698,7 +1107,9 @@ try {
     $blueprint = Normalize-BridgeBlueprintNames $blueprint
     $result.blueprintVersion = $blueprint.version
     $result.vault = $blueprint.target.vaultName
-    $hasSecurityChanges = $blueprint -is [System.Collections.IDictionary] -and $blueprint.Contains('usersAndGroups')
+    $hasPeopleToProvision = $blueprint -is [System.Collections.IDictionary] -and $blueprint.Contains('peopleToProvision')
+    $hasSecurityChanges = $blueprint -is [System.Collections.IDictionary] -and
+        ($blueprint.Contains('usersAndGroups') -or $hasPeopleToProvision)
     $connection = Connect-BridgeVault
     $vault = $connection.Vault
     if ($storedPlan -and ($storedPlan.target.vaultName -cne $vault.Name -or
@@ -706,7 +1117,7 @@ try {
         Add-Error 'E_PLAN_STALE' 'Target vault changed.' 'target'
         Finish-Result
     }
-    $inventory = Get-Inventory $vault $hasSecurityChanges
+    $inventory = Get-Inventory $vault $hasSecurityChanges $connection.Server $hasPeopleToProvision
     $resolved = @{}
     $decisions = [System.Collections.Generic.List[object]]::new()
     $declared = @{}
@@ -764,9 +1175,28 @@ try {
     }
     $securityChanges = $null
     if ($hasSecurityChanges) {
-        $securityChanges = Add-SecurityChanges $blueprint.usersAndGroups $inventory
+        $peoplePlan = $null
+        if ($hasPeopleToProvision) {
+            $peoplePlan = Add-PeopleToProvision $blueprint.peopleToProvision $inventory
+        }
+        $groupDeclarations = @()
+        if ($blueprint.Contains('usersAndGroups')) { $groupDeclarations = $blueprint.usersAndGroups }
+        $peopleByName = if ($null -ne $peoplePlan) { $peoplePlan.peopleByName } else { @{} }
+        $securityChanges = Add-SecurityChanges $groupDeclarations $inventory $peopleByName
+        if ($null -ne $peoplePlan) {
+            $securityChanges.items = @($peoplePlan.items) + @($securityChanges.items)
+            $securityChanges.summary.loginAccounts = $peoplePlan.summary.loginAccounts
+            $securityChanges.summary.vaultUsers = $peoplePlan.summary.vaultUsers
+        }
         $result.securityChanges = $securityChanges
-        if (@($result.errors | Where-Object { $_.code -in @('E_MEMBER_NOT_FOUND', 'E_USER_GROUP_AMBIGUOUS') }).Count -gt 0) {
+        if (@($result.errors | Where-Object {
+            $_.code -in @(
+                'E_MEMBER_NOT_FOUND', 'E_USER_GROUP_AMBIGUOUS', 'E_LOGIN_NOT_FOUND',
+                'E_LOGIN_AMBIGUOUS', 'E_LOGIN_NAME_CONFLICT', 'E_LOGIN_IDENTIFIER_INVALID',
+                'E_PERSON_INITIALS_COLLISION', 'E_VAULT_USER_AMBIGUOUS',
+                'E_USER_UPDATE_DEFERRED', 'E_USER_LOGIN_CONFLICT', 'E_VAULT_USER_NAME_CONFLICT', 'E_DIFFERS', 'E_API'
+            )
+        }).Count -gt 0) {
             Finish-Result
         }
     }

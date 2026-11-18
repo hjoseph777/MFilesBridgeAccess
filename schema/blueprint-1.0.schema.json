@@ -34,16 +34,25 @@
     "propertyDefs": { "type": "array", "items": { "$ref": "#/definitions/propertyDef" } },
     "workflows": { "type": "array", "items": { "$ref": "#/definitions/workflow" } },
     "classes": { "type": "array", "items": { "$ref": "#/definitions/class" } },
-    "usersAndGroups": { "type": "array", "items": { "$ref": "#/definitions/userAndGroup" } }
+    "usersAndGroups": { "type": "array", "items": { "$ref": "#/definitions/userAndGroup" } },
+    "peopleToProvision": { "type": "array", "items": { "$ref": "#/definitions/provisionPerson" } }
   },
   "definitions": {
     "nonempty": { "type": "string", "pattern": "\\S" },
+    "provisionPerson": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^\\s*\\S+(?:\\s+\\S+)+\\s*$" }
+      }
+    },
     "userAndGroup": {
       "type": "object", "additionalProperties": false,
       "required": ["group", "members"],
       "properties": {
         "group": { "$ref": "#/definitions/nonempty" },
-        "members": { "type": "array", "items": { "$ref": "#/definitions/nonempty" } }
+        "members": { "type": "array", "items": { "$ref": "#/definitions/nonempty" } },
+        "membersComplete": { "type": "boolean" }
       }
     },
     "mode": { "enum": ["reuse", "create", "reuse-or-create"], "default": "reuse-or-create" },

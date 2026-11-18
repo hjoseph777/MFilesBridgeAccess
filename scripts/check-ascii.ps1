@@ -14,7 +14,7 @@ skipped (node_modules holds third-party shims that npm regenerates).
 $ErrorActionPreference = 'Stop'
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$skip = '[\\/](rollback|\.git|node_modules|IngestionPropertiesMfiles|IngestionPropertyDeploy)([\\/]|$)'
+$skip = '[\\/](rollback|local|\.git|node_modules|IngestionPropertiesMfiles|IngestionPropertyDeploy)([\\/]|$)'
 $failed = $false
 
 # Prune the skipped top-level folders before recursing - walking node_modules is slow.

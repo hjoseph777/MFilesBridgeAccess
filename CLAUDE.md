@@ -14,6 +14,8 @@ Source of truth: `docs/PRD.md`. Read section 4 (facts and decisions), section 10
 - Label claims "Confirmed" only if you ran the check. Otherwise write "Not verified".
 - Reflection first: check every COM API member against `Interop.MFilesAPI.dll` before using it.
 - Keep new findings in the step report, not in the PRD.
+- Keep Harry's involvement to a minimum. Send work to the VS Code AI with a prompt, or do it yourself. Ask Harry only when the work needs a human act or a real choice: a typed console answer (approval, guard, D55(h), Admin-online), a live command, or two or more valid options with a real cost difference. These Hard rules do not change.
+- When Harry must act, send the full prompt to the VS Code AI with these interaction rules: (1) work alone and decide small points; (2) stop and ask Harry only for a real choice, in one short question with the recommended option first; (3) never ask Harry about what the repository can answer; (4) the report starts with a section "Harry action needed" (NONE, or Step N: exact command, what Harry types, what to paste back); (5) the chat reply is one line: "Done. Harry action needed: <none | see PROGRESS.md>."
 
 ## Hard rules
 1. Write only to the vault `testVault`. Reference vaults (for example CONFORMITY_3.05) are read-only. Record its GUID in `docs/PROGRESS.md` before any write.
@@ -21,8 +23,8 @@ Source of truth: `docs/PRD.md`. Read section 4 (facts and decisions), section 10
 3. Changing or deleting anything the bridge did not create needs Harry's approval first.
 4. Never run `build-acme-solution.ps1`, `test-acme-solution.ps1` or `push-to-vault.ps1`.
 5. ProvisioningAI is frozen: read it, never change it, never delete it.
-6. Never print, log or store a password, key, token or connection string. Use placeholders such as `{{SQL_CONNECTION}}`. `local/` is git-ignored: never copy its contents into a report, blueprint or audit folder.
-7. Do not enable or change server logins, and do not delete one the bridge did not create. Creating a login or vault user is allowed only under PRD D55 (demo track, `testVault` server, by plan and Harry's approval, never unattended). Do not install, remove, enable, disable or reconfigure add-ins before Phase 9 part B.
+6. Never print, log or store a password, key, token or connection string. Use placeholders such as `{{SQL_CONNECTION}}`. `local/` is git-ignored: never copy its contents into a report, blueprint or audit folder. One exception (PRD D60, demo only): the calculated temporary password of a demo login (first initial plus last initial) may appear in a plan, in a test fixture and in the conversation.
+7. Do not enable or change server logins except the journal-owned disable rollback in PRD D61. Never delete a vault user or login. Creating a login or vault user is allowed only under PRD D55 (demo track, `testVault` server, by plan and Harry's approval, never unattended). Do not install, remove, enable, disable or reconfigure add-ins before Phase 9 part B.
 8. No commit, push or `git add` unless Harry asks.
 9. Do not edit `docs/PRD.md` or `docs/ARCHITECTURE.md` unless Harry asks.
 10. `.ps1` files stay pure ASCII with no BOM. Run `scripts/check-ascii.ps1` after every edit.
