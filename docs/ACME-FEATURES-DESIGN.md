@@ -1404,7 +1404,7 @@ Unavailable data must never be treated as evidence of absence.
 |---|---|
 | `valueLists` | `id`, `name`, `itemCount`, `itemCountStatus`, `itemCountError` |
 | `objectTypes` | `id`, `name` |
-| `propertyDefs` | `id`, `name`, string `dataType`, integer `dataTypeNumber`, nullable `lookupTargetId` |
+| `propertyDefs` | `id`, `name`, string `dataType`, integer `dataTypeNumber`, nullable `lookupTargetId`, boolean `isOwnerProperty` |
 | `classes` | `id`, `name`, `objectTypeId`, nullable `workflowId`, `properties` |
 | Class `properties` | `propertyDefId`, boolean `required` |
 | `workflows` | `id`, `name`, independent `states` and `transitions` sections |
@@ -1424,6 +1424,9 @@ Unknown values keep their number and use `Unknown(<n>)` as the dataType label.
 Load enum metadata from `IngestionPropertiesMfiles\Interop.MFilesAPI.dll` if the type is not already loaded.
 Do not instantiate COM objects for enum mapping.
 Keep schema version 1.0: the numeric field is additive and dataType remains a string.
+The admin property view includes owner properties. `isOwnerProperty` comes from `ThisIsOwnerPD`.
+This field is additive; schema version remains 1.0.
+The admin-view count and owner flags are not verified at runtime for this change.
 A missing enum definition or malformed native type marks the property section unavailable.
 A nonpositive class workflow reference means no assigned workflow.
 This sentinel interpretation remains unverified on the target runtime.
@@ -1448,6 +1451,11 @@ Class-to-property links also have boolean `required`.
 Link status is `resolved` only when both endpoint nodes exist.
 Otherwise retain an `unresolved` link. Do not invent a target name.
 An entry transition's unknown source marker remains unresolved; it is not a fabricated state.
+For an owner property, `propertyOwnerRelationship` has `from` set to the property key,
+`to`, `ownedObjectType`, and `ownerObjectType` set to null, and `status` set to `unresolved`.
+Reflection does not establish both owner endpoints. The ordinary lookup-target link remains
+separate; it does not prove which object type is owned or which object type is the owner.
+An unresolved owner link makes the overall run status `partial`.
 
 | Relation | Endpoints |
 |---|---|
@@ -1455,6 +1463,7 @@ An entry transition's unknown source marker remains unresolved; it is not a fabr
 | `propertyUsesValueList` | Property definition to ordinary value list |
 | `propertyUsesObjectType` | Property definition to object type |
 | `propertyUsesLookupTarget` | Property definition to an unresolved lookup target |
+| `propertyOwnerRelationship` | Owner property to unresolved owned and owner object types |
 | `classUsesWorkflow` | Class to workflow |
 | `classUsesObjectType` | Class to object type |
 | `workflowContainsState` | Workflow to state |
@@ -1472,7 +1481,7 @@ Every row is **Not verified at runtime**.
 | `ObjTypes VaultValueListOperations.GetValueLists()` | Named value-list structure |
 | `ValueListItems VaultValueListItemOperations.GetValueListItems(Int32, Boolean, MFExternalDBRefreshType)` | Opaque collection `Count` only |
 | `ObjTypes VaultObjectTypeOperations.GetObjectTypes()` | Object-type names and IDs |
-| `PropertyDefs VaultPropertyDefOperations.GetPropertyDefs()` | Types and lookup references |
+| `PropertyDefsAdmin VaultPropertyDefOperations.GetPropertyDefsAdmin()` | Types, owner flags and lookup references |
 | `ObjectClasses VaultClassOperations.GetAllObjectClasses()` | Properties, required flags, object type and workflow |
 | `WorkflowsAdmin VaultWorkflowOperations.GetWorkflowsAdmin()` | Workflow, state and transition structure |
 | `UserGroups VaultUserGroupOperations.GetUserGroups()` | Group names and opaque member counts |
@@ -1482,7 +1491,8 @@ The reflected getter allowlist is:
 
 - `Vault.Name` and the eight operation getters named in the table.
 - `IObjectType.ID`, `NameSingular`, and `RealObjectType`.
-- `IPropertyDef.ID`, `Name`, `DataType`, `BasedOnValueList`, and `ValueList`.
+- `IPropertyDefAdmin.PropertyDef`.
+- `IPropertyDef.ID`, `Name`, `DataType`, `BasedOnValueList`, `ValueList`, and `ThisIsOwnerPD`.
 - `IObjectClass.ID`, `Name`, `ObjectType`, `Workflow`, and `AssociatedPropertyDefs`.
 - `IAssociatedPropertyDef.PropertyDef` and `Required`.
 - `IWorkflowAdmin.Workflow`, `States`, and `StateTransitions`; `IWorkflow.ID` and `Name`.
@@ -1667,3 +1677,95 @@ These are recommendations and open decisions, not implementation authorization, 
 11. Decide credential handling only after confirming the supported authentication model. Console entry during apply, an external secret source, and authentication requiring no stored password are all unverified; no credential may enter a blueprint, plan, journal, log, audit file, prompt, or repository.
 12. Before the first live spike, answer D55's checks: Is the server hosting `testVault` shared with other work the new logins could affect? Are license seats available? Also determine which required logins and vault users exist through the separately approved plan/check. Before any vault-connected check, Harry must confirm M-Files Admin tools are online; none of these checks was performed here.
 13. **Recorded fallback for the demo:** if user/login provisioning is not proven before the demo freeze, Harry creates the users by hand and says so openly. Any fallback used must be named in the plan and final report; it must not be presented as automated. This is not a prerequisite and does not change D55's limits on bridge operations.
+
+## Structural impact analysis
+
+### Purpose and limits
+
+`scripts\bridge-impact.ps1` answers structural questions from saved discovery files. It does not connect to M-Files. It does not read object data, permissions, add-in settings, VAF data, property-owner relationships, or the effect of a required flag on existing objects. A missing link is not proof that no dependency exists.
+
+The command accepts `-Kind` values `valueList`, `objectType`, `property`, `class`, and `workflow`. It accepts `-Direction` values `uses`, `usedBy`, and `both`. Names must match exactly, including case. The option values are case-insensitive. `-Depth` defaults to unlimited (`-1`); `0` returns no dependency nodes.
+
+### Input schema
+
+The command reads discovery output written under `local\discovery\<run-id>\`. It expects `inventory.json` and `dependencies.json` from the same run.
+
+| File | Required fields | Meaning |
+|---|---|---|
+| `inventory.json` | `schemaVersion`, `runId`, `status`, `capturedAt`, `sections` | Version must be `1.0`. Status must be `complete` or `partial`. `sections` must include `valueLists`, `objectTypes`, `propertyDefs`, `classes`, `workflows`, `userGroups`, and `namedACLs`. Each section says `available` or `unavailable`. |
+| `dependencies.json` | `schemaVersion`, `runId`, `status`, `nodes`, `links` | Version, run ID, and status must agree with the inventory and folder. `nodes` is an array of unique `{ key, kind, name }` records. `links` is an array of `{ relation, from, to, status }` records. A resolved link must point to two existing node keys. An unresolved link may have no target. |
+
+With no `-RunFolder`, the command checks run folders by folder-creation time, newest first. It selects the first inventory with status `complete` or `partial`. It can read more than one candidate inventory to select that run. A malformed candidate fails with `E_INPUT`; the command does not silently skip it. The command reads the dependency map only for the selected run. With `-RunFolder`, the path must identify one GUID-named folder directly under `local\discovery\`. Parent paths and reparse-point directories are refused.
+
+The command checks file types, required fields, matching run identifiers, duplicate node keys, and resolved link targets. It ignores unresolved links during traversal and reports them in the coverage block.
+
+### Questions and traversal
+
+The graph uses only these resolved relation types:
+
+| Relation | From | To |
+|---|---|---|
+| `classUsesProperty` | Class | Property |
+| `propertyUsesValueList` | Property | Value list |
+| `propertyUsesObjectType` | Property | Object type |
+| `classUsesObjectType` | Class | Object type |
+| `classUsesWorkflow` | Class | Workflow |
+| `workflowContainsState` | Workflow | State |
+| `workflowContainsTransition` | Workflow | Transition |
+| `transitionFromState` | Transition | State |
+| `transitionToState` | Transition | State |
+
+`uses` follows each relation from `from` to `to`. `usedBy` follows it in reverse. `both` runs both traversals. The command uses a breadth-first search, stops revisiting a node in the same direction, and does not return the source as a result. `-Depth` limits the number of edges from the source.
+
+| Question | Query | Expected traversal |
+|---|---|---|
+| What uses value list Y? | `-Kind valueList -Name '<VALUE_LIST_NAME>' -Direction usedBy` | Follow the value-list link back to properties, then to classes. For each reached class, report its associated workflow separately and include that workflow in the results. |
+| What is affected if property X is removed? | `-Kind property -Name '<PROPERTY_NAME>' -Direction usedBy` | Follow incoming links to classes. Report workflows associated with those classes separately and in the results. This does not inspect existing objects or permissions. |
+| Which workflow does this class depend on? | `-Kind class -Name '<CLASS_NAME>' -Direction uses` | Follow outgoing links. A linked workflow can lead to its states, transitions, and transition endpoints. A class without a workflow has no workflow result. |
+| What happens when the name is not in this run? | Use a valid `-Kind` and a name that is absent from that kind. | Return `E_NAME_NOT_FOUND` and candidate labels for that kind. If more than one node has the exact name in that kind, return `E_NAME_AMBIGUOUS` and the matching candidates. |
+
+Names resolve within the requested kind. Property definitions appear as kind `property` in answers. The graph key remains in each node label to distinguish same-named nodes; the command input is a name, not a key.
+
+### Output schema
+
+On a successful query, the command creates `impact.json` and `impact.md`. The JSON fields are:
+
+| Field | Shape and meaning |
+|---|---|
+| `schemaVersion` | String `1.0`. |
+| `source` | `{ kind, name, key }` for the matched starting node. |
+| `direction` | `uses`, `usedBy`, or `both`. |
+| `depth` | Integer limit or `null` for unlimited. |
+| `summary` | `structural links found in this run` or `no structural dependency found in this run`. |
+| `counts` | Count for each result kind: value list, object type, property, class, workflow, state, and transition. |
+| `results` | Unique reached nodes, with `node`, `distance`, `direction`, `relation`, `from`, and `to`. |
+| `associatedWorkflows` | Class-to-workflow links added for classes reached by a `usedBy` or `both` query. |
+| `coverage` | Capture identity, completeness, exclusions, unavailable sections, unresolved-link counts, and a caution note. |
+
+Each node label has `kind`, `name`, and `key`. The Markdown file presents the same query, results, associated workflows, and coverage. The console prints the query, summary, counts, capture status, coverage limits, and output folder.
+
+The coverage object contains `runId`, `capturedAt`, `status`, `excluded`, `unavailableSections`, `unresolvedLinks`, `unresolvedOwnerLinks`, and `note`. It lists object data, permissions, add-ins, VAF data, required-flag effects on existing objects, and owner relationships as excluded. It also lists unavailable discovery sections and counts unresolved links and unresolved owner links. The note says that missing data is not evidence of absence.
+
+### Errors
+
+| Code | Meaning |
+|---|---|
+| `E_RUNTIME` | PowerShell 7 or later is required. |
+| `E_RUN_FOLDER` | The run path is invalid, outside the discovery area, or a link or non-directory path. |
+| `E_NO_RUN` | No eligible complete or partial discovery run was found. |
+| `E_INPUT` | An input file is missing, invalid, inconsistent, or cannot be read safely. |
+| `E_NAME_NOT_FOUND` | No exact name match exists for the requested kind. Candidate labels are printed. |
+| `E_NAME_AMBIGUOUS` | More than one exact name match exists for the requested kind. Matching candidates are printed. |
+| `E_IMPACT` | An unexpected command or output error occurred. |
+
+PowerShell parameter validation rejects an unsupported kind, direction, or depth before the command returns a bridge error code.
+
+### Output folder rule
+
+The command creates a new GUID folder under `local\impact\<run-id>\` by using the discovery output-folder guard. The folder and its parent directories must not be links. The command writes only `impact.json` and `impact.md`, and it uses create-new file mode so it does not overwrite an existing file. There is no output-path parameter. The console prints the relative folder.
+
+### Test plan
+
+The offline test uses a synthetic discovery run in a temporary directory. It checks all four questions, both traversal directions, depth limits, associated workflows, partial-run coverage, missing and ambiguous names, cycles, shared class associations, and mismatched input files. It checks that unsafe input and output junctions are refused without writing through them. A static check verifies that `bridge-impact.ps1` and `lib\impact.ps1` contain no vault connector, M-Files COM construction, M-Files API name, or recognized native vault method call.
+
+The `d58-step12a` gate runs the offline regression tests from Steps 4 through 11b and the Step 12a test. It also compares canonical checker and planner output with `wp0-run-2`. It does not connect to a vault or read repository discovery output.

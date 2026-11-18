@@ -250,7 +250,10 @@ foreach ($type in $blueprint['objectTypes']) {
     }
 }
 
+$allTransitionNames = @{}
 foreach ($workflow in $blueprint['workflows']) {
+    $names['states'] = @{}
+    $names['transitions'] = @{}
     $stateIds = @{}
     foreach ($state in $workflow['states']) {
         Add-Item 'states' $state "workflows.$($workflow['name']).states.$($state['name'])"
@@ -262,6 +265,7 @@ foreach ($workflow in $blueprint['workflows']) {
     }
     foreach ($transition in $workflow['transitions']) {
         Add-Item 'transitions' $transition "workflows.$($workflow['name']).transitions.$($transition['name'])"
+        $allTransitionNames[(Get-BridgeNameKey ([string]$transition['name']))] = $true
         foreach ($endpoint in @('from', 'to')) {
             if ($null -eq $transition[$endpoint] -or -not $stateIds.ContainsKey($transition[$endpoint])) {
                 Add-Error 'E_MISSING_DEPENDENCY' "Unknown transition state '$($transition[$endpoint])'." "workflows.$($workflow['name']).transitions.$($transition['name']).$endpoint"
@@ -276,6 +280,7 @@ foreach ($workflow in $blueprint['workflows']) {
     }
 }
 
+$names['transitions'] = $allTransitionNames
 foreach ($workflow in $blueprint['workflows']) {
     if ($workflow -isnot [System.Collections.IDictionary] -or -not $workflow.Contains('entryTransition')) { continue }
     $entryTransition = $workflow['entryTransition']

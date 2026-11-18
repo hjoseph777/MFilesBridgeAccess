@@ -197,11 +197,13 @@ function New-BridgeDiscoveryAdapter($Vault) {
             }
         }.GetNewClosure()
         propertyDefs = {
-            foreach ($property in (Get-DiscoveryCollection ($Vault.PropertyDefOperations.GetPropertyDefs()))) {
+            foreach ($admin in (Get-DiscoveryCollection ($Vault.PropertyDefOperations.GetPropertyDefsAdmin()))) {
+                $property = Get-DiscoveryField $admin 'PropertyDef'
                 $record = New-DiscoveryRecord $property
                 $dataType = Get-DiscoveryDataType (Get-DiscoveryField $property 'DataType')
                 $record['dataType'] = $dataType.name
                 $record['dataTypeNumber'] = $dataType.number
+                $record['isOwnerProperty'] = Get-DiscoveryBoolean (Get-DiscoveryField $property 'ThisIsOwnerPD')
                 $based = Get-DiscoveryBoolean (Get-DiscoveryField $property 'BasedOnValueList')
                 $record['lookupTargetId'] = if ($based) {
                     Get-DiscoveryInteger (Get-DiscoveryField $property 'ValueList')
@@ -311,6 +313,12 @@ function New-BridgeDiscoveryMap($Inventory) {
         }
     }
     foreach ($property in $Inventory.sections.propertyDefs.items) {
+        if ($property.isOwnerProperty) {
+            $links.Add([ordered]@{
+                relation = 'propertyOwnerRelationship'; from = "propertyDef:$($property.id)"
+                to = $null; ownedObjectType = $null; ownerObjectType = $null
+            })
+        }
         if ($null -eq $property.lookupTargetId) { continue }
         $kind = if ($keys.Contains("valueList:$($property.lookupTargetId)")) { 'valueList' }
             elseif ($keys.Contains("objectType:$($property.lookupTargetId)")) { 'objectType' }
@@ -380,7 +388,7 @@ function Test-DiscoveryOutputDirectory([string]$Path) {
 
 function New-DiscoveryOutputFolder(
     [string]$RepositoryRoot,
-    [ValidateSet('discovery', 'discovery-diag')][string]$Area = 'discovery'
+    [ValidateSet('discovery', 'discovery-diag', 'impact')][string]$Area = 'discovery'
 ) {
     try {
         $root = [IO.Path]::GetFullPath($RepositoryRoot)

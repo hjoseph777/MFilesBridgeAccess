@@ -1,0 +1,1 @@
+{"command":"plan","ok":false,"bridgeVersion":"0.1.0","blueprintVersion":"","vault":"","startedAt":"2026-11-17T17:59:07.7684504Z","items":[],"errors":[{"code":"E_SCHEMA","message":"Schema validation failed: The JSON is not valid with the schema: Required properties [\"lookupTarget\"] are not present at '/propertyDefs/0'","where":"blueprint"}],"warnings":[],"auditFolder":""}

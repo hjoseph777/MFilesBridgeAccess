@@ -1,0 +1,128 @@
+{
+  "version": "1.0",
+  "target": { "vaultName": "testVault" },
+  "approval": { "design": true, "approvedBy": "Harry Joseph", "date": "2026-11-15" },
+  "valueLists": [
+    {
+      "name": "Region",
+      "alias": "Acme.Region",
+      "mode": "reuse-or-create",
+      "source": "Extracted",
+      "evidence": "§1.3.4 Table 2 (Region)",
+      "values": [
+        { "name": "APAC", "mode": "reuse-or-create", "source": "Extracted", "evidence": "§1.3.4 Table 2 (Region)" },
+        { "name": "EMEA", "mode": "reuse-or-create", "source": "Extracted", "evidence": "§1.3.4 Table 2 (Region)" },
+        { "name": "AMER", "mode": "reuse-or-create", "source": "Extracted", "evidence": "§1.3.4 Table 2 (Region)" }
+      ]
+    }
+  ],
+  "objectTypes": [
+    { "name": "Customer", "plural": "Customers", "alias": "Acme.Customer", "mode": "reuse-or-create", "source": "Extracted", "evidence": "§1.3.1" },
+    { "name": "Employee", "plural": "Employees", "alias": "Acme.Employee", "mode": "reuse-or-create", "source": "Extracted", "evidence": "§1.3.1" },
+    { "name": "Contact Person", "plural": "Contact Persons", "alias": "Acme.ContactPerson", "mode": "reuse-or-create", "source": "Extracted", "evidence": "§1.3.1" },
+    { "name": "Document", "plural": "Documents", "mode": "reuse", "source": "Designed", "evidence": "Built-in type that holds the two contract classes" }
+  ],
+  "propertyDefs": [
+    { "name": "Contract Number", "alias": "Acme.ContractNumber", "dataType": "Integer", "mode": "reuse-or-create", "source": "Extracted", "evidence": "§1.3.4 Tables 2-3" },
+    { "name": "Subject", "alias": "Acme.Subject", "dataType": "Text", "mode": "reuse-or-create", "source": "Extracted", "evidence": "§1.3.4 Table 2" },
+    { "name": "Contract Value", "alias": "Acme.ContractValue", "dataType": "Floating", "mode": "reuse-or-create", "source": "Extracted", "evidence": "§1.3.4 Table 2" },
+    { "name": "Description", "alias": "Acme.Description", "dataType": "MultiLineText", "mode": "reuse-or-create", "source": "Extracted", "evidence": "§1.3.4 Tables 2-3" },
+    { "name": "Document Date", "alias": "Acme.DocumentDate", "dataType": "Date", "mode": "reuse-or-create", "source": "Extracted", "evidence": "§1.3.4 Tables 2-3" },
+    { "name": "Effective Date", "alias": "Acme.EffectiveDate", "dataType": "Date", "mode": "reuse-or-create", "source": "Extracted", "evidence": "§1.3.4 Tables 2-3" },
+    { "name": "Expiration Date", "alias": "Acme.ExpirationDate", "dataType": "Date", "mode": "reuse-or-create", "source": "Extracted", "evidence": "§1.3.4 Table 2" },
+    { "name": "Contract Owner", "alias": "Acme.ContractOwner", "dataType": "Lookup", "lookupTarget": { "kind": "objectType", "name": "Employee" }, "mode": "reuse-or-create", "source": "Extracted", "evidence": "§1.3.4 Table 2" },
+    { "name": "Signer", "alias": "Acme.Signer", "dataType": "Lookup", "lookupTarget": { "kind": "objectType", "name": "Employee" }, "mode": "reuse-or-create", "source": "Extracted", "evidence": "§1.3.4 Table 2" },
+    { "name": "External Signer", "alias": "Acme.ExternalSigner", "dataType": "Lookup", "lookupTarget": { "kind": "objectType", "name": "Contact Person" }, "mode": "reuse-or-create", "source": "Extracted", "evidence": "§1.3.4 Table 2" },
+    { "name": "Reviewers", "alias": "Acme.Reviewers", "dataType": "MultiSelectLookup", "lookupTarget": { "kind": "objectType", "name": "Employee" }, "mode": "reuse-or-create", "source": "Extracted", "evidence": "§1.3.4 Tables 2-3" },
+    { "name": "Region", "alias": "Acme.ContractRegion", "dataType": "Lookup", "lookupTarget": { "kind": "valueList", "name": "Region" }, "mode": "reuse-or-create", "source": "Extracted", "evidence": "§1.3.4 Table 2" }
+  ],
+  "workflows": [
+    {
+      "name": "Service Agreement Workflow",
+      "source": "Designed",
+      "evidence": "State list approved by Harry Joseph, 2026-11-15",
+      "states": [
+        { "id": "draft", "name": "Draft", "x": 0, "y": 0, "source": "Designed" },
+        { "id": "review", "name": "In review", "x": 200, "y": 0, "source": "Designed" },
+        { "id": "signedInternal", "name": "Signed internally", "x": 400, "y": 0, "source": "Designed" },
+        { "id": "signedCustomer", "name": "Signed by customer", "x": 600, "y": 0, "source": "Designed" },
+        { "id": "discarded", "name": "Discarded", "x": 300, "y": 160, "source": "Designed" }
+      ],
+      "transitions": [
+        { "from": "draft", "to": "review", "name": "Send for review", "source": "Designed" },
+        { "from": "review", "to": "draft", "name": "Return to draft", "source": "Designed" },
+        { "from": "review", "to": "signedInternal", "name": "Sign internally", "source": "Designed" },
+        { "from": "signedInternal", "to": "signedCustomer", "name": "Mark signed by customer", "source": "Designed" },
+        { "from": "draft", "to": "discarded", "name": "Discard from draft", "source": "Designed" },
+        { "from": "review", "to": "discarded", "name": "Discard from review", "source": "Designed" },
+        { "from": "signedInternal", "to": "discarded", "name": "Discard after internal signing", "source": "Designed" },
+        { "from": "discarded", "to": "draft", "name": "Return to drafting", "source": "Designed" }
+      ]
+    },
+    {
+      "name": "NDA Workflow",
+      "source": "Designed",
+      "evidence": "State list approved by Harry Joseph, 2026-11-15",
+      "states": [
+        { "id": "draft", "name": "Draft", "x": 0, "y": 0, "source": "Designed" },
+        { "id": "review", "name": "In review", "x": 200, "y": 0, "source": "Designed" },
+        { "id": "signedInternal", "name": "Signed internally", "x": 400, "y": 0, "source": "Designed" },
+        { "id": "discarded", "name": "Discarded", "x": 300, "y": 160, "source": "Designed" }
+      ],
+      "transitions": [
+        { "from": "draft", "to": "review", "name": "Send for review", "source": "Designed" },
+        { "from": "review", "to": "draft", "name": "Return to draft", "source": "Designed" },
+        { "from": "review", "to": "signedInternal", "name": "Sign internally", "source": "Designed" },
+        { "from": "draft", "to": "discarded", "name": "Discard from draft", "source": "Designed" },
+        { "from": "review", "to": "discarded", "name": "Discard from review", "source": "Designed" },
+        { "from": "discarded", "to": "draft", "name": "Return to drafting", "source": "Designed" }
+      ]
+    }
+  ],
+  "classes": [
+    {
+      "name": "Service Agreement",
+      "alias": "Acme.ServiceAgreement",
+      "objectType": "Document",
+      "mode": "reuse-or-create",
+      "properties": [
+        { "name": "Contract Number", "required": true },
+        { "name": "Customer", "required": true },
+        { "name": "Subject", "required": true },
+        { "name": "Contract Owner", "required": true },
+        { "name": "Reviewers", "required": true },
+        { "name": "Signer", "required": true },
+        { "name": "External Signer", "required": true },
+        { "name": "Contract Value", "required": true },
+        { "name": "Document Date", "required": true },
+        { "name": "Region", "required": false },
+        { "name": "Description", "required": false },
+        { "name": "Effective Date", "required": false },
+        { "name": "Expiration Date", "required": false }
+      ],
+      "workflow": "Service Agreement Workflow",
+      "workflowMode": "forced",
+      "source": "Derived",
+      "evidence": "§1.1, §1.3.2"
+    },
+    {
+      "name": "Non-Disclosure Agreement",
+      "alias": "Acme.NDA",
+      "objectType": "Document",
+      "mode": "reuse-or-create",
+      "properties": [
+        { "name": "Contract Number", "required": true },
+        { "name": "Customer", "required": true },
+        { "name": "Employee", "required": true },
+        { "name": "Reviewers", "required": true },
+        { "name": "Document Date", "required": true },
+        { "name": "Description", "required": false },
+        { "name": "Effective Date", "required": false }
+      ],
+      "workflow": "NDA Workflow",
+      "workflowMode": "forced",
+      "source": "Derived",
+      "evidence": "§1.1, §1.3.2"
+    }
+  ]
+}

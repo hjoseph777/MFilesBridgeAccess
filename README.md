@@ -23,6 +23,20 @@ Every `-Apply` run writes an audit folder under `rollback/`: `<timestamp>_create
 
 **Known issue:** `uix/workflow-canvas/sample-workflow.json` fails validation. Four of its transitions are `"automatic": true` with no `"condition"`, so the script stops with `Invalid spec` (exit 1) before connecting. The file is intentionally left unedited (see ARCHITECTURE.md section 4).
 
+## Offline structural impact
+
+`bridge-impact.ps1` reads saved discovery schema 1.0 files. It does not connect to a vault. It writes `impact.json` and `impact.md` in a new `local\impact\<guid>\` folder. This capability has only synthetic offline test evidence.
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-impact.ps1 -Kind property -Name ZZ_SPIKE_Prop_ReviewOnly
+```
+
+`-Kind` accepts `valueList`, `objectType`, `property`, `class`, or `workflow`. `-Name` must match exactly. `-RunFolder` can select a direct run folder under `local\discovery\`; without it, the command selects the newest eligible folder by creation time. It may inspect candidate inventories to find a complete or partial run. Invalid files or links are refused.
+
+`-Direction uses` follows recorded links forward; `usedBy` follows them backward; `both` performs both searches separately. For affected classes, `usedBy` and `both` also show their associated workflows as context, not as direct dependency links. `-Depth` limits the number of links; omit it for unlimited, cycle-safe traversal.
+
+Every answer states its capture time, run status, and coverage limits. Object data, permissions, add-ins, VAF, effects of required flags on existing objects, and owner relationships are outside this analysis. Unavailable reads and unresolved links can hide dependencies. An empty result is not proof that a removal is safe.
+
 # mcpServers CONFIGURATION
 
 "mcpServers": {

@@ -1,0 +1,61 @@
+{
+  "version": "1.0",
+  "target": { "vaultName": "testVault" },
+  "approval": { "design": true, "approvedBy": "Harry", "date": "2026-11-18" },
+  "valueLists": [],
+  "objectTypes": [
+    { "name": "ZZ_SPIKE_Item", "plural": "ZZ_SPIKE_Items", "alias": "ZZ_SPIKE.Item", "mode": "create", "source": "Designed" }
+  ],
+  "propertyDefs": [
+    { "name": "ZZ_SPIKE_Prop_ReviewOnly", "alias": "ZZ_SPIKE.PropReviewOnly", "mode": "create", "dataType": "Text", "source": "Designed" }
+  ],
+  "workflows": [
+    {
+      "name": "ZZ_SPIKE_WF_Review",
+      "mode": "create",
+      "source": "Designed",
+      "states": [
+        { "id": "review-draft", "name": "ZZ_SPIKE_Draft", "x": 0, "y": 0, "source": "Designed" },
+        { "id": "review-in-review", "name": "ZZ_SPIKE_In review", "x": 200, "y": 0, "source": "Designed" },
+        { "id": "review-done", "name": "ZZ_SPIKE_Done", "x": 400, "y": 0, "source": "Designed" }
+      ],
+      "transitions": [
+        { "from": "review-draft", "to": "review-in-review", "name": "ZZ_SPIKE_Submit", "automatic": false, "source": "Designed" },
+        { "from": "review-in-review", "to": "review-done", "name": "ZZ_SPIKE_Complete", "automatic": false, "source": "Designed" }
+      ]
+    },
+    {
+      "name": "ZZ_SPIKE_WF_Approval",
+      "mode": "create",
+      "source": "Designed",
+      "states": [
+        { "id": "approval-draft", "name": "ZZ_SPIKE_Draft", "x": 0, "y": 0, "source": "Designed" },
+        { "id": "approval-submitted", "name": "ZZ_SPIKE_Submitted", "x": 200, "y": 0, "source": "Designed" },
+        { "id": "approval-approved", "name": "ZZ_SPIKE_Approved", "x": 400, "y": 0, "source": "Designed" },
+        { "id": "approval-rejected", "name": "ZZ_SPIKE_Rejected", "x": 400, "y": 200, "source": "Designed" }
+      ],
+      "transitions": [
+        { "from": "approval-draft", "to": "approval-submitted", "name": "ZZ_SPIKE_Submit", "automatic": false, "source": "Designed" },
+        { "from": "approval-submitted", "to": "approval-approved", "name": "ZZ_SPIKE_Approve", "automatic": false, "source": "Designed" },
+        { "from": "approval-submitted", "to": "approval-rejected", "name": "ZZ_SPIKE_Reject", "automatic": false, "source": "Designed" }
+      ]
+    }
+  ],
+  "classes": [
+    {
+      "name": "ZZ_SPIKE_Class_Review", "alias": "ZZ_SPIKE.ClassReview", "mode": "create",
+      "objectType": "ZZ_SPIKE_Item", "properties": [{ "name": "ZZ_SPIKE_Prop_ReviewOnly", "required": false }],
+      "workflow": "ZZ_SPIKE_WF_Review", "workflowMode": "forced", "source": "Designed"
+    },
+    {
+      "name": "ZZ_SPIKE_Class_Approval", "alias": "ZZ_SPIKE.ClassApproval", "mode": "create",
+      "objectType": "ZZ_SPIKE_Item", "properties": [],
+      "workflow": "ZZ_SPIKE_WF_Approval", "workflowMode": "forced", "source": "Designed"
+    },
+    {
+      "name": "ZZ_SPIKE_Class_Plain", "alias": "ZZ_SPIKE.ClassPlain", "mode": "create",
+      "objectType": "ZZ_SPIKE_Item", "properties": [],
+      "workflow": null, "workflowMode": "default", "source": "Designed"
+    }
+  ]
+}

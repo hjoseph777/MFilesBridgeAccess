@@ -20,17 +20,19 @@ pattern checks month and day ranges, not calendar validity. A test fixture is no
 an approved demo design. Derived and Designed designs require Harry's
 approval before producing a demo blueprint.
 
-Names must be unique within a kind, ignoring case and surrounding whitespace;
-aliases must be unique within a kind, ignoring case. State IDs
-must be unique within a workflow. Lookup targets must resolve unambiguously
+Names must be unique within a kind, ignoring case and surrounding whitespace.
+Ordinary state and transition names must be unique within their workflow,
+but may be shared by different workflows. Aliases must be unique within a
+kind, ignoring case. State IDs must be unique within a workflow.
+Lookup targets must resolve unambiguously
 to a declared item of the specified kind. Unsupported data types require
 scoping. `required` on a class association defaults to false.
 Schema validation runs before dependency checks: a null transition `from` or
 `to` returns `E_SCHEMA`; an unknown non-null state returns
 `E_MISSING_DEPENDENCY`. An entry transition is represented separately by the
 optional workflow-level `entryTransition` object with exactly `name` and `to`
-fields. `to` names a state in that workflow; transition names remain unique
-within the whole blueprint. Malformed entry objects, duplicate names, or an
+fields. `to` names a state in that workflow; entry-transition names remain
+unique against all transition names in the blueprint. Malformed entry objects, duplicate names, or an
 unknown target return `E_ENTRY_TRANSITION_INVALID`. The field is manual-only;
 it has no alias or automatic-mode property. The API's no-state value is an
 unverified candidate, and entry-transition apply remains guarded closed.

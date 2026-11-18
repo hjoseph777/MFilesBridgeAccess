@@ -66,7 +66,13 @@ namespace DiscoveryFake {
         public Property() : base(53,"ZZ_SPIKE_Category") {}
         public string DataType { get { return Audit.Read("Property.DataType", "MFDatatypeLookup"); } }
         public bool BasedOnValueList { get { return Audit.Read("Property.BasedOnValueList", true); } }
+        public bool ThisIsOwnerPD { get { return Audit.Read("Property.ThisIsOwnerPD", false); } }
         public int ValueList { get { return Audit.Read("Property.ValueList", 51); } }
+    }
+    public class PropertyAdmin {
+        private Property value;
+        public PropertyAdmin(Property property) { value = property; }
+        public Property PropertyDef { get { return Audit.Read("PropertyAdmin.PropertyDef", value); } }
     }
     public class Association {
         public int PropertyDef { get { return Audit.Read("Association.PropertyDef", 53); } }
@@ -119,8 +125,8 @@ namespace DiscoveryFake {
             if (id != 51 || !update || refresh != 0) throw new Exception(Audit.Forbidden("RefreshOrWrongList"));
             return Audit.Read("GetValueListItems",new CountOnly(3));
         }
-        public Rows<Property> GetPropertyDefs() {
-            return Audit.Read("GetPropertyDefs",new Rows<Property>(Property));
+        public Rows<PropertyAdmin> GetPropertyDefsAdmin() {
+            return Audit.Read("GetPropertyDefsAdmin",new Rows<PropertyAdmin>(new PropertyAdmin(Property)));
         }
         public Rows<Class> GetAllObjectClasses() {
             return Audit.Read("GetAllObjectClasses",new Rows<Class>(new Class()));
@@ -195,15 +201,15 @@ Assert-Test 'question 3 finds workflow states and transition endpoints' (
 $allowed = @(
     'Vault.Name','Vault.ValueListOperations','Vault.ValueListItemOperations','Vault.ObjectTypeOperations',
     'Vault.PropertyDefOperations','Vault.ClassOperations','Vault.WorkflowOperations','Vault.UserGroupOperations',
-    'Vault.NamedACLOperations','GetValueLists','GetValueListItems','GetObjectTypes','GetPropertyDefs',
+    'Vault.NamedACLOperations','GetValueLists','GetValueListItems','GetObjectTypes','GetPropertyDefsAdmin',
     'GetAllObjectClasses','GetWorkflowsAdmin','GetUserGroups','GetNamedACLs','Rows.GetEnumerator',
     'Named.ID','Named.Name','ObjType.NameSingular','ObjType.RealObjectType','CountOnly.Count',
-    'Property.DataType','Property.BasedOnValueList','Property.ValueList','Class.ObjectType','Class.Workflow',
+    'PropertyAdmin.PropertyDef','Property.ThisIsOwnerPD','Property.DataType','Property.BasedOnValueList','Property.ValueList','Class.ObjectType','Class.Workflow',
     'Class.AssociatedPropertyDefs','Association.PropertyDef','Association.Required','Workflow.Workflow',
     'Workflow.States','Workflow.StateTransitions','Transition.FromState','Transition.ToState','Group.Members'
 )
 Assert-Test 'real adapter wrapper calls only allowlisted native surfaces' (@($calls | Where-Object { $_ -notin $allowed }).Count -eq 0)
-foreach ($method in 'GetValueLists','GetValueListItems','GetObjectTypes','GetPropertyDefs','GetAllObjectClasses',
+foreach ($method in 'GetValueLists','GetValueListItems','GetObjectTypes','GetPropertyDefsAdmin','GetAllObjectClasses',
     'GetWorkflowsAdmin','GetUserGroups','GetNamedACLs') {
     Assert-Test "$method is exercised on the real wrapper" ($method -in $calls)
 }
@@ -218,7 +224,7 @@ $shapes = @(
 )
 foreach ($failure in $shapes) {
     $vault = New-Fixture
-    [DiscoveryFake.Audit]::Fail = 'GetPropertyDefs'
+    [DiscoveryFake.Audit]::Fail = 'GetPropertyDefsAdmin'
     [DiscoveryFake.Audit]::Failure = $failure
     $partial = Get-BridgeDiscoveryInventory (New-BridgeDiscoveryAdapter $vault)
     Assert-Test 'Not found shape marks only the failed section unavailable' (
@@ -334,7 +340,7 @@ try {
         $saved.runId -eq $savedMap.runId -and $savedMap.nodes.Count -eq 10 -and
         $saved.sections.propertyDefs.items[0].name -eq '[redacted]')
 
-    [DiscoveryFake.Audit]::Fail = 'GetPropertyDefs'
+    [DiscoveryFake.Audit]::Fail = 'GetPropertyDefsAdmin'
     [DiscoveryFake.Audit]::Failure = $shapes[2]
     $lines = @(. ([scriptblock]::Create($entry)))
     $relative = @($lines | Where-Object { $_ -like 'folder: *' })[0].Substring(8)

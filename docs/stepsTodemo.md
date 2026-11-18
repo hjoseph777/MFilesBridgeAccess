@@ -776,3 +776,134 @@ Level 4 for slice 1 stands on: two live runs with identical results, graph total
 | Commit | e2e4c62 "Complete D58 demo provisioning and read-only discovery diagnostics" (Harry, via VS Code AI). 54 changed paths remain in git status. Harry to review. |
 | Bridge writes | Harry reports BRIDGE_WRITES_ENABLED set back to 0. Not verified by Claude (a check needs a connection and Admin online). |
 | Left in testVault | ZZ_SPIKE_ objects only: two disabled users and logins (Jordan, Casey), one detached disabled user, one empty group. Unchanged tonight. |
+
+## Plan for 2026-11-18 (Claude, 2026-11-18 08:05, read from the clock)
+
+Agreed with Harry (08:05). The workflow test extends the validation of discovery slice 1. It is not a new slice. A new slice needs new reads (add-ins, VAF) and a PRD change first.
+
+| Order | Step | Notes |
+|---|---|---|
+| 1 | Step 11a (Copilot, offline): fix the diagnostic output root; read the admin property view (95) and add owner links | Harry runs discovery once after the gate check |
+| 2 | Step 11b (Copilot, offline): ZZ_SPIKE_ blueprint with two workflows (3 states and 2 transitions; 4 states and 3 transitions with a reject path; one shared state name), three classes (one per workflow, one with none), one extra property used only by the first workflow's class (nice-to-have) | No entry transition (level 2, unproven) |
+| 3 | Live cycle (Harry, with writes on): check, plan, approval, apply, readback, discovery, second plan (Skip), rollback, readback. Writes off afterwards | Rollback of workflows is proven (rehearsal 1, plan 9578a9da) |
+| 4 | Claude tests on the real output: classes per workflow; states and transitions per workflow (shared name must resolve to two state IDs); transition endpoints; property to class to workflow trace | Risk: first live contact with the workflow COM shape and the "no state" value |
+| 5 | Later: impact analysis (value list to property to class to workflow to group), add-in and VAF inventory (PRD change first), AI-assisted vault reuse | Not before the workflow test passes |
+
+Step 11a (2026-11-18): offline gate passed; diagnostic root and admin property view changed; owner endpoints remain unresolved. Live result and count 95 are not verified. Maturity is unchanged.
+
+## Status update (Claude, 2026-11-18 08:39, read from the clock): step 11a offline result
+
+Result: the diagnostic root fix and the admin-view change are built offline. Live check pending.
+
+| Item | Status |
+|---|---|
+| Gate folder d58-step11a-gate against wp0-run-2 (Claude, by diff) | Checker 22 of 22, planner 20 of 20, zero differences |
+| Copilot report | 12 new checks. Suites 10a to 10e pass (72, 65, 69, 49, 66). Earlier suites pass. |
+| Diagnostic root | Fixed (two parents from scripts\spikes). Tested with the real expression text and the real script directory. The real entry did not run. |
+| Property section | Reads the admin view (expected 95). Adds isOwnerProperty. Existing fields and count keys kept. |
+| Owner links | One unresolved relation per owner property (7). Endpoints are not guessed. The run status will show partial because of unresolved links. This is by design, not a failure. |
+| Existing tests edited | 10a, 10b, 10d, 10e: fixtures, allowlist, one renamed assertion, and a console harness change in 10e. More than assertions, as Copilot says. Harry allowed it after the blocker. Claude accepts it: the checks for the old rule moved to the admin view, no check was weakened (not line-by-line verified). |
+| Idea for the owner endpoints | The owner relationship probably lives on the object type (owner type), not on the property. A later step can read it from the object types. Not verified: reflection of the object type members is needed first. |
+
+Next (Harry): confirm M-Files Admin is online, run once: pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault. Expected propertyDefs 95; unresolvedLinks 7; status partial. Paste the printed lines only.
+
+## Status update (Claude, 2026-11-18 08:40, read from the clock): step 11a live result
+
+Result: the admin-view change works live. Run 332ae48c (Harry, 08:40): propertyDefs 95 (matches vault_status), 127 nodes, 176 links, status partial, 0 unavailable reads, 18 unresolved links.
+
+| Check (Claude, on the real files) | Result |
+|---|---|
+| Property count | 95. Matches the admin view and vault_status. |
+| Node and link arithmetic | 120 + 7 = 127 nodes. 151 + 7 new property-to-object-type links + 18 unresolved owner relations = 176 links. Both confirmed by script. |
+| Owner properties | 18 in total, not 7: 11 for value lists (already in the basic view) and 7 for object types (admin view only). One owner property per value list and per object type. Expected unresolved count was wrong (7). The correct count is 18. |
+| Owner endpoints | Still unresolved, by design. The owner relationship probably lives on the object type or value list (owner type), not on the property. A later step reads it. |
+| Diagnostic output path | Not live-verified. The first lines Harry pasted repeated the 2026-11-17 run (same folder id), and no local\discovery-diag folder exists. Harry should run the diagnostic once more (read-only). |
+| Earlier runs unchanged | Class-to-property (97), property-to-value-list (34), class-to-object-type (7) links all unchanged and resolved. |
+
+Next: step 11b (Copilot, offline): the ZZ_SPIKE_ two-workflow blueprint.
+
+Step 11b (2026-11-18): blueprint and workflow-scoped checker change pass the offline gate; live plan, apply, discovery and rollback are not verified. Maturity is unchanged.
+
+## Status update (Claude, 2026-11-18 09:11, read from the clock): step 11b offline result
+
+Result: the two-workflow test blueprint is built and passes the offline check. Nothing has run against the vault. Plan, approval and apply are next.
+
+| Item | Status |
+|---|---|
+| Gate folders d58-step11b-gate and d58-step11b-gate-2 against wp0-run-2 (Claude, by diff) | Checker 22 of 22, planner 20 of 20, zero differences, both folders |
+| Blueprint | blueprints\spikes\workflow-two.json: one new object type ZZ_SPIKE_Item, two workflows (3 states and 2 transitions; 4 states and 3 transitions with a branch at Submitted), three classes (Review forced to the first workflow, Approval forced to the second, Plain with none), one text property used only by the Review class. State ZZ_SPIKE_Draft and transition ZZ_SPIKE_Submit appear in both workflows. No entry transition, users, groups or permissions. |
+| Offline check | 19 items, 0 errors, 0 warnings. New test: 26 checks. |
+| PRD | D52 extended (Harry, 2026-11-18, one append) for Step 11b on testVault only |
+| Checker change | The name uniqueness rule for states and transitions is now per workflow (needed for the shared names). Duplicates inside one workflow still fail. Entry-transition names keep the old rule. Copilot reports that Harry approved the change. Claude did not see the approval. Canonical checker output is unchanged (22 of 22). |
+| Rollback limit (Copilot) | The workflow child guard compares child IDs with the journal without checking the workflow ID. A foreign child with a matching ID in another workflow could be missed. Claude's view: for tonight's cycle this cannot occur, because testVault has 0 workflows, so the only workflows are ours. The plan fingerprint covers inventory, so a new workflow before apply would invalidate the plan. State and transition IDs are probably vault-wide (states are items of one value list), which is Not verified. Harden the guard in a later step. |
+| Object type | ZZ_SPIKE_Item is created new. Rollback of created object types is proven (rehearsal 1). |
+
+Next: Harry confirms M-Files Admin is online. Claude runs the read-only bridge_plan on workflow-two.json and checks that the plan shows the expected creations (1 object type, 1 property, 2 workflows, 7 states, 5 transitions, 3 classes) and no write to anything else. Then Harry does the approval and apply with bridge writes on.
+
+## Status update (Claude, 2026-11-18 09:13, read from the clock): read-only plan of the two-workflow blueprint
+
+Result: the plan matches the design. Nothing has been written. Harry confirmed M-Files Admin online at 09:12.
+
+| Item | Status |
+|---|---|
+| Plan ID | b9385b77-bd0a-4d90-be18-2030afdebffc (blueprint workflow-two.json, testVault) |
+| Summary | create 19, reuse 0, implicit 2, conflict 0, errors 0, warnings 0 |
+| Created items | 1 object type, 1 property, 2 workflows, 7 states, 5 transitions, 3 classes. Implicit: the property and the class that M-Files creates with the new object type. |
+| Shared names | ZZ_SPIKE_Draft and ZZ_SPIKE_Submit appear in both workflows under different keys (workflow/state), as designed |
+| Vault before apply (vault_status) | 18 value lists, 7 object types, 95 properties, 7 classes, 0 workflows, metadata version 487 |
+| Expected after apply (Not verified) | 19 / 8 / 97 / 11 / 2. The apply readback will show the real values. |
+
+Next (Harry, console): approval, then apply, then discovery. Then Claude reads the output and runs readback.
+
+## Status update (Claude, 2026-11-18 09:16, read from the clock): two-workflow cycle applied, workflow discovery proven live
+
+Result: apply passed, readback 22 of 22 match, and read-only discovery answers the workflow questions correctly on real data. Rollback is next.
+
+| Check | Result |
+|---|---|
+| Apply (Harry, plan b9385b77, M-Files 26.10) | ok. Counts 18/7/95/7/0 (v487) to 19/8/98/11/2 (v507). 19 created, 2 implicit. Expected properties was 97. The real value is 98: M-Files also made an owner property for the new object type. Claude's estimate was one short. |
+| Readback (Claude, bridge_readback, read-only) | 22 of 22 match, journal complete |
+| Discovery run e6c94d86 (Harry) | complete inventory, 0 unavailable reads, status partial only because of 19 unresolved owner links (18 old plus 1 new). 149 nodes, 256 links. |
+| Question 1: classes per workflow | Review workflow has only the Review class. Approval workflow has only the Approval class. The Plain class is linked to no workflow. Pass. |
+| Question 2: states and transitions per workflow | Review: 3 states, 2 transitions. Approval: 4 states, 3 transitions. Pass. The shared ZZ_SPIKE_Draft resolves to two different states (IDs 124 and 127, graph keys workflow:108:state:124 and workflow:109:state:127). Pass. |
+| Question 3: transition endpoints | All 5 from and to states match the blueprint (for example Submitted leads to both Approved and Rejected). The same name Submit in the two workflows has different endpoints. Pass. |
+| Property trace | The review-only property is used by the Review class only. Property to class to workflow answers "why does this property appear in this workflow". Pass. |
+| Graph against inventory | The graph counts equal the inventory (7 states, 5 transitions, 2 class-to-workflow links). Confirmed by script. |
+| Observation | State IDs 124 to 130 and transition IDs 24 to 28 run in one sequence across both workflows. This supports vault-wide unique child IDs. Not proven. |
+| Second plan (Claude, read-only), id f19a1872 | create 0, no new objects would be created. The 7 object-level items show E_DUPLICATE "item already exists" (refuse). The 12 states and transitions show reuse. A re-plan of a create blueprint is refused, not skipped. Do not apply this plan. The proven Skip behaviour is for provisioning blueprints. |
+| Left in vault now | ZZ_SPIKE_Item, ZZ_SPIKE_Prop_ReviewOnly, 2 workflows, 3 classes (plus the implicit items). Remove by rollback. |
+
+Next (Harry): optional look in M-Files Admin (workflows and classes). Then rollback approval, rollback, and a second discovery run to show workflows back at 0.
+
+## Status update (Claude, 2026-11-18 09:19, read from the clock): two-workflow cycle complete, rollback proven
+
+Result: the full loop passed on real data: plan, approval, apply, readback, discovery, rollback, discovery. testVault is back at its pre-cycle state. Recommended: discovery slice 1 level 4 now covers workflows, states and transitions live. Harry decides.
+
+| Check | Result |
+|---|---|
+| Rollback (Harry, plan b9385b77, M-Files 26.10) | ok. 19 items removed: 3 classes, 2 workflows with their 12 states and transitions, 1 property, 1 object type. The 3 implicit items went with the object type. |
+| Counts | 19/8/98/11/2 (v507) back to 18/7/95/7/0 (v517). countsCheck match=True, delta none. The metadata version went up by 10 (workflows and states are not reused IDs). |
+| Observations | Workflow children gone after workflow removal (7 and 5, 0 still found). Implicit items removed with the parent object type. Shared state and transition names caused no problem in rollback. |
+| Warning W_OBJECTS_NOT_CHECKED (3 classes) | No API member reports objects per class. Removal relies on the server refusing a class in use. No objects existed in these classes. Known limit, not a defect of this cycle. |
+| Discovery after rollback, run 1720678c (Harry) | Complete, 0 unavailable reads. Counts 11/7/95/7/0/3/4, 127 nodes, 176 links, 18 unresolved. |
+| Pre-apply against post-rollback discovery (Claude, by script) | Inventory, nodes and links identical to run 332ae48c. No ZZ_SPIKE_ workflow, class, object type or property left. |
+| Left in vault | ZZ_SPIKE_ users and logins from provisioning (disabled) and the empty group ZZ_SPIKE_Reviewers. Unchanged. |
+
+Not verified: Admin visual check of workflows while they existed; the rollback guard case with foreign children (cannot occur in this vault); whether discovery should read the workflow "no state" start value (no entry transition was used).
+Housekeeping: Harry turns bridge writes off. Nothing from this cycle is committed yet.
+
+## Status update (Claude, 2026-11-18 12:46, read from the host clock): Step 12a offline impact package passed; checker 22/22 and planner 20/20 are identical to wp0-run-2; all package tests passed, including 27 Step 12a checks.
+
+## Status update (Claude, 2026-11-18 13:32, read from the clock): step 12a impact analysis built offline
+
+Result: the offline impact command (scripts\bridge-impact.ps1) is built and passes its synthetic tests. It has not run on real discovery files. Maturity of impact analysis: level 2 (offline fixtures). Harry decides.
+
+| Item | Status |
+|---|---|
+| Gate folders d58-step12a-gate and d58-step12a-gate-2 against wp0-run-2 (Claude, by diff) | Checker 22 of 22, planner 20 of 20, zero differences, both folders |
+| Copilot report | 27 synthetic checks, steps 4 to 11b pass. Test renamed to test-d58-step12a.ps1. Static test: no connection or native call in the two impact files (Claude also grepped: 0 references). |
+| What it does | Reads one saved discovery run under local\discovery\. Answers structural questions by name: what uses a value list, what is affected if a property is removed, which workflow a class depends on, which workflows depend on an object type. Every answer carries a coverage block (not covered: object data, permissions, add-ins, VAF, required-flag effects, unresolved owner links). Never says "safe to remove". |
+| Deviations (Copilot) | Two gate runs kept. Symlink test skipped (junctions tested). Copilot also changed the test file name inside six earlier PROGRESS.md entries to match the rename. Claude accepts this as a path correction. |
+| No connection | The command reads files only. No Admin check needed. |
+
+Next (Harry): run four read-only commands on the newest saved run, paste back the printed lines. Claude then compares the answers with the real discovery files under local\discovery\ and local\impact\.

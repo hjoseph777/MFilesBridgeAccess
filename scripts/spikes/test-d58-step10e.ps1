@@ -257,7 +257,7 @@ try {
         $errors.Count -eq 0 -and ($ast.ParamBlock.Parameters.Name.VariablePath.UserPath -join ',') -ceq 'VaultName')
     $guard = @($ast.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.IfStatementAst] })[0]
     $entry = $guard.Clauses[0].Item2.Statements[0].Extent.Text.
-        Replace('-RepositoryRoot (Split-Path -Parent $PSScriptRoot)', '-RepositoryRoot $script:tempRoot').
+        Replace('-RepositoryRoot (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))', '-RepositoryRoot $script:tempRoot').
         Replace('exit 0', '$script:diagnosticExit = 0').Replace('exit 1', '$script:diagnosticExit = 1')
     $script:fixtureVault = New-Fixture
     $originalConnect = ${function:Connect-BridgeVault}

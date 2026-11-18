@@ -113,7 +113,7 @@ try {
     Assert-Test 'adapter failure stops before metadata reads' ($script:nameReads -eq 2)
 
     $readSections = [ordered]@{
-        GetValueLists = 'valueLists'; GetObjectTypes = 'objectTypes'; GetPropertyDefs = 'propertyDefs'
+        GetValueLists = 'valueLists'; GetObjectTypes = 'objectTypes'; GetPropertyDefsAdmin = 'propertyDefs'
         GetAllObjectClasses = 'classes'; GetWorkflowsAdmin = 'workflows'
         GetUserGroups = 'userGroups'; GetNamedACLs = 'namedACLs'
     }

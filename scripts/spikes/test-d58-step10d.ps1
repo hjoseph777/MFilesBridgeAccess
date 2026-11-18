@@ -50,6 +50,7 @@ $script:properties.Add([pscustomobject]@{
 $script:properties.Add([pscustomobject]@{
     ID = $id++; Name = $script:demoValue; DataType = 1; BasedOnValueList = $false
 })
+foreach ($property in $script:properties) { $property | Add-Member NoteProperty ThisIsOwnerPD $false }
 foreach ($word in 'or', 'by', 'to', 'of', 'in') {
     $script:acls.Add([pscustomobject]@{ ID = $id++; Name = "ZZ_SPIKE_Name $word title" })
 }
@@ -57,7 +58,10 @@ $script:acls.Add([pscustomobject]@{ ID = $id++; Name = $script:demoValue })
 
 $ops = [pscustomobject]@{}
 $script:calls = [Collections.Generic.List[string]]::new()
-$ops | Add-Member ScriptMethod GetPropertyDefs { $script:calls.Add('GetPropertyDefs'); return ,$script:properties.ToArray() }
+$ops | Add-Member ScriptMethod GetPropertyDefsAdmin {
+    $script:calls.Add('GetPropertyDefsAdmin')
+    return ,@($script:properties | ForEach-Object { [pscustomobject]@{ PropertyDef = $_ } })
+}
 $ops | Add-Member ScriptMethod GetNamedACLs { $script:calls.Add('GetNamedACLs'); return ,$script:acls.ToArray() }
 $ops | Add-Member ScriptMethod GetValueLists { return ,@() }
 $ops | Add-Member ScriptMethod GetObjectTypes { return ,@() }
@@ -72,8 +76,8 @@ $vault = [pscustomobject]@{
 $inventory = Get-BridgeDiscoveryInventory (New-BridgeDiscoveryAdapter $vault)
 Assert-Test 'real adapter keeps every section available with fake native operations' (
     @($inventory.sections.Values | Where-Object status -eq 'available').Count -eq 7)
-Assert-Test 'real adapter reads the unchanged property enumeration once' (
-    @($script:calls | Where-Object { $_ -ceq 'GetPropertyDefs' }).Count -eq 1)
+Assert-Test 'real adapter reads the admin property enumeration once' (
+    @($script:calls | Where-Object { $_ -ceq 'GetPropertyDefsAdmin' }).Count -eq 1)
 $items = $inventory.sections.propertyDefs.items
 Assert-Test 'projection keeps every property without a new count filter' ($items.Count -eq $script:properties.Count)
 for ($i = 0; $i -lt $knownCount; $i++) {

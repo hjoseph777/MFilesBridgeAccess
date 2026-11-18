@@ -163,7 +163,7 @@ if ($MyInvocation.InvocationName -ne '.') {
     try {
         $diagnosticStage = 'startup'
         if ($PSVersionTable.PSVersion.Major -lt 7) { throw 'PowerShell 7 is required.' }
-        $result = Invoke-PropertyViewDiagnostic -VaultName $VaultName -RepositoryRoot (Split-Path -Parent $PSScriptRoot)
+        $result = Invoke-PropertyViewDiagnostic -VaultName $VaultName -RepositoryRoot (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
         $diagnosticStage = 'output'
         foreach ($name in $result.counts.Keys) { Write-Output ("{0}: {1}" -f $name, $result.counts[$name]) }
         Write-Output ("folder: {0}" -f $result.folder)
