@@ -1,0 +1,422 @@
+{
+  "before": {
+    "vaultName": "testVault",
+    "vaultGuid": "{A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2}",
+    "counts": {
+      "valueLists": 18,
+      "objectTypes": 7,
+      "properties": 95,
+      "classes": 7,
+      "workflows": 0,
+      "metadataVersion": 487
+    },
+    "metadataVersion": 487,
+    "users": [
+      {
+        "name": "Harry Joseph"
+      },
+      {
+        "name": "Harry JosepH"
+      }
+    ],
+    "loginAccounts": [
+      {
+        "fullName": "Alex Kramer",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Andy Nash",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Bill Richards",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "John Stewart",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Jonathan Lockhart",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Kimberley Miller",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Mike Taylor",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Samuel Lewis",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Tina Smith",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Tommy Hart",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Harry JosepH",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Harry Joseph",
+        "emailAddress": "",
+        "licenseType": ""
+      }
+    ],
+    "userGroups": [
+      {
+        "name": "All internal and external users",
+        "members": []
+      },
+      {
+        "name": "All internal users",
+        "members": []
+      }
+    ]
+  },
+  "after": {
+    "vaultName": "testVault",
+    "vaultGuid": "{A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2}",
+    "counts": {
+      "valueLists": 18,
+      "objectTypes": 7,
+      "properties": 95,
+      "classes": 7,
+      "workflows": 0,
+      "metadataVersion": 487
+    },
+    "metadataVersion": 487,
+    "users": [
+      {
+        "name": "Harry Joseph"
+      },
+      {
+        "name": "Harry JosepH"
+      },
+      {
+        "name": "ZZ_SPIKE_Morgan Wexler"
+      }
+    ],
+    "loginAccounts": [
+      {
+        "fullName": "Alex Kramer",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Andy Nash",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Bill Richards",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "John Stewart",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Jonathan Lockhart",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Kimberley Miller",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Mike Taylor",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Samuel Lewis",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Tina Smith",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Tommy Hart",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Harry JosepH",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Harry Joseph",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "ZZ_SPIKE_Morgan Wexler",
+        "emailAddress": "",
+        "licenseType": ""
+      }
+    ],
+    "userGroups": [
+      {
+        "name": "All internal and external users",
+        "members": []
+      },
+      {
+        "name": "All internal users",
+        "members": []
+      }
+    ]
+  },
+  "comparison": {
+    "matched": 5,
+    "different": 2,
+    "items": [
+      {
+        "field": "vaultName",
+        "status": "matched",
+        "before": "testVault",
+        "after": "testVault"
+      },
+      {
+        "field": "vaultGuid",
+        "status": "matched",
+        "before": "{A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2}",
+        "after": "{A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2}"
+      },
+      {
+        "field": "counts",
+        "status": "matched",
+        "before": {
+          "valueLists": 18,
+          "objectTypes": 7,
+          "properties": 95,
+          "classes": 7,
+          "workflows": 0,
+          "metadataVersion": 487
+        },
+        "after": {
+          "valueLists": 18,
+          "objectTypes": 7,
+          "properties": 95,
+          "classes": 7,
+          "workflows": 0,
+          "metadataVersion": 487
+        }
+      },
+      {
+        "field": "metadataVersion",
+        "status": "matched",
+        "before": 487,
+        "after": 487
+      },
+      {
+        "field": "users",
+        "status": "different",
+        "before": [
+          {
+            "name": "Harry Joseph"
+          },
+          {
+            "name": "Harry JosepH"
+          }
+        ],
+        "after": [
+          {
+            "name": "Harry Joseph"
+          },
+          {
+            "name": "Harry JosepH"
+          },
+          {
+            "name": "ZZ_SPIKE_Morgan Wexler"
+          }
+        ]
+      },
+      {
+        "field": "loginAccounts",
+        "status": "different",
+        "before": [
+          {
+            "fullName": "Alex Kramer",
+            "emailAddress": "",
+            "licenseType": ""
+          },
+          {
+            "fullName": "Andy Nash",
+            "emailAddress": "",
+            "licenseType": ""
+          },
+          {
+            "fullName": "Bill Richards",
+            "emailAddress": "",
+            "licenseType": ""
+          },
+          {
+            "fullName": "John Stewart",
+            "emailAddress": "",
+            "licenseType": ""
+          },
+          {
+            "fullName": "Jonathan Lockhart",
+            "emailAddress": "",
+            "licenseType": ""
+          },
+          {
+            "fullName": "Kimberley Miller",
+            "emailAddress": "",
+            "licenseType": ""
+          },
+          {
+            "fullName": "Mike Taylor",
+            "emailAddress": "",
+            "licenseType": ""
+          },
+          {
+            "fullName": "Samuel Lewis",
+            "emailAddress": "",
+            "licenseType": ""
+          },
+          {
+            "fullName": "Tina Smith",
+            "emailAddress": "",
+            "licenseType": ""
+          },
+          {
+            "fullName": "Tommy Hart",
+            "emailAddress": "",
+            "licenseType": ""
+          },
+          {
+            "fullName": "Harry JosepH",
+            "emailAddress": "",
+            "licenseType": ""
+          },
+          {
+            "fullName": "Harry Joseph",
+            "emailAddress": "",
+            "licenseType": ""
+          }
+        ],
+        "after": [
+          {
+            "fullName": "Alex Kramer",
+            "emailAddress": "",
+            "licenseType": ""
+          },
+          {
+            "fullName": "Andy Nash",
+            "emailAddress": "",
+            "licenseType": ""
+          },
+          {
+            "fullName": "Bill Richards",
+            "emailAddress": "",
+            "licenseType": ""
+          },
+          {
+            "fullName": "John Stewart",
+            "emailAddress": "",
+            "licenseType": ""
+          },
+          {
+            "fullName": "Jonathan Lockhart",
+            "emailAddress": "",
+            "licenseType": ""
+          },
+          {
+            "fullName": "Kimberley Miller",
+            "emailAddress": "",
+            "licenseType": ""
+          },
+          {
+            "fullName": "Mike Taylor",
+            "emailAddress": "",
+            "licenseType": ""
+          },
+          {
+            "fullName": "Samuel Lewis",
+            "emailAddress": "",
+            "licenseType": ""
+          },
+          {
+            "fullName": "Tina Smith",
+            "emailAddress": "",
+            "licenseType": ""
+          },
+          {
+            "fullName": "Tommy Hart",
+            "emailAddress": "",
+            "licenseType": ""
+          },
+          {
+            "fullName": "Harry JosepH",
+            "emailAddress": "",
+            "licenseType": ""
+          },
+          {
+            "fullName": "Harry Joseph",
+            "emailAddress": "",
+            "licenseType": ""
+          },
+          {
+            "fullName": "ZZ_SPIKE_Morgan Wexler",
+            "emailAddress": "",
+            "licenseType": ""
+          }
+        ]
+      },
+      {
+        "field": "userGroups",
+        "status": "matched",
+        "before": [
+          {
+            "name": "All internal and external users",
+            "members": []
+          },
+          {
+            "name": "All internal users",
+            "members": []
+          }
+        ],
+        "after": [
+          {
+            "name": "All internal and external users",
+            "members": []
+          },
+          {
+            "name": "All internal users",
+            "members": []
+          }
+        ]
+      }
+    ]
+  },
+  "recordedAt": "2026-11-17T13:31:42.4770468Z",
+  "finishedAt": "2026-11-17T15:44:06.5331921Z"
+}

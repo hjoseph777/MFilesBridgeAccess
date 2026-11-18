@@ -1,0 +1,98 @@
+{
+  "before": {
+    "vaultName": "testVault",
+    "vaultGuid": "{A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2}",
+    "counts": {
+      "valueLists": 18,
+      "objectTypes": 7,
+      "properties": 95,
+      "classes": 7,
+      "workflows": 0,
+      "metadataVersion": 487
+    },
+    "metadataVersion": 487,
+    "users": [
+      {
+        "name": "Harry Joseph"
+      },
+      {
+        "name": "Harry JosepH"
+      }
+    ],
+    "loginAccounts": [
+      {
+        "fullName": "Alex Kramer",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Andy Nash",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Bill Richards",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "John Stewart",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Jonathan Lockhart",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Kimberley Miller",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Mike Taylor",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Samuel Lewis",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Tina Smith",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Tommy Hart",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Harry JosepH",
+        "emailAddress": "",
+        "licenseType": ""
+      },
+      {
+        "fullName": "Harry Joseph",
+        "emailAddress": "",
+        "licenseType": ""
+      }
+    ],
+    "userGroups": [
+      {
+        "name": "All internal and external users",
+        "members": []
+      },
+      {
+        "name": "All internal users",
+        "members": []
+      }
+    ]
+  },
+  "after": null,
+  "comparison": null,
+  "recordedAt": "2026-11-17T13:28:30.6018568Z"
+}

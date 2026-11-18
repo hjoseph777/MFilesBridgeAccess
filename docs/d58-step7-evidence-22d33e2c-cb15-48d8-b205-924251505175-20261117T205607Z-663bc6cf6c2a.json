@@ -1,0 +1,338 @@
+{
+  "before": {
+    "vaultName": "testVault",
+    "vaultGuid": "{A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2}",
+    "counts": {
+      "valueLists": 18,
+      "objectTypes": 7,
+      "properties": 95,
+      "classes": 7,
+      "workflows": 0,
+      "metadataVersion": 487
+    },
+    "metadataVersion": 487,
+    "users": [
+      {
+        "name": "Harry Joseph",
+        "disabled": false
+      },
+      {
+        "name": "Harry JosepH",
+        "disabled": false
+      },
+      {
+        "name": "ZZ_SPIKE_Jordan Ellis",
+        "disabled": true
+      },
+      {
+        "name": "a detached vault user",
+        "disabled": true,
+        "id": 3,
+        "association": null,
+        "detached": true
+      }
+    ],
+    "loginAccounts": [
+      {
+        "fullName": "Alex Kramer",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "Andy Nash",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "Bill Richards",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "John Stewart",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "Jonathan Lockhart",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "Kimberley Miller",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "Mike Taylor",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "Samuel Lewis",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "Tina Smith",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "Tommy Hart",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "Harry JosepH",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "Harry Joseph",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "ZZ_SPIKE_Jordan Ellis",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": true
+      }
+    ],
+    "userGroups": [
+      {
+        "name": "All internal and external users",
+        "members": []
+      },
+      {
+        "name": "All internal users",
+        "members": []
+      }
+    ]
+  },
+  "after": {
+    "vaultName": "testVault",
+    "vaultGuid": "{A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2}",
+    "counts": {
+      "valueLists": 18,
+      "objectTypes": 7,
+      "properties": 95,
+      "classes": 7,
+      "workflows": 0,
+      "metadataVersion": 487
+    },
+    "metadataVersion": 487,
+    "users": [
+      {
+        "name": "Harry Joseph",
+        "disabled": false
+      },
+      {
+        "name": "Harry JosepH",
+        "disabled": false
+      },
+      {
+        "name": "ZZ_SPIKE_Jordan Ellis",
+        "disabled": true
+      },
+      {
+        "name": "ZZ_SPIKE_Casey Moore",
+        "disabled": true
+      },
+      {
+        "name": "a detached vault user",
+        "disabled": true,
+        "id": 3,
+        "association": null,
+        "detached": true
+      }
+    ],
+    "loginAccounts": [
+      {
+        "fullName": "Alex Kramer",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "Andy Nash",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "Bill Richards",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "John Stewart",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "Jonathan Lockhart",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "Kimberley Miller",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "Mike Taylor",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "Samuel Lewis",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "Tina Smith",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "Tommy Hart",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "Harry JosepH",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "Harry Joseph",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": false
+      },
+      {
+        "fullName": "ZZ_SPIKE_Jordan Ellis",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": true
+      },
+      {
+        "fullName": "ZZ_SPIKE_Casey Moore",
+        "emailAddress": "",
+        "licenseType": "",
+        "disabled": true
+      }
+    ],
+    "userGroups": [
+      {
+        "name": "All internal and external users",
+        "members": []
+      },
+      {
+        "name": "All internal users",
+        "members": []
+      },
+      {
+        "name": "ZZ_SPIKE_Reviewers",
+        "members": []
+      }
+    ]
+  },
+  "comparison": {
+    "matched": 4,
+    "different": 0,
+    "items": [
+      {
+        "kind": "login",
+        "status": "disabledByBridge",
+        "outcome": "disabled",
+        "changed": true,
+        "observed": "disabled",
+        "checkpoint": "disabled",
+        "message": "Account is disabled."
+      },
+      {
+        "kind": "vaultUser",
+        "status": "disabledByBridge",
+        "outcome": "disabled",
+        "changed": true,
+        "observed": "disabled",
+        "checkpoint": "disabled",
+        "message": "Account is disabled."
+      },
+      {
+        "kind": "preExisting",
+        "status": "matched",
+        "outcome": "unchanged"
+      },
+      {
+        "outcome": "retained",
+        "checkpoint": "retained",
+        "kind": "group",
+        "message": "Group retained; current member list is empty.",
+        "observed": "empty",
+        "changed": false,
+        "status": "retainedByBridge"
+      }
+    ],
+    "facts": [
+      {
+        "kind": "membership",
+        "outcome": "removed",
+        "observed": "absent",
+        "changed": true,
+        "checkpoint": "removed",
+        "message": "Membership is absent; no further removal is needed."
+      },
+      {
+        "kind": "group",
+        "outcome": "retained",
+        "observed": "empty",
+        "changed": false,
+        "checkpoint": "retained",
+        "message": "Group retained; current member list is empty."
+      },
+      {
+        "kind": "vaultUser",
+        "outcome": "disabled",
+        "observed": "disabled",
+        "changed": true,
+        "checkpoint": "disabled",
+        "message": "Account is disabled."
+      },
+      {
+        "kind": "login",
+        "outcome": "disabled",
+        "observed": "disabled",
+        "changed": true,
+        "checkpoint": "disabled",
+        "message": "Account is disabled."
+      }
+    ]
+  },
+  "recordedAt": "2026-11-17T20:56:11.6639839Z",
+  "finishedAt": "2026-11-17T22:06:05.9409016Z"
+}
