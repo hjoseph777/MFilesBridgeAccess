@@ -18358,3 +18358,147 @@ Notification delivery is not verified. Testing it needs: a class bound to the wo
 #### Needs approval
 
 Whether to test delivery: (a) manual check by Harry in testVault, or (b) a scoped spike that needs a PRD D52 extension.
+
+Update 21:45: Harry confirmed Level 4 for "State action: send notification" (one action on one state, bridge-created group). The `docs/stepsTodemo.md` tracker row already showed the confirmation (edited separately before this update); the assistant made no further change to it. Step 15a3 is closed. Harry action needed: NONE (optional: tick Step 15a3 in `docs/PHASES-CHECKLIST.md` if it is listed there).
+
+### Report: Config control Phase 1, Metadata Card namespace located (P1-1), 2026-11-19 21:45 -05:00
+
+Step: `docs/programmatic_Config_controlScoping.md` Phase 1, step 1 (P1-1). Follows the 21:40 report, option 1 (offline name source). Harry's Admin screenshot shows Metadata Card as a built-in Configurations node (Configuration > Property Groups (1), Rules), separate from "Other Applications" (Property Calculator v2, SQL Query Vault Application). Read-only. No vault write. Harry confirmed M-Files Admin online before the vault run (Hard rule 13).
+
+#### Harry action needed
+
+NONE for this step. The next probe reads value content (see Needs approval).
+
+#### Changes made
+
+- No repository file changed except this report.
+- Offline string search (scratch script, not in repo) of `C:\Program Files\M-Files\26.10.16562.7\Bin\x64\MFServer.exe` and `MFAdmin.dll`, ASCII and UTF-16. No vault connection.
+- Vault run: `pwsh -NoProfile -Command "& .\scripts\spikes\probe-config-nvs-readonly.ps1 -InteropDll .\IngestionPropertiesMfiles\Interop.MFilesAPI.dll -ExtraNamespaces 'M-Files.Core.MetadataCard.Configuration','M-Files.Core.MetadataCard.Configuration.RuleSets','M-Files.Core.MetadataCard.Configuration.RuleSets.Primary.Resolved.Legacy'"` against testVault `{A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2}`.
+- A first attempt used `pwsh -File`, which bound the three names as one comma-joined string; the server refused it with "Too long namespace" (0x80070057). Nothing was read. Output `local\discovery\config-nvs-20261119-214402\` is superseded. Note for future runs: `-ExtraNamespaces` with several values needs `pwsh -Command`, not `-File`.
+- Valid output: `local\discovery\config-nvs-20261119-214417\config-nvs-readonly.json`, git-ignored, 12209 bytes, SHA-256 `0E96AD28E018A53509C48494BB56D805D70C4CC96FF5C72E0738D067B34C3F2F`, 02:44:17Z to 02:44:18Z.
+
+#### Reflection results
+
+- `Interop.MFilesAPI.dll` (7.0.0.0): the only Metadata Card members are `IObjectCreationInfo.GetMetadataCardTitle` / `SetMetadataCardTitle`. No COM API for property groups or rules (Confirmed). NVS remains the read path.
+- `MFServer.exe` 26.10.16562.7 contains these namespace strings (Confirmed): `M-Files.Core.MetadataCard.Configuration`, `M-Files.Core.MetadataCard.Configuration.RuleSets`, `M-Files.Core.MetadataCard.Configuration.RuleSets.Primary.Resolved.Legacy`. Also server routines `VaultSettingsConfigurationEvents::GetMetadataCardConfigurationRules`, `SetMetadataCardConfigurationRules`, `NotifyMetadataCardConfigurationNamespaceUpdated`, and class `CMF_InternalMetadataCardConfigurationRule` with `SetJsonConfiguration` and `SetJsonConfigurationVer2`.
+- Other built-in configuration namespaces seen in the same binary (not probed): `M-Files.Core.Search.Configuration`, `M-Files.Core.WebConfiguration`, `M-Files.Core.CoAuthoring.Configuration`, `M-Files.Core.PrintPrevention.Configuration`, `M-Files.Core.ExternalObjectTypes.Configuration`, `M-Files.ComplianceKit.UIConfiguration`.
+
+#### Results
+
+| # | Namespace (type 3, `MFConfigurationValue`) | Keys | Value lengths |
+|---|---|---|---|
+| 1 | `M-Files.Core.MetadataCard.Configuration` | `__converterAction`, `default` | 69, 63 |
+| 2 | `M-Files.Core.MetadataCard.Configuration.RuleSets` | `__converterAction`, `primary`, `v2` | 69, 17, 63 |
+| 3 | `M-Files.Core.MetadataCard.Configuration.RuleSets.Primary.Resolved.Legacy` | `default` | 17 |
+| 4 | `M-Files.Configuration.Domains` (control, as before) | 2 GUID keys | 227, 226 |
+
+49 pairs tried (7 namespaces x 7 types), 4 with keys. The three Metadata Card namespaces hold keys only under type 3.
+
+#### Findings
+
+- Level 1 (configuration location identified) is achieved for Metadata Card Configuration: NVS, type 3, namespaces above (Confirmed by run).
+- All values are short (17 to 69 characters). They are too small to hold the property group shown in Admin. Inference: they are pointers or version markers (`__converterAction` suggests a format migration marker; `primary` / `v2` suggest the active rule-set version), and the rule payload sits under a further key or namespace they name. Not verified.
+- Scoping Open Question 1 and 3: answered for location. Open Question 6 and 7 (format, stored vs displayed JSON) still open.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+- Content of the 6 values, and where the property group and rule JSON payload is stored.
+- Read side effects (Open Question 5).
+
+#### Needs approval
+
+P1-2 raw read: a read-only probe that reads the 6 short values above in full (they are 17 to 69 characters, so they are expected to be identifiers, not secrets), records them, follows any namespace or key they name with the same rule, and saves the full payload to `local/discovery/` with hash and vault GUID for comparison with the Admin Advanced tab (P1-3, P1-4). This reads and stores value content, which earlier probes avoided.
+
+### Report: Step 15b design (notification delivery spike), 2026-11-19 21:55 -05:00
+
+#### Harry action needed
+
+Step 15b: make three decisions in `docs/d58-step15b-delivery-spike-design.md`: (1) the recipient account (an existing test account with a mailbox, recommended); (2) approve or change the draft PRD D52 extension; (3) ask Claude to add the extension to `docs/PRD.md`. Nothing runs until then.
+
+#### Changes made
+
+- Added `docs/d58-step15b-delivery-spike-design.md` (design, cycle, rollback order, draft PRD text).
+- Tracker: the notification delivery row now points to Step 15b.
+
+#### Reflection results
+
+Confirmed in `Interop.MFilesAPI.dll`: `CreateNewObjectEx`, `SetWorkflowStateTransition`, `DestroyObject` and `ILoginAccount.EmailAddress`. No COM member for server SMTP settings was found, so the SMTP check is manual in Admin. `SendCustomNotification` exists and is excluded, because it would bypass the state action under test.
+
+#### Blockers
+
+The Step 15a D52 extension covers only an empty group and no content. Step 15b needs a new extension. Per the CLAUDE.md rules, the PRD has not been edited.
+
+#### Not verified
+
+Server e-mail settings, the recipient mailbox and delivery: all live and not run.
+
+#### Needs approval
+
+The PRD extension text and the recipient account choice.
+
+Update 22:00 (Step 15b): Harry chose decision 1(a), an existing test account. The account name is not yet given. The bridge must not guess user names (CLAUDE.md). Discovery `4eab9228` lists only the groups, not the users. Earlier reports name only `ZZ_SPIKE_` demo accounts. Those were disabled or deleted under D62, and none is known to have a mailbox. Open: the exact account name, and Harry's approval of the PRD extension text.
+
+### Report: Config control Phase 1, Metadata Card raw read (P1-2, P1-4, P1-5), 2026-11-19 21:51 -05:00
+
+Step: `docs/programmatic_Config_controlScoping.md` Phase 1, P1-2 raw read, with P1-4 snapshot and P1-5 parse check. Harry approved the P1-2 read ("go ahead") on 2026-11-19 and confirmed M-Files Admin online before the vault run (Hard rule 13). Read-only. No vault write.
+
+#### Harry action needed
+
+Step P1-3: in M-Files Admin, testVault > Configurations > Metadata Card > Property Groups, open the Advanced tab and say whether it shows only the group name list, or a fuller definition (properties, collapse settings). Optional: do the same for Rules. No command to run.
+
+#### Changes made
+
+- Added `scripts/spikes/probe-config-mdcard-read-readonly.ps1`. It calls `GetNamedValues` only, reads values in full, saves each value to its own file, follows names found in keys and values (breadth-first, capped at 60 namespaces), prints names, byte counts and hashes only. GUID guard refuses any vault but testVault. `scripts/check-ascii.ps1`: OK. Parse check: 0 errors.
+- Vault run: `pwsh -NoProfile -File .\scripts\spikes\probe-config-mdcard-read-readonly.ps1 -InteropDll .\IngestionPropertiesMfiles\Interop.MFilesAPI.dll` against testVault `{A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2}`, 02:50:32Z to 02:50:35Z.
+- Output: `local\discovery\config-mdcard-20261119-215032\` (git-ignored). Index `config-mdcard-read.json`, 321515 bytes, SHA-256 `B9CA6877049C43C7CAA86FE588CAC5A0A144B33CF811E7DF67081C18D43E5602`. Values in `values\001.txt` to `009.txt`.
+
+#### Reflection results
+
+- `MFNamedValueType`, `NamedValueStorageOperations.GetNamedValues`, `NamedValues.Names` and `.Value` used as in `probe-config-nvs-readonly.ps1` (Confirmed by that script's earlier runs and by this run).
+
+#### Results
+
+60 namespaces tried (cap reached, 135 queued and not tried). 9 values found, all type 3 (`MFConfigurationValue`).
+
+| File | Namespace (suffix after `M-Files.Core.MetadataCard.Configuration`) | Key | Bytes | JSON | SHA-256 (first 12) |
+|---|---|---|---|---|---|
+| 001 | (root) | `__converterAction` | 69 | no | 90DAA5D83874 |
+| 002 | (root) | `default` | 63 | yes | EC4F37681B1F |
+| 003 | `.RuleSets` | `__converterAction` | 69 | no | B504FECB7480 |
+| 004 | `.RuleSets` | `primary` | 17 | yes | C2823FB776DF |
+| 005 | `.RuleSets` | `v2` | 63 | yes | EC4F37681B1F |
+| 006 | `.RuleSets.Primary.Resolved.Legacy` | `default` | 17 | yes | C2823FB776DF |
+| 007 | `.RuleSets.Primary` (new) | `default` | 17 | yes | C2823FB776DF |
+| 008 | `.RuleSets.Primary.Resolved` (new) | `default` | 17 | yes | C2823FB776DF |
+| 009 | `.RuleSets.Primary.Legacy` (new) | `default` | 17 | yes | C2823FB776DF |
+
+Structure (values not copied here, per Hard rule 6):
+- `__converterAction` (001, 003): plain text, tab-separated: a UTC timestamp (2026-11-20 00:43Z, that is 19:43 local), the text "Set through MDCC server domain", and a user ID. A write marker, not configuration.
+- `default` (002) and `RuleSets.v2` (005): identical bytes. JSON object with one key `PropertyGroups`, an array of one string: the name of the property group shown in Admin.
+- `RuleSets.primary` and the four `Primary.*` `default` keys (004, 006 to 009): identical bytes. JSON object with one key `version`, value "1.0". No rules.
+
+#### Findings
+
+- P1-2: raw read works. All 7 JSON values parse (P1-5). Read access to the stored Metadata Card values is Confirmed (Level 2 for what is stored here).
+- Admin saves Metadata Card Configuration through the "MDCC server domain", which writes these NVS keys and stamps `__converterAction`. Inference, not verified: Admin writes through the Configuration Domains mechanism (`M-Files.Configuration.Domains`), and the server converts that to these NVS keys.
+- The stored property group is a name list only. No property membership, order or collapse setting was found. Either the group in testVault really has no further settings, or the definition is stored elsewhere (a namespace past the 60 cap, a namespace with a space or the group name in it, or the Configuration Domains store). P1-3 (Admin Advanced tab) decides which.
+- The rule set holds only a version marker: no rules are configured in testVault. Consistent with Admin showing Rules with no count. Not verified.
+- Open Question 6 (same byte-faithful format as vault application JSON): stored values are indented JSON, as in F1. Open Question 7: pending P1-3.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+- Whether the Admin Advanced tab shows the same JSON (P1-3).
+- Whether further property group detail exists in a namespace not tried (135 queued, mostly blind suffix combinations).
+- Read side effects (Open Question 5).
+
+#### Needs approval
+
+None now. After P1-3: if Admin shows more than the name list, a follow-up read-only probe of the Configuration Domains store (full values, same rules as this run) to find the full definition.
