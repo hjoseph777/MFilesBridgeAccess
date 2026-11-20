@@ -1,4 +1,4 @@
-# D58 Step 15b: notification delivery spike (design, not approved)
+# D58 Step 15b: notification delivery spike (design; PRD extension approved 2026-11-19; recipient account name pending)
 
 Status: design only. No code has been written and nothing has been run. This step needs a new PRD D52 extension, drafted below. Harry must approve that text and ask for it to be added to `docs/PRD.md` before any implementation starts.
 
@@ -45,8 +45,8 @@ The 15a extension allows one **empty** `ZZ_SPIKE_` group and no content. Deliver
 |---|---|---|
 | 1 | Recipient account | Chosen by Harry 2026-11-19: (a), account name pending. (a) An existing test account with a mailbox Harry can read (recommended). (b) Harry's own account. Creating a new login (D55) adds a separate approval and a password step. |
 | 2 | Who checks delivery | Harry, in the mailbox (the only option, see step 4). |
-| 3 | Approve the PRD extension below | Approve as written, or change it. |
+| 3 | Approve the PRD extension below | Approved as written by Harry, 2026-11-19 22:24. Added to PRD D52 the same day. |
 
-## Draft PRD D52 extension (for Harry's approval; not added to the PRD)
+## PRD D52 extension (approved by Harry and added to the PRD, 2026-11-19)
 
 > Narrow extension approved by Harry, <date>: demo Step 15b may run offline implementation and a later human-run testVault cycle that proves notification delivery. Scope: the Step 15a workflow and notification; the ZZ_SPIKE_ recipient group with exactly one existing vault user as member, named in the blueprint (no login or user is created, changed or deleted); one ZZ_SPIKE_ class on the Document object type bound to that workflow; and one ZZ_SPIKE_ test object without files, created by a spike script with its own typed testVault approval, moved by the manual transition, and destroyed with all versions in rollback before the structure rollback. The spike script writes a journal and destroys only the object it created. Server notification and e-mail settings are checked by Harry in M-Files Admin and are never read or changed by the bridge. Delivery is confirmed by Harry from the recipient mailbox. No message content or e-mail address appears in a report. This extension changes no other phase gate.

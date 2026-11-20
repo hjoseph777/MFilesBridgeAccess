@@ -6,3 +6,10 @@ vault-history.json
 
 # Editor/backup leftovers
 *.bak
+
+# Python bytecode cache
+__pycache__/
+
+# Ingestion tool folders: hold customer vault reports and add-in packages (CLAUDE.md Hard rule 12)
+IngestionPropertiesMfiles/
+IngestionPropertyDeploy/

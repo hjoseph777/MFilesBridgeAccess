@@ -18502,3 +18502,348 @@ None.
 #### Needs approval
 
 None now. After P1-3: if Admin shows more than the name list, a follow-up read-only probe of the Configuration Domains store (full values, same rules as this run) to find the full definition.
+
+### Report: Config control Phase 1, Admin comparison (P1-3) and Phase 1 close, 2026-11-19 22:03 -05:00
+
+Step: `docs/programmatic_Config_controlScoping.md` Phase 1, P1-3. Harry supplied three Admin screenshots of testVault > Configurations > Metadata Card (Dashboard, Configuration, Advanced). No vault connection in this step.
+
+#### Harry action needed
+
+NONE for this step. Next: review `docs/programmatic_Config_controlPhase2Scoping.md` (draft) and the decision points in its section 9.
+
+#### Changes made
+
+- This report.
+- Added `docs/programmatic_Config_controlPhase2Scoping.md` (draft, no execution approved).
+- Offline reflection of `Interop.MFilesAPI.dll` (no vault connection).
+
+#### Reflection results
+
+`IVaultNamedValueStorageOperations` (Confirmed by reflection):
+- `GetNamedValues(MFNamedValueType, String)` returns `NamedValues`
+- `SetNamedValues(MFNamedValueType, String, NamedValues)`
+- `SetNamedValuesIfUnmodified(MFNamedValueType, String, NamedValues, NamedValues ExpectedValues)`
+- `RemoveNamedValues(MFNamedValueType, String, Strings)`
+
+`INamedValues`: `Names`, `Value` (get and set), `Modified`, `Contains`, `Clone`.
+
+#### Results
+
+| Check | Admin (Harry's screenshot) | Stored (P1-2 run, file 002 and 005) | Result |
+|---|---|---|---|
+| Property Groups node, Configuration tab | 1 group, the group Harry created | `PropertyGroups` array, 1 name | Match |
+| Property Groups node, Advanced tab | JSON array of 1 string | Same array, as the value of key `PropertyGroups` | Match (Admin shows the subtree for the selected node) |
+| Rules node | No count shown | Rule set holds only `version` "1.0" | Consistent: no rules |
+| Dashboard tab | Rule = Filter + Behavior (Groups, Properties, Metadata Card, Value lists, Custom Placeholders) + SubRules | Not yet seen in storage (no rule exists) | Open |
+
+#### Findings
+
+- P1-3: the stored JSON equals the Admin Advanced tab view for Property Groups (Confirmed). Open Question 7 answered for Property Groups: Admin shows the stored subtree, not a regenerated form.
+- A property group is a name only. The Dashboard shows that grouping and layout are set in rules (Behavior > Groups, Properties). So the property group definition read in P1-2 is complete; the layout rules are the part still unseen.
+- Phase 1 exit criteria (scoping section 6): (1) API path identified and read-only: met; (2) Property Group JSON retrieved and parses: met; (3) matches Admin: met; (4) snapshot with hash and vault GUID: met.
+- Phase 1 outcome: Read access proven for Property Groups (Level 2). Rules: read path proven, content not yet seen because testVault has no rule. Outcome per scoping: Partial until a sample rule is read.
+- The group JSON is stored twice with identical bytes: root namespace key `default` and `RuleSets` key `v2`. Which one the server and the metadata card treat as the source is not known. This is the main Phase 2 design question.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+- Storage format of a rule (no rule exists in testVault).
+- Which of the two copies is the source, and whether a direct NVS write is picked up by Admin and by the metadata card.
+- Whether `SetNamedValues` merges keys or replaces the whole namespace.
+
+#### Needs approval
+
+Phase 2 scoping (draft): see its section 9.
+
+### Report: Config control Phase 2, P2-0 and P2-1 (observe Admin rule save), 2026-11-19 22:07 -05:00
+
+Step: `docs/programmatic_Config_controlPhase2Scoping.md` P2-0 and P2-1. Harry approved P2-0 and P2-1 on 2026-11-19. Harry confirmed M-Files Admin online before each vault run (Hard rule 13). Bridge side read-only. The only vault change is Harry's manual rule in Admin (P2-0).
+
+#### Harry action needed
+
+Step P2-1 check: in M-Files Admin, testVault > Configurations > Metadata Card > Configuration > Rules, send a screenshot of the Configuration tab and the Advanced tab, and say whether Rules now shows a count. Also name the class and the two properties used in `ZZ_SPIKE_Rule`. No command to run.
+
+#### Changes made
+
+- `scripts/spikes/probe-config-mdcard-read-readonly.ps1`: new parameter `-FixedNamespaces` (default `M-Files.Configuration.Domains`), read in full under the same rules, never expanded. The cap now counts expanded namespaces only. `scripts/check-ascii.ps1`: OK. Parse check: 0 errors.
+- Snapshot A (before the rule): `local\discovery\config-mdcard-20261119-220607\`, index 323934 bytes, SHA-256 `36293BDDB61A66FB53E36173D0F80EFCE190A3CFD0D3AB7FB70C51A31BF6E43A`.
+- Harry created and saved `ZZ_SPIKE_Rule` in Admin (P2-0), as reported by Harry.
+- Snapshot B (after the rule): `local\discovery\config-mdcard-20261119-220700\`, index 323934 bytes, SHA-256 `C0A157ED315693C8B8E6F6E1E5C3FCCD77A5BE111C66883EEF0FD51162FCAA44` (index differs by run times only).
+- Command for both runs: `pwsh -NoProfile -File .\scripts\spikes\probe-config-mdcard-read-readonly.ps1 -InteropDll .\IngestionPropertiesMfiles\Interop.MFilesAPI.dll`.
+
+#### Reflection results
+
+No new API member used. Same members as the P1-2 run.
+
+#### Results
+
+| Value | Namespace | Key | Bytes A | Bytes B | Hash equal |
+|---|---|---|---|---|---|
+| 001 | `M-Files.Configuration.Domains` | GUID key 1 | 227 | 227 | yes |
+| 002 | `M-Files.Configuration.Domains` | GUID key 2 | 226 | 226 | yes |
+| 003 | MetadataCard root | `__converterAction` | 69 | 69 | yes |
+| 004 | MetadataCard root | `default` | 63 | 63 | yes |
+| 005 | `.RuleSets` | `__converterAction` | 69 | 69 | yes |
+| 006 | `.RuleSets` | `primary` | 17 | 17 | yes |
+| 007 | `.RuleSets` | `v2` | 63 | 63 | yes |
+| 008 to 011 | `.RuleSets.Primary`, `.Primary.Resolved`, `.Primary.Legacy`, `.Primary.Resolved.Legacy` | `default` | 17 | 17 | yes |
+
+`diff -rq` of the two `values` folders: identical. 61 namespaces tried in each run (cap reached, 135 queued, same set).
+
+#### Findings
+
+- Unexpected: the Admin rule save changed no value the probe reads. The `__converterAction` markers did not move, so no write reached these namespaces.
+- Possible causes, none verified: (1) the rule was not committed (Admin keeps edits until Save in the Configurations editor); (2) the rule is stored in a namespace outside the 61 tried (for example a key named after the rule, or a namespace with a space or GUID); (3) the server writes later (deferred conversion); (4) Admin stores rules through another channel than NVS type 3.
+- Stopped per the CLAUDE.md rules (unexpected result). The search was not widened.
+
+#### Blockers
+
+Unexpected result: P2-1 cannot name the source store until the rule is shown to be saved.
+
+#### Not verified
+
+- That `ZZ_SPIKE_Rule` is saved on the server.
+- Where a rule is stored.
+
+#### Needs approval
+
+After Harry's Rules screenshots: if the rule is saved, a widened read-only probe (more namespaces, plus a binary string search of `MFServer.exe` for rule namespace names). Same read-only rules as P1-2.
+
+### Report: Config control Phase 2, P2-1 rerun after rule save, 2026-11-19 22:14 -05:00
+
+Step: `docs/programmatic_Config_controlPhase2Scoping.md` P2-1, rerun. Follows the 22:07 report. The first P2-0 attempt was not saved in Admin (an edit in the Configurations editor reaches the server only on Save; Harry confirmed). Harry then saved `ZZ_SPIKE_Rule`; Admin shows "Rules (1)". Harry confirmed M-Files Admin online before the run (Hard rule 13). Bridge side read-only.
+
+#### Harry action needed
+
+NONE for this step. Decision needed on the next read-only probe (see Needs approval).
+
+#### Changes made
+
+- No repository file changed except this report.
+- Snapshot B2 (after the saved rule): `pwsh -NoProfile -File .\scripts\spikes\probe-config-mdcard-read-readonly.ps1 -InteropDll .\IngestionPropertiesMfiles\Interop.MFilesAPI.dll`. Output `local\discovery\config-mdcard-20261119-221347\`, index 323934 bytes, SHA-256 `6FF228732D1BB1F3AF7A600358A61DA19ABFF7BA077241CCE683CBFDADA3AB64`.
+- Local inspection (no vault connection) of the two `M-Files.Configuration.Domains` values captured in the snapshot.
+
+#### Reflection results
+
+No new API member used.
+
+#### Results
+
+| Comparison | Values | Changed |
+|---|---|---|
+| Snapshot A (22:06) vs B2 (22:13) | 11 | 0 (all SHA-256 equal, including both `__converterAction` markers) |
+
+`M-Files.Configuration.Domains` structure (both entries): `sourceType` = `VaultExtensionMethod`; `source.read` names a vault extension method with params `AdminConfigurationRequest`, the domain GUID, `GetDomain`. Entry 1 belongs to the Property Calculator vault application, entry 2 to the SQL Query vault application. Neither is the Metadata Card domain.
+
+#### Findings
+
+- Confirmed: saving a Metadata Card rule in Admin does not change any of the 9 Metadata Card NVS values (type 3) read so far, nor the Domains store.
+- Confirmed: the Domains store lists only the "Other Applications" configuration domains. The built-in Metadata Card domain ("MDCC server domain") is not registered there.
+- So the stored rule is outside every store read so far. Leading candidates, none verified:
+  1. A server-internal store reached by the routines found in P1-1: `VaultSettingsConfigurationEvents::GetMetadataCardConfigurationRules` / `SetMetadataCardConfigurationRules`, and class `CMF_InternalMetadataCardConfigurationRule` (`SetJsonConfiguration`, `SetJsonConfigurationVer2`). This suggests rules are internal objects with a JSON payload, not NVS values.
+  2. The NVS values read so far are a converted copy written once (marker time 2026-11-20 00:43Z), not on every save.
+  3. A namespace outside the 61 tried.
+- Impact on Phase 2: P2-2 to P2-4 as drafted (direct NVS write) are not supported by evidence for rules. The scoping needs a revision once the rule store is known.
+- Possible read path, not verified: Admin reads the vault application domains through the vault extension method pattern `AdminConfigurationRequest` / `GetDomain`. The built-in Metadata Card domain may have an equivalent server-side request.
+
+#### Blockers
+
+Location of stored rules unknown. P2-1 cannot name the source store.
+
+#### Not verified
+
+- Where rules are stored and through which API.
+- Whether the property group NVS values change on a property group save (only a rule save was tested).
+
+#### Needs approval
+
+Next read-only discovery, in order of cost:
+1. Offline (no vault): string search of `MFServer.exe`, `MFAdmin.dll` and the Admin configuration UI files for the Metadata Card domain id, `AdminConfigurationRequest` handlers and rule storage names.
+2. Offline: reflection of `Interop.MFilesAPI.dll` for `ExtensionMethodOperations` / `ExecuteVaultExtensionMethod` signatures.
+3. Live, read-only: call the Admin configuration request for the Metadata Card domain with a `GetDomain`-style read, if step 1 names it.
+
+### Report: Config control Phase 2, offline search for the rule store (P2-1 follow-up), 2026-11-19 22:17 -05:00
+
+Step: `docs/programmatic_Config_controlPhase2Scoping.md` P2-1 follow-up, offline items 1 and 2 of the 22:14 report. Harry approved ("Yes, run offline"). No vault connection.
+
+#### Harry action needed
+
+NONE for this step. Approval needed for the live read-only call (see Needs approval). Before it runs: confirm M-Files Admin online (Hard rule 13).
+
+#### Changes made
+
+- No repository file changed except this report.
+- Read the installed M-Files Admin UI code (vendor files, read in place or copied to the session scratchpad, not to the repo): `Bin\ext\MetadataCardConfiguration.zip` (legacy editor) and `Bin\ext\Configurator\lib\json-conf-editor\` (current Configurations UI).
+- String search of `Bin\x64\MFServer.exe` 26.10.16562.7 (ASCII and UTF-16).
+- Reflection of `Interop.MFilesAPI.dll`.
+
+#### Reflection results
+
+Confirmed by reflection:
+- `IVault.ExtensionMethodOperations` : `VaultExtensionMethodOperations`.
+- `IVaultExtensionMethodOperations.ExecuteVaultExtensionMethod(String MethodIdentifier, String Input)` returns `String`.
+- Also `DoesActiveVaultExtensionMethodExist(String)` and `ExecuteVaultExtensionMethodEx(String ApplicationGuid, String Extension, String Instance, String Method, String Input)`.
+
+#### Results
+
+| Source | Finding |
+|---|---|
+| `json-conf-editor\domains\MetadataCardDomainOnServer.js` (SHA-256 `B8280C123D0EB75FE76DA6B54A7B1AB061C71645C148BBD17D478F5641187A3E`) | Domain id `MetadataCard`. On load, Admin calls `vault.ExtensionMethodOperations.ExecuteVaultExtensionMethod("MFiles.VaultSettings.BuiltInVaultExtensionMethod", JSON ["MetadataCard","GetDomain"])`. The server returns the domain definition: `configuration` (read and write source), `schema`, `validation`, `commands`, `statusDashboard`. |
+| Same file | Read: `TextLoader.loadTextAsync(vault, configSrcFromServer)`. Write: `TextWriter.writeTextAsync(vault, configSrcFromServer, text)`. Admin writes the whole configuration text. The server converts it. |
+| Same file | Two debug-only NVS namespaces: `M-Files.Core.MetadataCard.Configuration.JsDowngraded` and `.JsUpgraded` (key `default`), written only when the configuration has `"Debug": true`. Not used for normal storage. |
+| `io\read-write\TextLoader.js`, `TextWriter.js` | Source types: `NamedValueKey`, `VaultExtensionMethod`, `ExtendedVaultExtensionMethod`. |
+| `mfiles\helpers\VaultExtensionMethodCaller.js` | A `VaultExtensionMethod` source is `{method, params, map}`. The caller fills `params` from `map` (for a write, the text goes into the index that `map` names), then calls `ExecuteVaultExtensionMethod(method, JSON params)`. |
+| `MFServer.exe` strings | `MFiles.VaultSettings.BuiltInVaultExtensionMethod` (1), `GetConfiguration` (2), `SetConfiguration` (2). |
+| Legacy editor (`MetadataCardConfiguration.zip`, `main.js`) | Uses MFAdmin host commands `GetPrimaryRules` / `SavePrimaryRules` (the old "Primary" rule set). Not the editor Harry used. |
+
+#### Findings
+
+- Confirmed (vendor code): the Configurations UI does not read or write Metadata Card configuration in NVS. It uses a built-in server extension method, `MFiles.VaultSettings.BuiltInVaultExtensionMethod`, for both read and write. The server stores the result itself (the "MDCC server domain" in the `__converterAction` marker). This explains why the rule save changed no NVS value read in P2-1.
+- The NVS values read in Phase 1 are converted, legacy-format copies written by the server. They are output, not the source. Direct NVS writes (Phase 2 draft, P2-2 to P2-4) are the wrong path.
+- The supported programmatic path is the same call Admin makes, through `ExecuteVaultExtensionMethod`, which `Interop.MFilesAPI.dll` exposes. A script could read and write the full configuration (property groups and rules) the same way Admin does, with the server's own validation and conversion. This changes the Phase 2 design.
+- Not known: the exact `read` and `write` method names and params. They come from the server at run time (`GetDomain`). Likely `GetConfiguration` / `SetConfiguration` (seen in `MFServer.exe`), not verified.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+- The `GetDomain` response on testVault and the read and write definitions it names.
+- That the read call returns the rule saved by Harry (`ZZ_SPIKE_Rule`).
+- That `GetDomain` and the read call have no side effects. The vendor UI calls `GetDomain` on every Admin load, so it is expected to be read-only.
+
+#### Needs approval
+
+Live read-only probe on testVault, two calls, no write:
+1. `ExecuteVaultExtensionMethod("MFiles.VaultSettings.BuiltInVaultExtensionMethod", ["MetadataCard","GetDomain"])`. Save the response to `local/discovery/`. Record only the method names, params and map of `configuration.read` and `configuration.write`; never call `write`.
+2. Call `configuration.read` exactly as the server defines it. Save the full configuration JSON to `local/discovery/` with hash and vault GUID. Report the structure (property groups, rule names, filter and behavior keys), not the values.
+The script refuses to call any definition whose method or params contain "Set", "Save", "Write", "Update" or "Remove". Then revise the Phase 2 scoping to the extension-method path.
+
+### Report: Config control Phase 2, live read through the Admin domain call (P2-1 follow-up), 2026-11-19 22:24 -05:00
+
+Step: `docs/programmatic_Config_controlPhase2Scoping.md` P2-1 follow-up, item 3 of the 22:17 report. Harry approved the live read ("Approve live read"). Harry confirmed M-Files Admin online before each of the two runs (Hard rule 13). Read-only. No write call made.
+
+#### Harry action needed
+
+Step P2-0 recheck: in M-Files Admin, close the Configurations node and open it again (this drops unsaved edits), then look at Metadata Card > Configuration > Rules. Report whether `ZZ_SPIKE_Rule` is still there. If it is gone, create it again and click the Save button of the Metadata Card configuration panel; the panel should show no pending-changes state after the save. No command to run.
+
+#### Changes made
+
+- Added `scripts/spikes/probe-config-mdcard-domain-readonly.ps1`. It calls `GetDomain`, then calls only the `configuration` read definition the server returns, and only if the method is `MFiles.VaultSettings.BuiltInVaultExtensionMethod`, no param starts with a write verb, and the map is empty. The write definition is recorded and never called. GUID guard for testVault. `scripts/check-ascii.ps1`: OK. Parse check: 0 errors.
+- Run 1 (22:19): `GetDomain` saved; the guard stopped before the read call because the definitions sit under `configuration.source`, not under `configuration`. Output `local\discovery\config-mdcard-domain-20261119-221930\` (GetDomain only).
+- Script fix: read the definitions under `source` (fallback to top level). Checks rerun: OK.
+- Run 2 (22:24): `pwsh -NoProfile -File .\scripts\spikes\probe-config-mdcard-domain-readonly.ps1 -InteropDll .\IngestionPropertiesMfiles\Interop.MFilesAPI.dll`. Output `local\discovery\config-mdcard-domain-20261119-222437\`:
+  - `getdomain.json`: 2042 bytes, SHA-256 `228650EC59B528A6DA96D8A1112154534C7DAEC8F584B6284360C5D9107B1EA0` (same in both runs).
+  - `configuration.json`: 63 bytes, SHA-256 `EC4F37681B1F001DEF1A5DCF79A1AC234E5D7D90BDAD48874C06FDCC500DED63`.
+
+#### Reflection results
+
+`IVaultExtensionMethodOperations.ExecuteVaultExtensionMethod(String, String)` (Confirmed in the 22:17 reflection, and by this run).
+
+#### Results
+
+Metadata Card domain definition returned by the server (all through `MFiles.VaultSettings.BuiltInVaultExtensionMethod`):
+
+| Definition | Params | Map | Called in this run |
+|---|---|---|---|
+| configuration.read | `["MetadataCard","GetConfiguration"]` | none | yes |
+| configuration.write | `["MetadataCard","SaveConfiguration"]` | `text` at index 2 | no (never) |
+| schema.read | `["MetadataCard","GetSchema"]` | none | no |
+| validation.read | `["MetadataCard","Validate"]` | `text` at index 2 | no |
+| commands.read | `["MetadataCard","GetCommands"]` | none | no |
+| statusDashboard.read | `["MetadataCard","GetDashboard"]` | none | no |
+| initializer commands | `Diff2` (Configurator round-trip diff), `Diff1` (Version 1.0 diff), `ImportRuleV1` (import a Version 1.0 rule) | none | no |
+
+Configuration returned by `GetConfiguration`: parses as JSON; one top-level key, `PropertyGroups` (array of 1). No `Rules` key. Its bytes and SHA-256 are identical to the NVS value `M-Files.Core.MetadataCard.Configuration` / `default` read in P1-2 and P2-1.
+
+#### Findings
+
+- Confirmed: the full Admin read path works from a script. `GetDomain` then `GetConfiguration` returns the same JSON that the Admin Configurations editor loads (Level 2 through the supported path).
+- Confirmed: the supported write path exists and is named by the server: `SaveConfiguration` with the full configuration text as param index 2. There is also a server-side `Validate` with the same input shape, which can check a configuration without saving it (a natural dry run for Phase 2). Neither was called.
+- The server holds no rule. Admin showed "Rules (1)", but `GetConfiguration`, the NVS copies, and the `__converterAction` markers (unchanged since 2026-11-20 00:43Z) all agree that no save has reached the server since the property group was created. Inference: `ZZ_SPIKE_Rule` exists only as an unsaved edit in the open Admin editor. Not verified.
+- The NVS key `M-Files.Core.MetadataCard.Configuration` / `default` holds the same bytes that `GetConfiguration` returns. It may be the server's own store for this domain. Writes still go through `SaveConfiguration` only.
+
+#### Blockers
+
+No saved rule on the server, so the rule format is still unseen.
+
+#### Not verified
+
+- That the rule is an unsaved Admin edit (Harry's recheck decides).
+- The rule JSON format.
+- Side effects of `GetDomain` / `GetConfiguration`. The Admin UI calls both on every load. NVS values and markers did not change across these runs.
+
+#### Needs approval
+
+None now. After Harry's recheck and a confirmed save: rerun this probe (read-only) to capture the rule JSON. Then revise the Phase 2 scoping to the supported path: `GetConfiguration` (before-image), `Validate` (dry run), `SaveConfiguration` (apply), `GetConfiguration` (readback), `SaveConfiguration` with the before-image (rollback).
+
+### Report: Config control Phase 2, read after rule resave (P2-0 recheck), 2026-11-19 22:27 -05:00
+
+Step: `docs/programmatic_Config_controlPhase2Scoping.md` P2-0 recheck. Harry reopened the Configurations node: `ZZ_SPIKE_Rule` was gone (confirms the earlier edit was never saved). Harry created it again and saved. Harry confirmed M-Files Admin online before the run (Hard rule 13). Read-only.
+
+#### Harry action needed
+
+Step P2-0 diagnosis, screenshots only, no command:
+1. Metadata Card > Configuration (the root node above Property Groups and Rules), Advanced tab: the full JSON the editor holds.
+2. The Dashboard tab of the same node: any validation error or warning.
+3. The vault name shown at the top of the Admin tree for this Configurations node (to confirm it is testVault on this server).
+
+#### Changes made
+
+- No repository file changed except this report.
+- Run: `pwsh -NoProfile -File .\scripts\spikes\probe-config-mdcard-domain-readonly.ps1 -InteropDll .\IngestionPropertiesMfiles\Interop.MFilesAPI.dll`. Output `local\discovery\config-mdcard-domain-20261119-222659\`.
+
+#### Reflection results
+
+No new API member used.
+
+#### Results
+
+| Item | 22:24 run | 22:26 run | Changed |
+|---|---|---|---|
+| `getdomain.json` | 2042 bytes, `228650EC...1EA0` | 2042 bytes, `228650EC...1EA0` | no |
+| `configuration.json` | 63 bytes, `EC4F3768...ED63` | 63 bytes, `EC4F3768...ED63` | no |
+| Top-level keys | `PropertyGroups` (1) | `PropertyGroups` (1) | no |
+
+#### Findings
+
+- Unexpected: after a reported save in Admin, `GetConfiguration` still returns no rule.
+- Possible causes, none verified: (1) the save was blocked by validation (the editor refuses to save a configuration with errors, for example a rule with no filter or behavior); (2) the Admin node is connected to another vault or server than testVault `{A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2}` on localhost; (3) rules are held in a sub-domain that `GetConfiguration` for `MetadataCard` does not return.
+- Stopped per the CLAUDE.md rules (second unexpected result in a row).
+
+#### Blockers
+
+Rule not visible through the server read path. Cause unknown.
+
+#### Not verified
+
+- That the save completed in Admin.
+- That the Admin node and the probe point at the same vault.
+
+#### Needs approval
+
+None now. Next action depends on Harry's screenshots.
+
+### Report: Harry decisions and housekeeping (Claude), 2026-11-19 22:40
+
+Changes made
+- `docs/stepsTodemo.md`: implicit-class properties row set to Level 4 and account-deletion row set to Level 4, both confirmed by Harry 2026-11-19 22:24. Step 15b row updated. D62 notes added to D61 lines. Decisions block appended.
+- `docs/PRD.md`: Step 15b narrow extension added to the D52 row, as approved by Harry (text unchanged from the design file).
+- `docs/d58-step15b-delivery-spike-design.md`: header and decisions table updated. Recipient account name still pending.
+- `docs/ACME-FEATURES-DESIGN.md`: D62 sentence added; Notifications row now says configuration live-proven (step 15a3) and delivery not tested.
+- `docs/programmatic_Config_controlPhase2Scoping.md`: section 10 added (decisions 1, 3, 4 approved; decision 2 approved in principle, no write before the PRD extension and Harry's per-run approval).
+
+Blockers
+- Step 15b: recipient account name. Nothing runs before it.
+- Config control P2-2 to P2-4: PRD extension text (draft in section 10) and Harry's per-run approval.
+
+Not verified
+- No vault call ran in this step.
+
+Needs approval
+- Recipient account name for Step 15b.
+- PRD extension for Config control writes (draft only).

@@ -25,7 +25,9 @@ param(
     [string]$VaultGuid = '{A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2}',
     [string]$ServerHost = 'localhost',
     [string]$Port = '2266',
-    [int]$MaxNamespaces = 60
+    [int]$MaxNamespaces = 60,
+    # Read in full but never expanded (no derived candidates). Default: the Configuration Domains store (P2-1).
+    [string[]]$FixedNamespaces = @('M-Files.Configuration.Domains')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -101,10 +103,18 @@ $seen = New-Object System.Collections.Generic.HashSet[string]
 foreach ($s in $Seeds) { if ($seen.Add($s)) { $queue.Enqueue($s) } }
 $fileIndex = 0
 
-while ($queue.Count -gt 0) {
-    if ($report.tried.Count -ge $MaxNamespaces) { $report.capped = $true; break }
-    $ns = $queue.Dequeue()
-    $nsRow = [ordered]@{ namespace = $ns; hitTypes = @(); errors = @() }
+$fixedQueue = New-Object System.Collections.Generic.Queue[string]
+foreach ($f in $FixedNamespaces) { if ($f -and $seen.Add($f)) { $fixedQueue.Enqueue($f) } }
+
+while ($queue.Count -gt 0 -or $fixedQueue.Count -gt 0) {
+    $isFixed = $fixedQueue.Count -gt 0
+    if ($isFixed) {
+        $ns = $fixedQueue.Dequeue()
+    } else {
+        if (($report.tried | Where-Object { -not $_.fixed }).Count -ge $MaxNamespaces) { $report.capped = $true; break }
+        $ns = $queue.Dequeue()
+    }
+    $nsRow = [ordered]@{ namespace = $ns; fixed = $isFixed; hitTypes = @(); errors = @() }
     $derived = New-Object System.Collections.Generic.List[string]
 
     foreach ($t in $types) {
@@ -152,8 +162,10 @@ while ($queue.Count -gt 0) {
             }
         }
     }
-    foreach ($sfx in $FixedSuffixes) { $derived.Add("$ns.$sfx") }
-    foreach ($d in $derived) { if ($seen.Add($d)) { $queue.Enqueue($d) } }
+    if (-not $isFixed) {
+        foreach ($sfx in $FixedSuffixes) { $derived.Add("$ns.$sfx") }
+        foreach ($d in $derived) { if ($seen.Add($d)) { $queue.Enqueue($d) } }
+    }
     $report.tried += $nsRow
 }
 
