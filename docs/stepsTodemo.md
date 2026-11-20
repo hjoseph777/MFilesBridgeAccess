@@ -324,7 +324,9 @@ Levels: 0 discovered only; 1 blueprint and bridge_check; 2 plan builder (offline
 | Yellow | Workflow | State action: send notification to a bridge-created group (one action on one state) | 4 (confirmed by Harry, 2026-11-19, capability table "Notification Configuration: Level 4") | Step 15a3, plan ba95832e, 2026-11-19, testVault, M-Files 26.10: apply 5 of 5, readback 5 of 5 `match` (action enabled; subject, message and group recipient equal the journal), metadata version 545 to 550; rollback removed the workflow before the group, final discovery 4eab9228 equals the start state (18/7/95/7/0). Harry checked in M-Files Admin that the notification shows on the state properties of `ZZ_SPIKE_Ready`. Delivery to recipients not verified. | Other action types (assignment, PDF, set properties) stay level 0. | Harry |
 | Yellow | Workflow | Notification delivery: M-Files sends the message when an object enters the state | Not tested | Not part of any bridge cycle. Needs an object of a class bound to the workflow, a recipient with a mailbox, server e-mail (SMTP) configured, and a state change. Creating objects is content, not structure, and is outside the bridge today. | Step 15b scoped spike chosen by Harry (2026-11-19). Design: `docs/d58-step15b-delivery-spike-design.md`. PRD D52 extension for Step 15b approved by Harry and added to the PRD on 2026-11-19. Waiting on the recipient account name. Nothing runs before it. | Harry |
 | Yellow | Organization | Assignments, parallel review | 0 | Not scheduled (medium priority) | After the demo | |
-| Yellow | Workflow | Automatic transitions, expiry, state actions, PDF and locking, named ACL use | 0 | Not scheduled | After the demo | |
+| Yellow | Workflow | Automatic transitions, expiry, other state actions, named ACL use | 0 | Not scheduled | After the demo | |
+| Yellow | Workflow | PDF conversion and lock at the two signing milestones (1.3.6 NDA signed internally; 1.3.7 Service Agreement signed by customer) | Required; PDF conversion manual by Harry; excluded from automation scope (Harry, 2026-11-19 23:14) | `ActionConvertToPDF` is not configured by the bridge and stays untested on purpose. The edit lock (`CheckInOutPermissions` at state) is open: Claude proposes to try it with the permission work. | Runbook gets a manual PDF step at each of the two milestones | Harry |
+| Yellow | Workflow | Required fields at the signing milestones: Effective Date (1.3.6, 1.3.7) and Expiration Date (1.3.7) | 0 | State precondition; built next to the EUR 50,000 rule | Same spike as the permission rule | Copilot |
 | Yellow | User experience | Views, metadata card sections, tooltips, Word templates | 0 | Not scheduled (lower priority) | After the demo | |
 | Red | Security | Authentication, password policy, identity providers, vault creation | Out of scope | PRD D55 excludes them | None | |
 | Note | Data | Employee, Customer and Contact Person records (content, not structure) | Not a bridge capability | The bridge creates the types, not the records | Decide if demo data is needed | Harry |
@@ -1104,3 +1106,14 @@ Status check at this entry: `PROGRESS.md` has no report newer than the Step 13b3
 | Config control Phase 2 | Decision points 1, 3 and 4 approved. Decision point 2 (writes): see `docs/programmatic_Config_controlPhase2Scoping.md` section 10. |
 | D62 wording | Updated in `stepsTodemo.md` and `ACME-FEATURES-DESIGN.md`. Historical lines keep their text with a note. |
 | Commit | Harry asked for it. Stray file `cycle6.txt` left out. |
+
+## Decision from Harry, 2026-11-19 23:14: PDF conversion and lock
+
+| Item | Decision |
+|---|---|
+| Scope | Required by Acme at two milestones only: NDA signed internally (1.3.6) and Service Agreement marked signed by customer (1.3.7). Not a general feature. There is no "PDF menu" requirement; that label is withdrawn. |
+| PDF conversion | Manual by Harry. Excluded from automation scope. Shown in the runbook as a manual step at each milestone. |
+| Edit lock | Open. Claude proposes to test it with the permission work; not decided. |
+| Required fields at milestones | Added as a tracker row (state precondition). |
+| Mapping labels | Entry transition, automatic values and lookup filters, and named ACL are bridge mechanisms that support Acme requirements (owner and date defaults, predefined ACLs, process behavior). They are not Acme items of their own. |
+| Estimate | The 18 to 25 working day figure included PDF and lock. It is not re-estimated. |

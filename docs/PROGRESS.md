@@ -18847,3 +18847,450 @@ Not verified
 Needs approval
 - Recipient account name for Step 15b.
 - PRD extension for Config control writes (draft only).
+
+### Report: Config control Level 2.5, schema read and Validate-only test, 2026-11-19 22:42 -05:00
+
+Step: Level 2.5 checkpoint (GetSchema, minimal rule, Validate, no save), added before Phase 2B on Harry's approval ("Approve Level 2.5"). Harry confirmed M-Files Admin online before the schema run and before the two Validate runs (Hard rule 13). No save call. No vault change.
+
+#### Harry action needed
+
+NONE for this step. Decision needed on the next test (see Needs approval).
+
+#### Changes made
+
+- Added `scripts/spikes/probe-config-mdcard-schema-validate.ps1`. Modes `Schema` and `Validate`. Calls only server-defined operations in an allow list (`GetDomain`, `GetConfiguration`, `GetSchema`, `Validate`); `SaveConfiguration` is never called. Reads the configuration before and after each run and compares hashes. GUID guard for testVault. `scripts/check-ascii.ps1`: OK. Parse check: 0 errors.
+- Test candidates (git-ignored): `local\discovery\l25-candidates\valid.json` (439 bytes) and `invalid.json` (335 bytes).
+- Runs: `pwsh -NoProfile -File .\scripts\spikes\probe-config-mdcard-schema-validate.ps1 -InteropDll .\IngestionPropertiesMfiles\Interop.MFilesAPI.dll -Mode Schema`, then `-Mode Validate -CandidateFile .\local\discovery\l25-candidates\valid.json` and `...\invalid.json`.
+
+| Run | Output folder | Result | Config before = after |
+|---|---|---|---|
+| Schema | `config-mdcard-l25-20261119-223906` | `schema.json` 37458 bytes, SHA-256 `864094C342C2E678BDEE46FE36BC647F4C7C8AADD63161292EF3436D56BEFB92` | yes (`EC4F3768...ED63`) |
+| Validate valid | `config-mdcard-l25-20261119-224159` | `[]` (0 findings) | yes |
+| Validate invalid | `config-mdcard-l25-20261119-224202` | `[]` (0 findings) | yes |
+
+#### Reflection results
+
+- No new COM member. Same `ExecuteVaultExtensionMethod(String, String)`.
+- Reference type enum (vendor code, `Configurator\lib\mfiles\propertygrid\editors\MFStructureElementReference.js`): ID 0, ObjID 1, Alias 2, Guid 3, ExtID 4. `restrictReferenceTypes` lists the excluded types.
+
+#### Results: schema (type `MFiles.VaultSettingsManager.MetadataCard.Schema.MdcConfiguration`, VAF editor format)
+
+| Element | Members (relevant) |
+|---|---|
+| MdcConfiguration | `Version` (default "1.1"), `PropertyGroups` (array of string, unique), `Rules` (array of MdcRule), `Debug` |
+| MdcRule | `Name` (required), `Filter`, `Behavior`, `SubRules` (array of MdcRule), `Guid` (required, hidden) |
+| MdcFilter | `ObjectType`, `ObjectTypeOperator`, `Class` (array of class references), `ClassOperator` (IsAnyOf, IsNoneOf), `Properties`, `Event` |
+| MdcBehavior | `Groups` (array of MdcPropertyGroup), `Properties` (array of MdcBehaviorProperty), `MetadataCard`, `ValueLists`, `CustomPlaceholders` |
+| MdcPropertyGroup | `GroupName` (from the PropertyGroups list), `Title`, `IsCollapsible`, `IsCollapsedByDefault`, `Priority`, `HasHeader`, `IsHidden`, `IsReadOnly`, `IsDefault`, `Tooltip` |
+| MdcBehaviorProperty | `Property` (property reference, required), `Group`, `Priority` (default 1000), `Label`, `Tooltip`, `Description`, `IsRequired`, `IsReadOnly`, `IsHidden`, `IsAdditional`, `SetValue`, `ForceSetValue`, `After`, `SingleLine`, `Control`, and more |
+| References | Class: excludes Guid and ObjID (alias or ID allowed). Property: excludes Guid (alias allowed). Alias strings satisfy Hard rule 11. |
+
+The candidate rule used no vault references: empty Filter, Behavior > Groups with the existing group.
+
+#### Findings
+
+- Confirmed: `GetSchema` returns the full rule format. The rule structure is now known without depending on an Admin save.
+- Confirmed: `Validate` runs and does not save (configuration hash identical before and after, three runs).
+- Unexpected: `Validate` returned `[]` for the invalid candidate too (empty Name and Guid, invalid ClassOperator, unknown group). Either the server-side Validate checks only a narrow set of conditions, or the text is not reaching it as intended. `Validate` cannot be used as a safety gate until this is explained. Not verified which.
+- Stopped per the CLAUDE.md rules (unexpected result).
+- Level 2.5 status: schema retrieved (met); rule format understood (met); Validate discriminates (not met).
+
+Maturity (Metadata Card Configuration, testVault):
+
+| Item | Status |
+|---|---|
+| Location | Level 1 met (server domain `MetadataCard`) |
+| Read | Level 2 met (`GetConfiguration`) |
+| Schema | Met (`GetSchema`) |
+| Validate | Callable, no side effects; does not reject known-bad input |
+| Round trip (Level 3) | Not tested |
+| Modification, rollback (Level 4) | Not tested |
+
+#### Blockers
+
+No reliable server-side pre-check before a save.
+
+#### Not verified
+
+- What `Validate` checks, and whether the text is passed in the expected param slot (index 2, from `map.text`).
+- That `SaveConfiguration` applies the same or stricter checks.
+
+#### Needs approval
+
+One more Validate-only test (no save), to tell the two causes apart: a candidate that is not even the right shape (for example `Rules` as a string, `PropertyGroups` as a number). If that also returns `[]`, Validate is not reading the text. Alternative: drop Validate as a gate and use the client-side schema check (required members, known group names, alias references) plus readback and rollback as the safety net for Phase 2B.
+
+### Report: Config control Level 2.5, malformed Validate test, 2026-11-19 22:44 -05:00
+
+Step: Level 2.5 follow-up, the one extra Validate-only test proposed in the previous report. Harry approved ("Run malformed test") and confirmed M-Files Admin online before the runs (Hard rule 13). No save call. No vault change.
+
+#### Harry action needed
+
+NONE for this step. Decision needed on the Phase 2B safety gate (see Needs approval).
+
+#### Changes made
+
+- No repository file changed except this report.
+- Candidates (git-ignored): `local\discovery\l25-candidates\malformed-shape.json` (48 bytes: `PropertyGroups` as a number, `Rules` as a string) and `malformed-root.json` (11 bytes: a JSON array, not an object).
+- Runs: `pwsh -NoProfile -File .\scripts\spikes\probe-config-mdcard-schema-validate.ps1 -InteropDll .\IngestionPropertiesMfiles\Interop.MFilesAPI.dll -Mode Validate -CandidateFile .\local\discovery\l25-candidates\<name>.json`.
+
+#### Reflection results
+
+No new API member used.
+
+#### Results
+
+| Candidate | Output folder | Validate result | Config before = after |
+|---|---|---|---|
+| valid (earlier run) | `config-mdcard-l25-20261119-224159` | `[]` | yes |
+| invalid (earlier run) | `config-mdcard-l25-20261119-224202` | `[]` | yes |
+| malformed-shape | `config-mdcard-l25-20261119-224420` | `[]` | yes |
+| malformed-root | `config-mdcard-l25-20261119-224423` | `[]` | yes |
+
+All four results are byte-identical (2 bytes, SHA-256 `4F53CDA18C2BAA0C0354BB5F9A3ECBE5ED12AB4D8E11BA873C2F11161202B945`).
+
+#### Findings
+
+- Confirmed: the server `Validate` call returns `[]` for any input, including a payload that is not a configuration object. As called, it does not check the submitted text. Possible reasons, not verified: it ignores the text param and checks the stored configuration, or it expects the text in a different form than the Admin caller code suggests.
+- Confirmed again: `Validate` does not save (configuration hash unchanged across four runs).
+- Decision implied: `Validate` is not a usable safety gate for Phase 2B. Level 2.5 closes as: schema met, rule format met, server validation not available.
+- The safety gate for a save has to be built on our side: a client-side check against `schema.json` (required members `Name` and `Guid`, types, `ClassOperator` values, group names present in `PropertyGroups`, alias-only references), plus before-image, readback and rollback.
+
+#### Blockers
+
+None. Phase 2B design changes: no reliance on `Validate`.
+
+#### Not verified
+
+- What the server `Validate` actually checks.
+- Whether `SaveConfiguration` rejects malformed input. Not to be tested by sending malformed input to a save.
+
+#### Needs approval
+
+1. Accept the change: Phase 2B uses a client-side schema check, not the server `Validate`.
+2. Ask Claude to draft the Phase 2B scoping revision and the PRD extension text (new D number) for the Metadata Card configuration round trip: read (before-image), client check, `SaveConfiguration` with the unchanged text, readback compare, rollback by `SaveConfiguration` with the before-image. Per the CLAUDE.md rules, the PRD is edited only when Harry asks.
+
+### Report: Step 15b recipient decision, 2026-11-19 23:05 -05:00
+
+Step: D58 Step 15b, decision 1 (recipient account). Design-file update only. No code written, no vault call.
+
+#### Harry action needed
+
+Give the exact vault user name of your own account in testVault (as listed in M-Files Admin under testVault > Users). It goes only into the git-ignored live blueprint under `local\`.
+
+#### Changes made
+
+- `docs/d58-step15b-delivery-spike-design.md`: decision 1 set to option (b), Harry's own account (Harry, 2026-11-19). Option (a) withdrawn. Header updated.
+- Handling decided: the repository blueprint uses the placeholder `{{EXISTING_VAULT_USER_1}}` (same pattern as `blueprints\spikes\user-groups.json`); the live copy with the real name is kept under `local\` because it names a real person.
+- Clarified to Harry: a dry run cannot prove delivery (no object, no transition, no message). It can only show the planned membership, class and test object.
+
+#### Reflection results
+
+None needed. No API member used.
+
+#### Blockers
+
+- Exact vault user name for Harry's account. The AI does not guess it, and read-only discovery excludes real-person names (D52, Step 10a extension).
+
+#### Not verified
+
+- That Harry's login has an e-mail address and that server e-mail settings are enabled (Harry checks these in Admin before the live run).
+
+#### Needs approval
+
+None now.
+
+### Report: Step 15b, delivery test outside a workflow (design note), 2026-11-19 23:12 -05:00
+
+Step: D58 Step 15b design. Design-file update only. No code written, no vault call.
+
+#### Harry action needed
+
+Decide whether to approve the Stage A extension text in `docs/d58-step15b-delivery-spike-design.md`, then give your exact vault user name at run time.
+
+#### Changes made
+
+- `docs/d58-step15b-delivery-spike-design.md`: section "Stage A option" added: a SendCustomNotification test to Harry's account with no workflow, a draft PRD extension, and a note on the direct user recipient.
+
+#### Reflection results
+
+- `IVaultNotificationOperations.SendCustomNotification(UserOrUserGroupIDs, Boolean IncludeSubstituteUsers, Strings ExternalRecipients, Boolean SendWithServerEmailIdentity, String Subject, String Body)`: Confirmed.
+- `GetNotificationRuleNamesByID()`: present, not used.
+
+#### Blockers
+
+- Stage A is not covered by the approved Step 15b extension. It needs Harry's approval of the draft text.
+- Exact vault user name for Harry's account.
+
+#### Not verified
+
+- That the server notification and e-mail settings are enabled.
+- That SendCustomNotification uses the same delivery path as a workflow state notification.
+
+#### Needs approval
+
+- Stage A PRD extension (draft in the design file).
+
+### Report: Step 15b Stage A approved and added to the PRD; property-based recipient finding, 2026-11-19 23:25 -05:00
+
+Step: D58 Step 15b, Stage A decision. Documentation only. No code written, no vault call.
+
+#### Harry action needed
+
+NONE for this step. To start Stage A implementation (offline), say so. For the later live send, the exact name of your vault user is given at run time only.
+
+#### Changes made
+
+- `docs/PRD.md`: Stage A extension added to the D52 row, text as approved by Harry ("Approve Stage A", 2026-11-19).
+- `docs/d58-step15b-delivery-spike-design.md`: Stage A section marked approved and added to the PRD; date filled in the extension text.
+
+#### Reflection results (Interop.MFilesAPI.dll, 2026-11-19, Confirmed)
+
+| Member | Type |
+|---|---|
+| `IActionSendNotification.Recipients` | `UserOrUserGroupIDs` (used by the bridge today: user or group) |
+| `IActionSendNotification.RecipientsEx` | `UserOrUserGroupIDExs` (not used by the bridge) |
+| `IUserOrUserGroupIDEx` | `UserOrGroupType`, `UserOrGroupID`, `WorkflowState`, `IndirectProperty` (`IndirectPropertyID`) |
+| `IIndirectPropertyID` | `Count`, `Item` (`IndirectPropertyIDLevel`: `LevelType`, `ID`) |
+| `MFUserOrUserGroupType` | Unknown, UserAccount, UserGroup, PseudoUser, PropertyBasedPseudoUser |
+
+#### Findings
+
+- Input from Harry (M-Files AI answer): a workflow notification goes only to the recipients set on the action; for Acme, check that the Contract Owner is a recipient of the "Expired" state notification. Notification rules set their recipients separately from their trigger.
+- Consequence for Acme: "Contract Owner" is a property-based recipient (a pseudo user taken from a property on the object), not a fixed user or group. The API has it (`RecipientsEx` with `PropertyBasedPseudoUser` and `IndirectProperty`). The bridge writes and reads back only `Recipients` (user or group), so a Contract Owner recipient is not supported now (Level 0 for this variant). Steps 15a3 and 15b prove fixed recipients only.
+- The Stage B group design does not change.
+
+#### Blockers
+
+None for this step.
+
+#### Not verified
+
+- How a property-based recipient behaves when written through `RecipientsEx` (no live call made).
+- Server notification and e-mail settings (Harry checks in Admin before the live send).
+
+#### Needs approval
+
+- Start of Stage A offline implementation (`scripts\spikes\spike-d58-step15b-stageA-send.ps1`, dry run by default).
+- Later, a separate step for property-based recipients (Contract Owner) in workflow notifications.
+
+### Report: Step 15b Stage A, offline implementation, 2026-11-19 23:45 -05:00
+
+Step: D58 Step 15b Stage A (PRD D52 extension, Harry, 2026-11-19). Offline only. No vault or server connection, nothing sent.
+
+#### Harry action needed
+
+Step 1 (dry run; nothing is sent). First confirm M-Files Admin is online (Hard rule 13). Then run in a console from the repo root:
+
+    pwsh -NoProfile -File .\scripts\spikes\spike-d58-step15b-stageA-send.ps1 -RecipientUserName '<your vault user name>'
+
+Paste back the console output. It prints the resolved vault user ID, not the name.
+
+Step 2 (send, only after a clean dry run). In M-Files Admin, check that server notifications and e-mail are enabled and that your login has an e-mail address (check only, change nothing). Then run the same command with `-Send` and type `testVault` at the prompt. Check the mailbox and report only yes or no and the time received.
+
+#### Changes made
+
+- Added `scripts/spikes/spike-d58-step15b-stageA-send.ps1`. Dry run by default; `-Send` needs an interactive console and the typed `testVault`. It checks the vault by name and GUID after login and resolves the recipient by name with `GetUserList` (exactly one match, otherwise `E_MEMBER_NOT_FOUND`, `E_USER_AMBIGUOUS` or `E_INPUT`). It sends one `SendCustomNotification` call: one user-account recipient, `IncludeSubstituteUsers` false, empty `ExternalRecipients`, `SendWithServerEmailIdentity` true, fixed `ZZ_SPIKE_` subject and body. It never prints the recipient name or an address. The run record goes to `local\spike-logs\step15b-stageA-<timestamp>.json` (git-ignored). COM objects are created with the `New-WorkflowNotificationComObject` pattern from `scripts\bridge-apply.ps1` (unary comma, so the empty `Strings` is not `$null`).
+- Added `scripts/spikes/test-d58-step15b-stageA.ps1` (offline; loads the helper functions only).
+
+#### Reflection results (Interop.MFilesAPI.dll, 2026-11-19, all Confirmed)
+
+| Member | Signature |
+|---|---|
+| `IMFilesServerApplication.ConnectAdministrative` | (TimeZone, AuthType, UserName, Password, Domain, ProtocolSequence, NetworkAddress, Endpoint, LocalComputerName) |
+| `IMFilesServerApplication.LogInToVaultAdministrative` | (String VaultGUID) : Vault |
+| `IMFilesServerApplication.Disconnect` | () |
+| `IVault.Name`, `IVault.GetGUID()`, `IVault.LogOutSilent()` | String, String, Void |
+| `IVault.UserOperations`, `IVaultUserOperations.GetUserList()` | KeyNamePairs (`IKeyNamePair.Key`, `.Name`) |
+| `IVault.NotificationOperations` | VaultNotificationOperations |
+| `IVaultNotificationOperations.SendCustomNotification` | (UserOrUserGroupIDs, Boolean IncludeSubstituteUsers, Strings ExternalRecipients, Boolean SendWithServerEmailIdentity, String Subject, String Body); no optional parameters |
+| `IUserOrUserGroupIDs.Add(Int32, UserOrUserGroupID)`, `.Count` | Void, Int32 |
+| `IUserOrUserGroupID.UserOrGroupType`, `.UserOrGroupID` | MFUserOrUserGroupType, Int32 |
+| Classes `UserOrUserGroupIDsClass`, `UserOrUserGroupIDClass`, `StringsClass` | present |
+
+#### Test results (Confirmed, run 2026-11-19)
+
+| Check | Result |
+|---|---|
+| `test-d58-step15b-stageA.ps1` | 19 of 19 PASS (name resolution, ambiguity, ID-as-name refused, vault guard, typed confirmation, run record without name or address) |
+| Local COM build, no vault | recipients 1, type 1 (user account), external list not null, count 0 |
+| Parse check (both files) | 0 errors |
+| `scripts/check-ascii.ps1` | OK |
+
+#### Harry note on account creation (2026-11-19)
+
+Harry confirmed that the D55/D60 plan for a created demo account is the login from first and last initial with the same calculated temporary password. Stage A does not create an account: it sends to an existing vault user. An account created earlier through the D55 pipeline would count as existing and could be named at run time, but it receives mail only if its login has an e-mail address; the provisioning code does not set one (`scripts\lib\provisioning-apply.ps1` marks `EmailAddress` as not applicable). Harry's own account remains the recipient.
+
+#### Blockers
+
+None for the dry run. The send waits on the dry-run result and Harry's Admin checks.
+
+#### Not verified
+
+- Live behavior of `SendCustomNotification` from an administrative session, and the effect of `SendWithServerEmailIdentity` true.
+- That this call uses the same delivery path as a workflow state notification (Stage B still needed).
+- Server notification and e-mail settings; e-mail address on Harry's login.
+
+#### Needs approval
+
+None now. The send needs Harry's typed `testVault` in the console.
+
+### Report: Config control Phase 1 P1-1 rerun (baseline before Phase 2 writes), 2026-11-19 22:57 -05:00 (Claude)
+
+Step: `docs/programmatic_Config_controlScoping.md` Phase 1, P1-1 storage probe, rerun as a fresh baseline before Config control Phase 2 writes (Harry chose this step label, 2026-11-19). Read-only. No vault write. Harry confirmed M-Files Admin online before the run (Hard rule 13). Run by Claude directly in a pwsh terminal, as Harry directed.
+
+#### Harry action needed
+
+NONE.
+
+#### Changes made
+
+- Ran `pwsh -File .\scripts\spikes\probe-config-nvs-readonly.ps1 -InteropDll .\IngestionPropertiesMfiles\Interop.MFilesAPI.dll` against `testVault` `{A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2}` (localhost:2266, logged-on Windows user). Exit code 0.
+- Output: `local\discovery\config-nvs-20261119-225644\config-nvs-readonly.json` (git-ignored). 6518 bytes. SHA-256 `FFBC899510656BAF96DC7E3FC1E7DECE8F14564780B5BD01E0E3ADC44EC62076`. Run time under 1 second (03:56:44Z to 03:56:45Z).
+- No repository file changed except this report. The script was not edited.
+
+#### Reflection results
+
+No new API member used. Same members as the P1-1 report of 21:27 (Confirmed there against `Interop.MFilesAPI.dll`). Only `GetNamedValues` was called.
+
+#### Results (compared with the 21:27 run, `config-nvs-20261119-212654`)
+
+| # | Check | 21:27 run | This run | Change |
+|---|---|---|---|---|
+| 1 | Target guard | PASS | PASS | none |
+| 2 | Enum values read | 7 | 7 | none |
+| 3 | NVS operation members | 4 (Get, Remove, Set, SetIfUnmodified) | 4, same names | none |
+| 4 | Candidate pairs tried / errors | 28 / 0 | 28 / 0 | none |
+| 5 | Hits | 1: type 3, `M-Files.Configuration.Domains`, keys `83a85258...` (227) and `cfe27549...` (226) | identical keys and lengths | none |
+
+The file size is equal (6518 bytes); the hash differs only because the timestamps and output path differ.
+
+#### Findings
+
+- The four probed namespaces are unchanged since 21:27, including after Harry's manual `ZZ_SPIKE_Rule` save (P2-0) and resave. This agrees with the earlier finding that the Metadata Card configuration lives under the `M-Files.Core.MetadataCard.Configuration*` namespaces, which this default run does not probe.
+
+#### Blockers
+
+None for this read.
+
+#### Not verified
+
+- The Metadata Card namespaces (`-ExtraNamespaces`) were not part of this run, so this is not a baseline of the rule store itself. A Phase 2 before-image needs the run with `-ExtraNamespaces` (as in the 21:45 report).
+- Read side effects (no metadata version captured before or after).
+
+#### Needs approval
+
+None. Config control P2-2 to P2-4 still wait on the PRD extension and Harry's per-run approval.
+
+### Report: Config control Phase 2B write plan (Claude), 2026-11-19 23:05 -05:00
+
+Step: Config control Phase 2B planning, the "draft the Phase 2B scoping revision and PRD extension" item from the 22:44 report. Harry asked for it on 2026-11-19. Offline only. No vault connection.
+
+#### Harry action needed
+
+Gate G0, no command: (1) approve the PRD extension text in section 3 of `docs/programmatic_Config_controlPhase2B-WritePlan.md` and ask Claude to add it to the PRD; (2) approve W0 (offline build). Nothing writes to the vault before both.
+
+#### Changes made
+
+- Added `docs/programmatic_Config_controlPhase2B-WritePlan.md`: write discovery through `SaveConfiguration` (W0 offline build, W1 identity round trip, W2 additive change seen in Admin, W3 visible on the card with rollback, W4 close-out), with risks, stop rules and the draft PRD extension. It replaces the direct-NVS P2-2 to P2-4 of `programmatic_Config_controlPhase2Scoping.md`.
+- Read vendor Admin code in place (not copied): `Configurator\lib\json-conf-editor\viewmodels\JsonConfiguration.js`, `JsonConfigurationDomain.js`, `domains\MetadataCardDomainOnServer.js`, `lib\mfiles\helpers\VaultExtensionMethodCaller.js` (M-Files 26.10.16562.7).
+
+#### Reflection results
+
+No new COM member. `IVaultExtensionMethodOperations.ExecuteVaultExtensionMethod(String, String) : String` is Confirmed (22:17 report).
+
+#### Findings
+
+- Admin checks the configuration in the client against the schema and refuses to save an invalid one. It then saves `JSON.stringify(conf, null, 4)` with CRLF line endings through `SaveConfiguration` (`map.text`). Confirmed (vendor code).
+- Admin passes the text to `Validate` the same way the 22:42 probe did. The probe's call was correct, so the server Validate probably checks vault references, not structure. Inference, not verified. The plan uses a client-side check instead.
+- An optional `map.__headers` slot exists in the caller. The MetadataCard definitions do not use it (22:24 `getdomain.json`).
+
+#### Blockers
+
+G0: no PRD decision covers configuration writes, and the current configuration was not created by the bridge (Hard rule 3).
+
+#### Not verified
+
+- The save response format, and whether the server keeps or normalizes the saved bytes (W1).
+- Why Harry's two Admin saves of `ZZ_SPIKE_Rule` never reached `GetConfiguration` (risk R1, settled by W1 and W2).
+
+#### Needs approval
+
+- G0 PRD extension (PRD is edited only when Harry asks).
+- W0, then W1, W2 and W3, each separately.
+
+### Report: Config control Phase 2B, D63 added and W0 offline build (Claude), 2026-11-19 23:40 -05:00
+
+Step: Config control Phase 2B, gate G0 (PRD extension) and W0 (offline build) of `docs/programmatic_Config_controlPhase2B-WritePlan.md`. Harry approved both ("Yes, both", 2026-11-19). Offline only. No vault connection.
+
+#### Harry action needed
+
+Step W1 (identity save), in this order:
+1. Tell Claude that M-Files Admin is online (Hard rule 13). Claude then runs the dry run: `pwsh -NoProfile -File .\scripts\spikes\spike-config-mdcard-save.ps1 -Mode Plan` and reports the journal folder.
+2. Close the Admin Configurations node. In an interactive pwsh console at the repo root, run `pwsh -NoProfile -File .\scripts\spikes\spike-config-mdcard-save.ps1 -Mode Apply -JournalDir .\local\config-journal\mdcard-<timestamp>` and type `testVault` at the prompt. Paste back the console output (hashes and flags only; no configuration text is printed).
+3. Claude runs `-Mode Readback` and reports.
+
+Decision for W2 and W3 (see Blockers): approve a small bridge apply of one `ZZ_SPIKE_` class and one `ZZ_SPIKE_` property under D50 to serve as the rule target.
+
+#### Changes made
+
+- `docs/PRD.md`: decision D63 added to section 4.7 (text as drafted in section 3 of the plan, plus the plan file reference). Harry asked for this edit.
+- Added `scripts/spikes/spike-config-mdcard-save.ps1`, with modes `Plan` (default, dry run), `Apply`, `Readback` and `Rollback`. The plan's `Snapshot` mode is merged into `Plan`, which saves the before-image. Guards:
+  - testVault by name and GUID.
+  - Only server-named `MetadataCard` definitions, and `SaveConfiguration` only after it is armed by the typed `testVault` in an interactive console.
+  - Stale-plan hash check before `Apply` and before `Rollback`.
+  - A journal under `local\config-journal\` with hash checks; a plan can be applied once and rolled back once.
+  - The client check must pass.
+  - NVS markers and copies are recorded as hashes only.
+
+  Identity plans save the before-image bytes unchanged. Change plans are serialized in the Admin format (4-space indent, CRLF).
+- Added `scripts/spikes/test-spike-config-mdcard-save.ps1` (offline).
+
+#### Reflection results
+
+No new COM member. Used: `IVaultExtensionMethodOperations.ExecuteVaultExtensionMethod(String, String) : String` (22:17 report), `IVaultNamedValueStorageOperations.GetNamedValues(MFNamedValueType, String)` and `INamedValues.Names` / `.Value` (P1-1), and `IVault.Name`, `IVault.GetGUID()`, `IVault.LogOutSilent()`, `IMFilesServerApplication.Disconnect()` (15b Stage A reflection). All Confirmed earlier.
+
+Vendor code (M-Files 26.10.16562.7, read in place):
+- New rule GUIDs are lower case without braces (`GuidEditor.js`).
+- A structure reference is stored as a plain string value, for example an alias (`MFStructureElementReference.js`). This is an inference from editor code and is not verified on the server.
+
+#### Test results (Confirmed, run 2026-11-19)
+
+| Check | Result |
+|---|---|
+| `test-spike-config-mdcard-save.ps1` | 48 of 48 PASS. Covered: serializer byte match with the Admin format, JS string escaping, identity and W2 candidates, 17 bad-candidate refusals (shape, additive, prefix, ID or GUID references, unknown groups, duplicate GUIDs), definition guard (unarmed save, other method or domain, Validate, missing or extra map key), vault guard, typed confirmation |
+| Guard smoke runs (no connection) | journal outside `local\config-journal` refused (E_JOURNAL); `-NonInteractive` Apply refused (E_NOT_APPROVED); Plan with `-JournalDir` refused (E_INPUT) |
+| Parse check (both files) | 0 errors |
+| `scripts/check-ascii.ps1` | OK |
+
+#### Findings
+
+- No bridge-created class or property exists on testVault now. All apply journals under `local\applied\` are `rolledBack`, except the D62 person journal (`partiallyRolledBack`, a login and a vault user only). W2 and W3 need a rule target that the bridge created, referred to by alias (D63).
+- A Copilot review (pasted by Harry) agrees with the order W1, readback, W2, W3. Its diagram shows server Validate in the path. Validate is not a gate here: it returns `[]` for any input (22:44 report). The client check replaces it.
+
+#### Blockers
+
+- W2 and W3: no bridge-created class or property to target. Recommended: a bridge apply of one `ZZ_SPIKE_` class with one `ZZ_SPIKE_` property under D50. It stays in place through W3 and is rolled back after the W3 rollback.
+- W1: none.
+
+#### Not verified
+
+- The save response format, and whether the server keeps the saved bytes (W1).
+- Whether the server accepts alias strings in `Filter.Class` and `Behavior.Properties` (W2).
+- The live behavior of every mode. The script has run only offline.
+
+#### Needs approval
+
+- W1 (Admin online, then Harry's typed Apply).
+- The D50 bridge apply for the W2 and W3 target.
+
+### Report: PDF conversion and lock scope (Claude), 2026-11-19 23:20
+
+Changes made
+- `docs/stepsTodemo.md`: PDF conversion and lock row split from the automatic-transitions row. Labeled required, manual by Harry, excluded from automation scope. New row for required fields at the signing milestones. Decision block appended. The "PDF menu" label is withdrawn.
+- `docs/ACME-FEATURES-DESIGN.md`, `docs/ACME-REQUIREMENTS-MAP.md`: same scope note.
+
+Not verified
+- Edit lock by `CheckInOutPermissions` is untested. No vault call ran.
+
+Needs approval
+- Harry decides later whether the bridge tries the edit lock.

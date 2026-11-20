@@ -39,8 +39,8 @@ Conflict with the PRD: step 2.3 (lookups) comes before step 2.9 (object types), 
 | Review tasks sent to reviewers in parallel; all done = next state; any reject = back to Draft | 1.3.5 | **No.** Needs assignment actions and trigger modes 6 and 7. Not in steps 2.1 to 2.12. |
 | Over 50,000 EUR: only CEO or CFO may set "signed internally"; 50,000 or less: any Contract Manager | 1.3.6 | Value split as criteria: yes. "Who may" is a permission: step 2.10. |
 | Notify internal signer(s) | 1.3.6 | **No** (notification actions) |
-| NDA signed: Effective Date required, convert to PDF, lock editing | 1.3.6 | Required field: step 2.4. PDF and lock: **no**. |
-| Signed by customer: Effective and Expiration Date required, PDF, lock | 1.3.7 | Same split |
+| NDA signed: Effective Date required, convert to PDF, lock editing | 1.3.6 | Required field: step 2.4. PDF conversion: required, manual by Harry, excluded from automation (2026-11-19). Edit lock: open. |
+| Signed by customer: Effective and Expiration Date required, PDF, lock | 1.3.7 | Same split. PDF conversion manual (2026-11-19). |
 | 30 days before expiry: mark about to expire, assign task to owner, add edit rights | 1.3.8 | **No.** Relative-time trigger (mode 1), assignment, and permissions at state are not planned. |
 | After expiry: mark expired, notify owner, add edit rights | 1.3.8 | **No** |
 | Discard before signing; discarded can return to draft | 1.3.9 | Yes (manual transitions) |
