@@ -355,6 +355,83 @@ if ($blueprint.Contains('usersAndGroups')) {
     }
 }
 
+$knownNotificationRecipients = @{}
+foreach ($declaration in @($blueprint['usersAndGroups'])) {
+    if ($declaration -is [System.Collections.IDictionary] -and $declaration['group'] -is [string] -and
+        -not [string]::IsNullOrWhiteSpace([string]$declaration['group'])) {
+        $knownNotificationRecipients[(Get-BridgeNameKey ([string]$declaration['group']))] = $true
+    }
+}
+foreach ($person in @($blueprint['peopleToProvision'])) {
+    if ($person -is [System.Collections.IDictionary] -and $person['name'] -is [string] -and
+        -not [string]::IsNullOrWhiteSpace([string]$person['name'])) {
+        $knownNotificationRecipients[(Get-BridgeNameKey ([string]$person['name']))] = $true
+    }
+}
+foreach ($workflow in @($blueprint['workflows'])) {
+    if ($workflow -isnot [System.Collections.IDictionary]) { continue }
+    foreach ($state in @($workflow['states'])) {
+        if ($state -isnot [System.Collections.IDictionary] -or -not $state.Contains('actions')) { continue }
+        $where = "workflows.$($workflow['name']).states.$($state['name']).actions"
+        $actions = $state['actions']
+        if ($actions -isnot [array]) {
+            Add-Error 'E_SCHEMA' 'State actions must be an array.' $where
+            continue
+        }
+        if ($actions.Count -gt 1) {
+            Add-Error 'E_UNSUPPORTED' 'Only one notification action is supported on a state; other actions must be configured by hand.' $where
+        }
+        for ($actionIndex = 0; $actionIndex -lt $actions.Count; $actionIndex++) {
+            $action = $actions[$actionIndex]
+            $actionWhere = "$where.$actionIndex"
+            if ($action -isnot [System.Collections.IDictionary]) {
+                Add-Error 'E_SCHEMA' 'Each state action must be an object.' $actionWhere
+                continue
+            }
+            if ($action['type'] -isnot [string] -or [string]::IsNullOrWhiteSpace([string]$action['type'])) {
+                Add-Error 'E_SCHEMA' 'State action type must be a nonempty string.' "$actionWhere.type"
+                continue
+            }
+            if ([string]$action['type'] -cne 'notification') {
+                Add-Error 'E_UNSUPPORTED' "Workflow action type '$($action['type'])' is not supported; it must be configured by hand." "$actionWhere.type"
+                continue
+            }
+            foreach ($field in @($action.Keys)) {
+                if ($field -cnotin @('type', 'subject', 'message', 'recipients')) {
+                    Add-Error 'E_UNSUPPORTED' "Field '$field' on a notification action is not supported." "$actionWhere.$field"
+                }
+            }
+            foreach ($field in @('subject', 'message')) {
+                if ($action[$field] -isnot [string] -or [string]::IsNullOrWhiteSpace([string]$action[$field])) {
+                    Add-Error 'E_SCHEMA' "Notification $field must be a nonempty string." "$actionWhere.$field"
+                }
+            }
+            $recipients = $action['recipients']
+            if ($recipients -isnot [array] -or $recipients.Count -eq 0) {
+                Add-Error 'E_NOTIFICATION_RECIPIENTS' 'A notification requires at least one recipient name.' "$actionWhere.recipients"
+                continue
+            }
+            $seenRecipients = @{}
+            foreach ($recipientValue in $recipients) {
+                if ($recipientValue -isnot [string] -or [string]::IsNullOrWhiteSpace([string]$recipientValue)) {
+                    Add-Error 'E_SCHEMA' 'Each notification recipient must be a nonempty user or group name.' "$actionWhere.recipients"
+                    continue
+                }
+                $recipient = Normalize-BridgeName ([string]$recipientValue)
+                $recipientKey = Get-BridgeNameKey $recipient
+                if ($seenRecipients.ContainsKey($recipientKey)) {
+                    Add-Error 'E_DUPLICATE' "Duplicate notification recipient '$recipient'." "$actionWhere.recipients"
+                } else {
+                    $seenRecipients[$recipientKey] = $true
+                }
+                if (-not $knownNotificationRecipients.ContainsKey($recipientKey)) {
+                    Add-Error 'E_NOTIFICATION_RECIPIENT_UNKNOWN' "Recipient '$recipient' must be declared in usersAndGroups or peopleToProvision." "$actionWhere.recipients"
+                }
+            }
+        }
+    }
+}
+
 foreach ($class in $blueprint['classes']) {
     $where = "classes.$($class['name'])"
     if (-not $references['objectTypes'].ContainsKey((Get-BridgeNameKey ([string]$class['objectType'])))) {

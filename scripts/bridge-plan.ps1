@@ -136,6 +136,11 @@ function Finish-Result {
             $rollback = if ($item.Contains('rollback')) { "; Rollback: $($item.rollback)" } else { '' }
             Write-Output ("item: kind={0}; key={1}; name={2}; alias={3}; action={4}; reason={5}; vaultId={6}{7}" -f
                 $item.kind, $item.key, $item.name, $item.alias, $item.action, $item.reason, $id, $rollback)
+            foreach ($notification in @($item.notificationActions | Where-Object { $null -ne $_ })) {
+                $recipients = @($notification.recipients | ForEach-Object { $_.name }) -join ', '
+                Write-Output ("notification: state={0}; subject={1}; message={2}; recipients={3}" -f
+                    $item.key, $notification.subject, $notification.message, $recipients)
+            }
         }
         foreach ($errorItem in $result.errors) {
             Write-Output ("error: {0}; {1}; {2}" -f $errorItem.code, $errorItem.where, $errorItem.message)
@@ -658,6 +663,13 @@ function Get-Fingerprint($Vault, $Inventory, $Decisions) {
     $createKinds = @{}
     foreach ($decision in $Decisions) {
         if ($decision.item.action -ceq 'create') { $createKinds[$decision.item.kind] = $true }
+        if ($decision.item.Contains('notificationActions')) {
+            $records.Add((ConvertTo-Json -InputObject ([ordered]@{
+                category = 'workflow-notification'
+                key = [string]$decision.item.key
+                actions = @($decision.item.notificationActions)
+            }) -Depth 20 -Compress))
+        }
         foreach ($candidate in $decision.candidates) {
             if ($candidate.kind -in @('valueList', 'objectType', 'propertyDef', 'workflow', 'class')) {
                 $record = [ordered]@{ category = 'matched'; kind = $candidate.kind; vaultId = $candidate.id
@@ -1070,6 +1082,79 @@ function Add-SecurityChanges($Declarations, $Inventory, $PeopleByName = @{}) {
     }
 }
 
+function Add-WorkflowNotificationPlans($Blueprint, $Inventory, $SecurityChanges, $PeopleByName, $Decisions) {
+    foreach ($workflow in @($Blueprint.workflows)) {
+        foreach ($state in @($workflow.states)) {
+            if ($state -isnot [System.Collections.IDictionary] -or -not $state.Contains('actions')) { continue }
+            $stateKey = "$($workflow.name)/$($state.name)"
+            $stateDecision = @($Decisions | Where-Object {
+                $_.item.kind -ceq 'state' -and $_.item.key -ceq $stateKey
+            })
+            if ($stateDecision.Count -ne 1 -or $stateDecision[0].item.action -cne 'create') {
+                Add-Error 'E_UNSUPPORTED' 'A notification action requires a state created by this plan; existing states must be configured by hand.' "state.$stateKey"
+                continue
+            }
+
+            $plannedActions = [System.Collections.Generic.List[object]]::new()
+            foreach ($action in @($state.actions)) {
+                $plannedRecipients = [System.Collections.Generic.List[object]]::new()
+                foreach ($recipientNameValue in @($action.recipients)) {
+                    $recipientName = Normalize-BridgeName ([string]$recipientNameValue)
+                    $groupPlan = @()
+                    if ($null -ne $SecurityChanges) {
+                        $groupPlan = @($SecurityChanges.items | Where-Object {
+                            $_.kind -ceq 'userGroup' -and
+                            (Test-BridgeNameEqual ([string]$_.name) $recipientName -IgnoreCase)
+                        })
+                    }
+                    $groupRecords = @($Inventory.userGroup | Where-Object {
+                        Test-BridgeNameEqual ([string]$_.name) $recipientName -IgnoreCase
+                    })
+                    $userRecords = @($Inventory.user | Where-Object {
+                        Test-BridgeNameEqual ([string]$_.name) $recipientName -IgnoreCase
+                    })
+                    $identityCount = $groupRecords.Count + $userRecords.Count
+                    if ($groupPlan.Count -eq 1 -and $groupPlan[0].action -ceq 'create' -and $groupRecords.Count -eq 0) {
+                        $plannedRecipients.Add([ordered]@{
+                            name = $recipientName; recipientType = 'group'; planAction = 'create'
+                        })
+                    } elseif ($identityCount -eq 1 -and $groupRecords.Count -eq 1 -and $groupPlan.Count -le 1) {
+                        if (-not (Test-BridgeNameEqual ([string]$groupRecords[0].name) $recipientName)) {
+                            Add-Error 'E_NOTIFICATION_RECIPIENT' "Group recipient '$recipientName' differs only in case from its vault name." "state.$stateKey.actions"
+                            continue
+                        }
+                        $plannedRecipients.Add([ordered]@{
+                            name = $recipientName; recipientType = 'group'
+                            planAction = if ($groupPlan.Count -eq 1) { [string]$groupPlan[0].action } else { 'reuse' }
+                            vaultId = [int]$groupRecords[0].id
+                        })
+                    } elseif ($identityCount -eq 1 -and $userRecords.Count -eq 1) {
+                        if (-not (Test-BridgeNameEqual ([string]$userRecords[0].name) $recipientName)) {
+                            Add-Error 'E_NOTIFICATION_RECIPIENT' "User recipient '$recipientName' differs only in case from its vault name." "state.$stateKey.actions"
+                            continue
+                        }
+                        $plannedRecipients.Add([ordered]@{
+                            name = $recipientName; recipientType = 'user'; planAction = 'reuse'
+                            vaultId = [int]$userRecords[0].id
+                        })
+                    } else {
+                        Add-Error 'E_NOTIFICATION_RECIPIENT_NOT_FOUND' "Recipient '$recipientName' did not resolve to exactly one vault user or group by name." "state.$stateKey.actions"
+                    }
+                }
+                if ($plannedRecipients.Count -eq @($action.recipients).Count) {
+                    $plannedActions.Add([ordered]@{
+                        type = 'notification'
+                        subject = [string]$action.subject
+                        message = [string]$action.message
+                        recipients = @($plannedRecipients)
+                    })
+                }
+            }
+            $stateDecision[0].item.notificationActions = @($plannedActions)
+        }
+    }
+}
+
 try {
     if ($PSVersionTable.PSVersion.Major -lt 7) { throw 'PowerShell 7 is required.' }
     $planDirectory = Join-Path $PSScriptRoot '..\local\plans'
@@ -1174,6 +1259,7 @@ try {
         }
     }
     $securityChanges = $null
+    $peopleByName = @{}
     if ($hasSecurityChanges) {
         $peoplePlan = $null
         if ($hasPeopleToProvision) {
@@ -1199,6 +1285,12 @@ try {
         }).Count -gt 0) {
             Finish-Result
         }
+    }
+    Add-WorkflowNotificationPlans $blueprint $inventory $securityChanges $peopleByName $decisions
+    if (@($result.errors | Where-Object {
+        $_.code -in @('E_NOTIFICATION_RECIPIENT', 'E_NOTIFICATION_RECIPIENT_NOT_FOUND', 'E_UNSUPPORTED')
+    }).Count -gt 0) {
+        Finish-Result
     }
     $fingerprint = Get-Fingerprint $vault $inventory $decisions
     $summary = [ordered]@{

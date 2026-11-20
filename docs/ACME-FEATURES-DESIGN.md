@@ -972,7 +972,8 @@ Do not use earlier step 9d live commands as a disable procedure.
 Production guards stay closed by default.
 
 Harry approves narrowly scoped test and governing-rule amendments in chat.
-[PRD D61](./PRD.md#48-d61-disable-based-person-rollback) permits journal-owned disable rollback under the existing execution controls.
+PRD D61 permitted journal-owned disable rollback under the existing execution controls.
+Superseded on 2026-11-19 by [PRD D62](./PRD.md#48-d62-person-rollback---disable-by-default-delete-when-bridge-created-and-validated): disable stays the default and the fallback; an approved delete-first rollback (`-DeleteOwnedAccounts`) deletes owned accounts in the order memberships, vault user, login when every D62 condition holds. Step 16a implements it offline; live delete stays behind the D62 spike.
 The shared rule now references that exception.
 Pre-existing logins remain unchanged.
 No execution approval follows from the design or rule amendment.

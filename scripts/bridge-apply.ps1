@@ -7,7 +7,8 @@ param(
     [string]$ApprovalFile,
     [switch]$Json,
     [switch]$OpenProvisioningGuard,
-    [ValidateSet('FirstPass', 'PersonGroup')][string]$ProvisioningProfile = 'FirstPass'
+    [ValidateSet('FirstPass', 'PersonGroup')][string]$ProvisioningProfile = 'FirstPass',
+    [switch]$DeleteOwnedAccounts
 )
 
 . "$PSScriptRoot\_mfiles-common.ps1"
@@ -28,7 +29,7 @@ $JournalDirectory = Join-Path $PSScriptRoot '..\local\applied'
 $ApprovalDirectory = Join-Path $PSScriptRoot '..\local\approvals'
 $ApprovalMinutes = 15
 $script:consumedApproval = $null
-$SupportedKinds = @('valueList', 'value', 'objectType', 'propertyDef', 'implicitClassAssociation', 'workflow', 'state', 'transition', 'class')
+$SupportedKinds = @('valueList', 'value', 'objectType', 'propertyDef', 'implicitClassAssociation', 'workflow', 'state', 'transition', 'class', 'userGroup')
 # Property 0 (name or title) and the 11 system properties; class readback ignores them.
 $SystemPropertyIds = @(0, 20, 21, 22, 23, 24, 25, 30, 31, 32, 89, 101)
 $NamePropertyName = 'Name or title'
@@ -95,6 +96,68 @@ function Assert-UserGroupApplyGuard($Plan) {
     }
 }
 
+function Test-NotificationGroupPlanScope($Plan, $Blueprint) {
+    if ($null -eq $Plan -or $null -eq $Blueprint -or
+        $Blueprint -isnot [System.Collections.IDictionary]) { return $false }
+    if (@($Blueprint.valueLists).Count -gt 0 -or @($Blueprint.objectTypes).Count -gt 0 -or
+        @($Blueprint.propertyDefs).Count -gt 0 -or @($Blueprint.classes).Count -gt 0 -or
+        @($Blueprint.workflows).Count -ne 1 -or $Blueprint.Contains('peopleToProvision')) { return $false }
+    $workflow = @($Blueprint.workflows)[0]
+    if (-not ([string]$workflow.name).StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or
+        @($workflow.states).Count -ne 2 -or @($workflow.transitions).Count -ne 1) { return $false }
+    if (@($workflow.states | Where-Object {
+        -not ([string]$_.name).StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal)
+    }).Count -gt 0 -or @($workflow.transitions | Where-Object {
+        -not ([string]$_.name).StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal)
+    }).Count -gt 0) { return $false }
+    $groups = @($Blueprint.usersAndGroups)
+    if ($groups.Count -ne 1 -or
+        -not ([string]$groups[0].group).StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or
+        @($groups[0].members).Count -ne 0) { return $false }
+    $securityItems = @(Get-ProvisioningPlanItems $Plan)
+    if ($securityItems.Count -ne 1 -or $securityItems[0].kind -cne 'userGroup' -or
+        $securityItems[0].action -cne 'create' -or
+        -not (Test-BridgeNameEqual ([string]$securityItems[0].name) ([string]$groups[0].group))) { return $false }
+
+    $actions = @(
+        foreach ($state in $workflow.states) {
+            if ($state -isnot [System.Collections.IDictionary]) { return $false }
+            if (-not $state.Contains('actions')) { continue }
+            if ($state['actions'] -isnot [array]) { return $false }
+            foreach ($action in $state['actions']) { [pscustomobject]@{ state = $state; action = $action } }
+        }
+    )
+    if ($actions.Count -ne 1 -or $actions[0].action.type -cne 'notification' -or
+        @($actions[0].action.recipients).Count -ne 1 -or
+        -not (Test-BridgeNameEqual ([string]$actions[0].action.recipients[0]) ([string]$groups[0].group))) { return $false }
+
+    $createdItems = @($Plan.items | Where-Object { $_.action -ceq 'create' })
+    if (@($Plan.items).Count -ne 5 -or $createdItems.Count -ne 5 -or
+        @($createdItems | Where-Object kind -CEQ 'workflow').Count -ne 1 -or
+        @($createdItems | Where-Object kind -CEQ 'state').Count -ne 2 -or
+        @($createdItems | Where-Object kind -CEQ 'transition').Count -ne 1 -or
+        @($createdItems | Where-Object kind -CEQ 'userGroup').Count -ne 1) { return $false }
+    $expectedItems = @(
+        @{ kind = 'workflow'; key = [string]$workflow.name; name = [string]$workflow.name }
+        foreach ($state in $workflow.states) {
+            @{ kind = 'state'; key = "$($workflow.name)/$($state.name)"; name = [string]$state.name }
+        }
+        foreach ($transition in $workflow.transitions) {
+            @{ kind = 'transition'; key = "$($workflow.name)/$($transition.name)"; name = [string]$transition.name }
+        }
+        @{ kind = 'userGroup'; key = [string]$groups[0].group; name = [string]$groups[0].group }
+    )
+    foreach ($expected in $expectedItems) {
+        $matches = @($createdItems | Where-Object {
+            $_.kind -ceq $expected.kind -and
+            (Test-BridgeNameEqual ([string]$_.key) $expected.key) -and
+            (Test-BridgeNameEqual ([string]$_.name) $expected.name)
+        })
+        if ($matches.Count -ne 1) { return $false }
+    }
+    return $true
+}
+
 function Get-ProvisioningJournalEntries($Journal) {
     if ($Journal -isnot [System.Collections.IDictionary] -or
         -not $Journal.Contains('entries') -or $Journal['entries'] -isnot [array] -and
@@ -123,6 +186,38 @@ function Get-UserGroupJournalEntries($Journal) {
     return @($Journal['entries'] | Where-Object { $_.kind -in @('userGroup', 'userGroupMember') })
 }
 
+function Test-NotificationGroupJournalScope($Journal) {
+    if ($Journal -isnot [System.Collections.IDictionary] -or
+        $Journal['entries'] -isnot [array]) { return $false }
+    $entries = @($Journal['entries'])
+    $groups = @($entries | Where-Object { $_.kind -ceq 'userGroup' })
+    $workflows = @($entries | Where-Object { $_.kind -ceq 'workflow' })
+    $states = @($entries | Where-Object { $_.kind -ceq 'state' })
+    $transitions = @($entries | Where-Object { $_.kind -ceq 'transition' })
+    if ($groups.Count -ne 1 -or $workflows.Count -ne 1 -or $states.Count -ne 2 -or $transitions.Count -ne 1 -or
+        -not ([string]$groups[0].name).StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or
+        -not ([string]$workflows[0].name).StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or
+        @($groups + $workflows + $states + $transitions | Where-Object { -not $_.rollback }).Count -gt 0) { return $false }
+    if (@($states | Where-Object { [int]$_.workflowId -ne [int]$workflows[0].vaultId }).Count -gt 0 -or
+        @($transitions | Where-Object { [int]$_.workflowId -ne [int]$workflows[0].vaultId }).Count -gt 0 -or
+        @($states + $transitions | Where-Object {
+            -not ([string]$_.name).StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal)
+        }).Count -gt 0) { return $false }
+    $notificationStates = @($states | Where-Object { $_.Contains('notification') })
+    if ($notificationStates.Count -ne 1) { return $false }
+    $notification = $notificationStates[0].notification
+    if ($notification.type -cne 'notification' -or @($notification.recipients).Count -ne 1) { return $false }
+    $recipient = @($notification.recipients)[0]
+    if ($recipient.recipientType -cne 'group' -or [int]$recipient.vaultId -ne [int]$groups[0].vaultId -or
+        -not (Test-BridgeNameEqual ([string]$recipient.name) ([string]$groups[0].name))) { return $false }
+    $allowedKinds = @('userGroup', 'workflow', 'state', 'transition', 'automaticState', 'automaticTransition')
+    if (@($entries | Where-Object { $allowedKinds -cnotcontains $_.kind }).Count -gt 0) { return $false }
+    return @($entries | Where-Object {
+        $_.kind -in @('automaticState', 'automaticTransition') -and
+        ($_.rollback -or $_.parentKind -cne 'workflow' -or [int]$_.parentId -ne [int]$workflows[0].vaultId)
+    }).Count -eq 0
+}
+
 function Assert-UserGroupReadbackGuard($Journal) {
     $journalEntries = @()
     if ($Journal -is [System.Collections.IDictionary] -and $Journal.Contains('entries')) {
@@ -139,6 +234,7 @@ function Assert-UserGroupReadbackGuard($Journal) {
         return
     }
     if (@(Get-UserGroupJournalEntries $Journal).Count -gt 0) {
+        if (Test-NotificationGroupJournalScope $Journal) { return }
         throw (New-BridgeError 'E_USER_GROUP_READBACK_GUARD_CLOSED' 'User-group readback is disabled pending a separately approved live spike.')
     }
 }
@@ -159,6 +255,7 @@ function Assert-UserGroupRollbackGuard($Journal) {
         return
     }
     if (@(Get-UserGroupJournalEntries $Journal).Count -gt 0) {
+        if (Test-NotificationGroupJournalScope $Journal) { return }
         throw (New-BridgeError 'E_USER_GROUP_ROLLBACK_GUARD_CLOSED' 'User-group rollback is disabled pending a separately approved live spike.')
     }
 }
@@ -279,6 +376,11 @@ function Use-ApprovalFile([string]$Action, [string]$Id, [string]$Binding) {
         return (& $fail 'E_NOT_APPROVED' "The approved $what does not match the current one; approve again.")
     }
     if ($Action -ceq 'rollback' -and [string]$approval.journalId -cne $planGuid) { return (& $fail 'E_NOT_APPROVED' 'The approval names another journal.') }
+    # PRD D62: a delete-first rollback needs a delete-first approval, and a disable approval cannot delete.
+    if ($Action -ceq 'rollback' -and
+        (([string]$approval.rollbackOperation -ceq 'deleteFirst') -ne [bool]$DeleteOwnedAccounts)) {
+        return (& $fail 'E_NOT_APPROVED' 'The approved rollback operation (delete-first or disable) does not match this command; approve again.')
+    }
     $approvedAt = Get-ApprovalTime $approval.approvedAt
     $expiresAt = Get-ApprovalTime $approval.expiresAt
     $now = [DateTimeOffset]::UtcNow
@@ -447,6 +549,7 @@ function Test-ApplyGates($Plan, $Blueprint, $Verification) {
     if ($ProvisioningProfile -ceq 'PersonGroup' -and $null -eq (Test-PersonGroupPlanShape $Plan)) {
         $allowedKinds += 'userGroup'
     }
+    if (Test-NotificationGroupPlanScope $Plan $Blueprint) { $allowedKinds += 'userGroup' }
     foreach ($item in @($Plan.items | Where-Object { $_.action -ceq 'create' -and $allowedKinds -cnotcontains $_.kind })) {
         Add-Error 'E_UNSUPPORTED' "Create of $($item.kind) is not supported." "$($item.kind).$($item.key)"
     }
@@ -528,12 +631,12 @@ function Test-ImplicitClassScope($Plan, $Blueprint) {
     }
 }
 
-# 8c scope: workflows, states and manual transitions (name, from, to) only. Automatic transitions,
-# criteria, triggers, notifications and descriptions are not proven and are refused.
+# 8c scope: workflows, states and manual transitions (name, from, to) only, with the D52 Step 15a
+# send-notification action. Automatic transitions, criteria and triggers remain outside scope.
 function Test-WorkflowScope($Plan, $Blueprint) {
     $allowed = @{
         workflow = @('name', 'mode', 'states', 'transitions', 'entryTransition', 'source', 'evidence')
-        state = @('id', 'name', 'mode', 'x', 'y', 'source', 'evidence')
+        state = @('id', 'name', 'mode', 'x', 'y', 'source', 'evidence', 'actions')
         transition = @('from', 'to', 'name', 'mode', 'source', 'evidence', 'automatic')
     }
     foreach ($workflow in @($Blueprint.workflows)) {
@@ -614,6 +717,12 @@ function Get-WorkList($Plan, $Blueprint) {
             $work.Add((New-Work 5 'implicitClassAssociation' $key $association (Get-PlanItem $Plan 'implicitClassAssociation' $key) $type.name.Trim()))
         }
     }
+    foreach ($declaration in @($Blueprint.usersAndGroups)) {
+        if ($declaration -isnot [System.Collections.IDictionary]) { continue }
+        $groupName = Normalize-BridgeName ([string]$declaration.group)
+        $groupEntry = [ordered]@{ name = $groupName }
+        $work.Add((New-Work 5 'userGroup' $groupName $groupEntry (Get-PlanItem $Plan 'userGroup' $groupName)))
+    }
     foreach ($workflow in $Blueprint.workflows) {
         $work.Add((New-Work 6 'workflow' ([string]$workflow.name) $workflow (Get-PlanItem $Plan 'workflow' ([string]$workflow.name))))
     }
@@ -658,7 +767,9 @@ $ChildKinds = @('value', 'state', 'transition')
 function Get-KnownIds($Work, $Journal) {
     $ids = @{}
     foreach ($w in $Work) {
-        if ($ChildKinds -cnotcontains $w.kind -and $w.planItem.action -ceq 'reuse' -and $w.planItem.Contains('vaultId')) {
+        if ($ChildKinds -cnotcontains $w.kind -and
+            ($w.planItem.action -ceq 'reuse' -or ($w.kind -ceq 'userGroup' -and $w.planItem.action -ceq 'skip')) -and
+            $w.planItem.Contains('vaultId')) {
             $ids["$($w.kind):$($w.name)"] = [int]$w.planItem.vaultId
         }
     }
@@ -670,6 +781,117 @@ function Get-KnownIds($Work, $Journal) {
     return $ids
 }
 
+function New-WorkflowNotificationComObject([string]$TypeName) {
+    $assemblyPath = Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\IngestionPropertyDeploy\Interop.MFilesAPI.dll')
+    $assembly = [Reflection.Assembly]::LoadFrom($assemblyPath.ProviderPath)
+    # Unary comma: an empty COM collection (UserOrUserGroupIDsClass) would otherwise unroll to $null.
+    # Write-Output -NoEnumerate is not used: in PowerShell 7 it wraps the object in a List.
+    return , ([Activator]::CreateInstance($assembly.GetType("MFilesAPI.$TypeName", $true)))
+}
+
+function Get-StateNotificationSnapshot($State) {
+    $enabled = [bool]$State.ActionSendNotification
+    $definition = $State.ActionSendNotificationDefinition
+    $recipients = @()
+    if ($enabled -and $null -ne $definition -and $null -ne $definition.Recipients) {
+        $recipients = @($definition.Recipients | ForEach-Object {
+            $recipientType = switch ([int]$_.UserOrGroupType) {
+                1 { 'user' }
+                2 { 'group' }
+                default { 'unknown' }
+            }
+            [ordered]@{ recipientType = $recipientType; vaultId = [int]$_.UserOrGroupID }
+        })
+    }
+    return [pscustomobject]@{
+        enabled = $enabled
+        subject = if ($enabled -and $null -ne $definition) { [string]$definition.Subject } else { '' }
+        message = if ($enabled -and $null -ne $definition) { [string]$definition.Message } else { '' }
+        recipients = @($recipients)
+    }
+}
+
+function Set-WorkflowStateNotification($Vault, [int]$WorkflowId, [string]$StateName, $Notification) {
+    $admin = $Vault.WorkflowOperations.GetWorkflowAdmin($WorkflowId)
+    $states = @($admin.States | Where-Object {
+        Test-BridgeNameEqual ([string]$_.Name) $StateName
+    })
+    if ($states.Count -ne 1) {
+        throw (New-BridgeError 'E_NAME_CHECK' "State '$StateName' was not found exactly once in workflow '$($admin.Workflow.Name)'.")
+    }
+    if ([bool]$states[0].ActionSendNotification) {
+        throw (New-BridgeError 'E_PLAN_STALE' "State '$StateName' already has a send-notification action.")
+    }
+    $assemblyPath = Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\IngestionPropertyDeploy\Interop.MFilesAPI.dll')
+    $assembly = [Reflection.Assembly]::LoadFrom($assemblyPath.ProviderPath)
+    $definition = New-WorkflowNotificationComObject 'ActionSendNotificationClass'
+    $definition.Subject = [string]$Notification.subject
+    $definition.Message = [string]$Notification.message
+    $recipients = New-WorkflowNotificationComObject 'UserOrUserGroupIDsClass'
+    $enumType = $assembly.GetType('MFilesAPI.MFUserOrUserGroupType', $true)
+    foreach ($recipientPlan in @($Notification.recipients)) {
+        $recipientId = [int]$recipientPlan.vaultId
+        if ($recipientId -le 0) { throw (New-BridgeError 'E_MISSING_DEPENDENCY' "Recipient '$($recipientPlan.name)' has no resolved vault identity.") }
+        $enumName = switch ([string]$recipientPlan.recipientType) {
+            'user' { 'MFUserOrUserGroupTypeUserAccount' }
+            'group' { 'MFUserOrUserGroupTypeUserGroup' }
+            default { '' }
+        }
+        if (-not $enumName) {
+            throw (New-BridgeError 'E_UNSUPPORTED' "Recipient type for '$($recipientPlan.name)' is not supported.")
+        }
+        $recipient = New-WorkflowNotificationComObject 'UserOrUserGroupIDClass'
+        $recipient.UserOrGroupType = [Enum]::Parse($enumType, $enumName)
+        $recipient.UserOrGroupID = $recipientId
+        $recipients.Add(-1, $recipient)
+    }
+    $definition.Recipients = $recipients
+    $states[0].ActionSendNotificationDefinition = $definition
+    $states[0].ActionSendNotification = $true
+    [void]$Vault.WorkflowOperations.UpdateWorkflowAdmin($admin)
+}
+
+function Get-ResolvedWorkflowNotification($Work, $Ids) {
+    $actions = @($Work.entry.actions | Where-Object { $null -ne $_ })
+    $plannedActions = @($Work.planItem.notificationActions | Where-Object { $null -ne $_ })
+    if ($actions.Count -eq 0 -and $plannedActions.Count -eq 0) { return $null }
+    if ($actions.Count -ne 1 -or $plannedActions.Count -ne 1 -or
+        $actions[0].type -cne 'notification' -or $plannedActions[0].type -cne 'notification' -or
+        [string]$actions[0].subject -cne [string]$plannedActions[0].subject -or
+        [string]$actions[0].message -cne [string]$plannedActions[0].message) {
+        throw (New-BridgeError 'E_PLAN_STALE' "Notification plan for state '$($Work.key)' does not match the blueprint.")
+    }
+    $blueprintRecipients = @($actions[0].recipients | ForEach-Object { Normalize-BridgeName ([string]$_) })
+    $plannedRecipients = @($plannedActions[0].recipients)
+    if ($blueprintRecipients.Count -ne $plannedRecipients.Count) {
+        throw (New-BridgeError 'E_PLAN_STALE' "Notification recipients for state '$($Work.key)' do not match the plan.")
+    }
+    $recipients = [System.Collections.Generic.List[object]]::new()
+    foreach ($plannedRecipient in $plannedRecipients) {
+        $name = Normalize-BridgeName ([string]$plannedRecipient.name)
+        if (@($blueprintRecipients | Where-Object { Test-BridgeNameEqual $_ $name }).Count -ne 1) {
+            throw (New-BridgeError 'E_PLAN_STALE' "Notification recipient '$name' does not match the blueprint.")
+        }
+        $recipientId = if ($plannedRecipient.Contains('vaultId')) {
+            [int]$plannedRecipient.vaultId
+        } elseif ($plannedRecipient.recipientType -ceq 'group' -and $Ids.ContainsKey("userGroup:$name")) {
+            [int]$Ids["userGroup:$name"]
+        } else { 0 }
+        if ($recipientId -le 0) {
+            throw (New-BridgeError 'E_MISSING_DEPENDENCY' "Recipient '$name' has no resolved vault identity.")
+        }
+        $recipients.Add([ordered]@{
+            name = $name; recipientType = [string]$plannedRecipient.recipientType; vaultId = $recipientId
+        })
+    }
+    return [ordered]@{
+        type = 'notification'
+        subject = [string]$plannedActions[0].subject
+        message = [string]$plannedActions[0].message
+        recipients = @($recipients)
+    }
+}
+
 # Workflow snapshot by ID: states and transitions with IDs. Reads the workflow admin only, never built-in list items.
 function Get-WorkflowSnapshot($Vault, [int]$Id) {
     $found = @($Vault.WorkflowOperations.GetWorkflowsAdmin() | Where-Object { [int]$_.Workflow.ID -eq $Id })
@@ -677,7 +899,12 @@ function Get-WorkflowSnapshot($Vault, [int]$Id) {
     $admin = $Vault.WorkflowOperations.GetWorkflowAdmin($Id)
     return [pscustomobject]@{
         id = $Id; name = [string]$admin.Workflow.Name; aliases = @(Get-Aliases $admin)
-        states = @($admin.States | ForEach-Object { [pscustomobject]@{ id = [int]$_.ID; name = [string]$_.Name } })
+        states = @($admin.States | ForEach-Object {
+            [pscustomobject]@{
+                id = [int]$_.ID; name = [string]$_.Name
+                notification = Get-StateNotificationSnapshot $_
+            }
+        })
         transitions = @($admin.StateTransitions | ForEach-Object {
             [pscustomobject]@{ id = [int]$_.ID; name = [string]$_.Name; from = [int]$_.FromState; to = [int]$_.ToState; triggerMode = [int]$_.TriggerMode }
         })
@@ -708,6 +935,11 @@ function Find-VaultMatches($Vault, [string]$Kind, [string]$Name, [string]$Alias,
         'workflow' {
             foreach ($admin in $Vault.WorkflowOperations.GetWorkflowsAdmin()) {
                 [pscustomobject]@{ id = [int]$admin.Workflow.ID; name = [string]$admin.Workflow.Name; aliases = @(Get-Aliases $admin) }
+            }
+        }
+        'userGroup' {
+            foreach ($pair in $Vault.UserGroupOperations.GetUserGroupList()) {
+                [pscustomobject]@{ id = [int]$pair.Key; name = [string]$pair.Name; aliases = @() }
             }
         }
         'class' {
@@ -782,6 +1014,21 @@ function Invoke-Create($Vault, $Work, [int]$ParentId, [int]$TargetId, [int]$Seco
             $admin = New-Object -ComObject MFilesAPI.WorkflowAdmin
             $admin.Workflow.Name = $name
             return [int]$Vault.WorkflowOperations.AddWorkflowAdmin($admin).Workflow.ID
+        }
+        'userGroup' {
+            $assemblyPath = Join-Path $PSScriptRoot '..\IngestionPropertyDeploy\Interop.MFilesAPI.dll'
+            $admin = New-ProvisioningUserGroupObject $name $assemblyPath
+            [void]$Vault.UserGroupOperations.AddUserGroupAdmin($admin)
+            $matches = @(Find-VaultMatches $Vault 'userGroup' $name '' 0)
+            if ($matches.Count -ne 1) {
+                throw (New-BridgeError 'E_READBACK' "Group '$name' was not found exactly once by name after creation.")
+            }
+            $current = $Vault.UserGroupOperations.GetUserGroupAdmin([int]$matches[0].id)
+            if (-not (Test-BridgeNameEqual ([string]$current.UserGroup.Name) $name) -or
+                @($current.UserGroup.Members).Count -ne 0) {
+                throw (New-BridgeError 'E_READBACK' "Group '$name' did not read back with its expected name and empty membership.")
+            }
+            return [int]$matches[0].id
         }
         'state' {
             $admin = $Vault.WorkflowOperations.GetWorkflowAdmin($ParentId)
@@ -953,6 +1200,19 @@ function Test-Readback($Vault, $Entry, $Work, $Ids, $Journal = $null) {
             if (-not (Test-BridgeNameEqual ([string]$admin.ObjectType.NameSingular) ([string]$Entry.name))) { return "name is '$($admin.ObjectType.NameSingular)'" }
             if ($admin.ObjectType.RealObjectType) { return 'read back as a real object type' }
             return (Test-AliasReadback $admin $Work)
+        }
+        { $_ -in @('group', 'userGroup') } {
+            $matches = @($Vault.UserGroupOperations.GetUserGroupList() | Where-Object {
+                Test-BridgeNameEqual ([string]$_.Name) ([string]$Entry.name) -IgnoreCase
+            })
+            if ($matches.Count -ne 1) { return 'group is absent or not unique by name' }
+            if ([int]$matches[0].Key -ne $id) { return 'group name now resolves to a different vault identity' }
+            $admin = $Vault.UserGroupOperations.GetUserGroupAdmin($id)
+            if (-not (Test-BridgeNameEqual ([string]$admin.UserGroup.Name) ([string]$Entry.name))) {
+                return "name is '$($admin.UserGroup.Name)'"
+            }
+            if (@($admin.UserGroup.Members).Count -ne 0) { return 'group membership is not empty' }
+            return ''
         }
         'value' {
             $found = @($Vault.ValueListItemOperations.GetValueListItems([int]$Entry.listId, $true, 0) | Where-Object { [int]$_.ID -eq $id })
@@ -1207,7 +1467,43 @@ function Test-WorkflowReadback($Vault, $Entry, $Work, $Journal) {
     if ($found.Count -ne 1) { return "not found in workflow $workflowId" }
     if ($Entry.kind -in @('automaticState', 'automaticTransition')) { return '' }
     if (-not (Test-BridgeNameEqual ([string]$found[0].name) ([string]$Entry.name))) { return "name is '$($found[0].name)'" }
-    if ($Entry.kind -ceq 'state') { return '' }
+    if ($Entry.kind -ceq 'state') {
+        $expectedActions = @()
+        if ($null -ne $Work) { $expectedActions = @($Work.entry.actions | Where-Object { $null -ne $_ }) }
+        if ($expectedActions.Count -eq 0) {
+            if ($Entry.Contains('notification')) { return 'journal has a notification action but the blueprint does not' }
+            return ''
+        }
+        if ($expectedActions.Count -ne 1 -or $expectedActions[0].type -cne 'notification') { return 'blueprint notification action is missing or unsupported' }
+        if (-not $Entry.Contains('notification')) { return 'journal has no notification action' }
+        $expected = $Entry.notification
+        $actual = $found[0].notification
+        if (-not $actual.enabled) { return 'send-notification action is disabled' }
+        if ([string]$actual.subject -cne [string]$expected.subject) { return "notification subject is '$($actual.subject)'" }
+        if ([string]$actual.message -cne [string]$expected.message) { return 'notification message differs' }
+        if ([string]$expectedActions[0].subject -cne [string]$expected.subject -or
+            [string]$expectedActions[0].message -cne [string]$expected.message) {
+            return 'blueprint notification fields differ from the journal'
+        }
+        $blueprintRecipients = @($expectedActions[0].recipients | ForEach-Object { Normalize-BridgeName ([string]$_) })
+        $journalRecipients = @($expected.recipients | ForEach-Object { Normalize-BridgeName ([string]$_.name) })
+        if ($blueprintRecipients.Count -ne $journalRecipients.Count) { return 'blueprint notification recipients differ from the journal' }
+        foreach ($name in $blueprintRecipients) {
+            if (@($journalRecipients | Where-Object { Test-BridgeNameEqual $_ $name }).Count -ne 1) {
+                return 'blueprint notification recipients differ from the journal'
+            }
+        }
+        $expectedRecipients = @($expected.recipients)
+        $actualRecipients = @($actual.recipients)
+        if ($actualRecipients.Count -ne $expectedRecipients.Count) { return 'notification recipient count differs' }
+        foreach ($recipient in $expectedRecipients) {
+            $matches = @($actualRecipients | Where-Object {
+                $_.recipientType -ceq $recipient.recipientType -and [int]$_.vaultId -eq [int]$recipient.vaultId
+            })
+            if ($matches.Count -ne 1) { return 'notification recipients differ' }
+        }
+        return ''
+    }
     $transition = $found[0]
     if ($transition.from -ne [int]$Entry.fromStateId) { return "from state is $($transition.from), expected $($Entry.fromStateId)" }
     if ($transition.to -ne [int]$Entry.toStateId) { return "to state is $($transition.to), expected $($Entry.toStateId)" }
@@ -1223,6 +1519,32 @@ function Test-WorkflowReadback($Vault, $Entry, $Work, $Journal) {
 
 function Invoke-Readback($Vault, $Journal, $Work, $Ids) {
     foreach ($entry in $Journal.entries) {
+        if ($Journal.status -ceq 'rolledBack') {
+            $reason = try {
+                if ($entry.kind -notin @(
+                    'implicitClassAssociation', 'propertyDef', 'implicitPropertyDef', 'ownerPropertyDef',
+                    'objectType', 'valueList', 'value', 'implicitClass', 'class', 'workflow', 'userGroup',
+                    'state', 'transition', 'automaticState', 'automaticTransition'
+                )) {
+                    "journal kind '$($entry.kind)' cannot be checked for absence after rollback"
+                } else {
+                    $current = Get-CurrentRecord $Vault $entry
+                    if ($null -ne $current) { 'item is still present after rollback' }
+                    elseif (Test-ReadbackEntryRemovedWithParent $Journal $entry) { 'removed with parent' }
+                    else { '' }
+                }
+            } catch { "read failed: $($_.Exception.Message)" }
+            $status = if ($reason -ceq 'removed with parent') { 'removed with parent' }
+                elseif ($reason) { 'mismatch' } else { 'match' }
+            $detail = if ($reason) { $reason } else { 'not present after rollback' }
+            $result.readback.Add([ordered]@{
+                kind = $entry.kind; key = $entry.key; vaultId = [int]$entry.vaultId; status = $status; detail = $detail
+            })
+            if ($status -ceq 'mismatch') {
+                Add-Error 'E_READBACK' "$($entry.kind) '$($entry.key)': $reason" "readback.$($entry.kind).$($entry.key)"
+            }
+            continue
+        }
         if ($entry.Contains('removedAt') -and $entry.removedAt) { continue }
         $match = @($Work | Where-Object { $_.kind -ceq $entry.kind -and $_.key -ceq $entry.key })
         $workItem = if ($match.Count -eq 1) { $match[0] } else { $null }
@@ -1497,21 +1819,30 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
     $plan = Get-StoredPlan $Id
     $result.vault = [string]$plan.target.vaultName
     if (-not (Test-PlanTarget $plan)) { return }
-    if (@(Get-ProvisioningPlanItems $plan).Count -gt 0) {
-        Assert-UserGroupApplyGuard $plan
-        if (-not $DoApply) {
-            Add-Error 'E_PROVISIONING_APPLY_REQUIRED' 'The guarded first pass requires -Apply and a bridge-approve.ps1 approval.' 'apply'
+    $securityItems = @(Get-ProvisioningPlanItems $plan)
+    $blueprint = $null
+    $notificationGroupPlan = $false
+    if ($securityItems.Count -gt 0) {
+        $blueprint = Get-PlanBlueprint $plan
+        if ($null -eq $blueprint) { return }
+        $notificationGroupPlan = Test-NotificationGroupPlanScope $plan $blueprint
+        if (-not $notificationGroupPlan) {
+            Assert-UserGroupApplyGuard $plan
+            if (-not $DoApply) {
+                Add-Error 'E_PROVISIONING_APPLY_REQUIRED' 'The guarded first pass requires -Apply and a bridge-approve.ps1 approval.' 'apply'
+                return
+            }
+            Invoke-ProvisioningLiveApply $Id $plan
             return
         }
-        Invoke-ProvisioningLiveApply $Id $plan
-        return
     }
-    Assert-UserGroupApplyGuard $plan
+    if (-not $notificationGroupPlan) { Assert-UserGroupApplyGuard $plan }
     if ($null -ne (Get-Journal $Id)) {
         Add-Error 'E_PLAN_STALE' 'This plan was already applied (journal exists); nothing written. Make a fresh plan.' 'journal'
         return
     }
-    $blueprint = Get-PlanBlueprint $plan
+    if ($null -eq $blueprint) { $blueprint = Get-PlanBlueprint $plan }
+    if ($null -eq $blueprint) { return }
     if ($DoApply -and $null -ne $blueprint) { Assert-EntryTransitionApplyGuard $blueprint }
     $verification = Invoke-PlanVerify $Id
     if ($null -ne $blueprint) { $result.blueprintVersion = [string]$blueprint.version }
@@ -1653,11 +1984,16 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
             if ($hits.Count -gt 0) {
                 throw (New-BridgeError 'E_PLAN_STALE' "$($w.kind) '$($w.key)' now matches existing id $($hits[0].id); stopped before writing it.")
             }
+            $notification = if ($w.kind -ceq 'state') { Get-ResolvedWorkflowNotification $w $ids } else { $null }
             $propertiesBefore = if ($w.kind -ceq 'valueList') { @(Get-PropertyIds $vault) } else { @() }
             $newId = Invoke-Create $vault $w $parentId $targetId $secondId
             $extra = switch ($w.kind) {
                 'value' { @{ listId = $parentId } }
-                'state' { @{ workflowId = $parentId; stateRef = [string]$w.entry.id } }
+                'state' {
+                    $stateExtra = @{ workflowId = $parentId; stateRef = [string]$w.entry.id }
+                    if ($null -ne $notification) { $stateExtra.notification = $notification }
+                    $stateExtra
+                }
                 'transition' { @{ workflowId = $parentId; fromRef = [string]$w.entry.from; toRef = [string]$w.entry.to; fromStateId = $targetId; toStateId = $secondId } }
                 'class' {
                     @{ objectTypeId = $w.binding.objectTypeId; workflowId = $w.binding.workflowId; forceWorkflow = $w.binding.forceWorkflow
@@ -1670,6 +2006,9 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
             if ($ChildKinds -cnotcontains $w.kind) { $ids["$($w.kind):$($w.name)"] = $newId }
             if ($w.kind -ceq 'state') { $stateIds["$($w.parent)|$($w.entry.id)"] = $newId }
             Add-Item $w.kind $w.key $w.name 'create' 'created' $newId
+            if ($w.kind -ceq 'state' -and $null -ne $notification) {
+                Set-WorkflowStateNotification $vault $parentId $w.name $notification
+            }
             if ($w.kind -in @('workflow', 'state', 'transition')) {
                 $workflowId = if ($w.kind -ceq 'workflow') { $newId } else { $parentId }
                 Add-AutomaticWorkflowItems $vault $journal $workflowId $w ($w.kind -ceq 'workflow')
@@ -1768,6 +2107,10 @@ function Get-CurrentRecord($Vault, $Entry) {
             $snapshot = Get-WorkflowSnapshot $Vault $id
             if ($null -ne $snapshot) { $found = @([pscustomobject]@{ id = $id; name = $snapshot.name }) }
         }
+        'userGroup' {
+            $matches = @($Vault.UserGroupOperations.GetUserGroupList() | Where-Object { [int]$_.Key -eq $id })
+            if ($matches.Count -eq 1) { $found = @([pscustomobject]@{ id = $id; name = [string]$matches[0].Name }) }
+        }
         { $_ -in @('state', 'transition', 'automaticState', 'automaticTransition') } {
             # Search every workflow by ID: a child must not be reported absent only because its parent ID moved.
             $isState = $_ -in @('state', 'automaticState')
@@ -1777,6 +2120,20 @@ function Get-CurrentRecord($Vault, $Entry) {
     }
     if ($found.Count -eq 0) { return $null }
     return $found[0]
+}
+
+function Test-ReadbackEntryRemovedWithParent($Journal, $Entry) {
+    if ($Entry.kind -notin @('implicitClass', 'implicitPropertyDef', 'ownerPropertyDef') -or
+        $Entry.parentKind -cne 'objectType' -or
+        $Entry -isnot [System.Collections.IDictionary] -or
+        -not $Entry.Contains('parentId')) { return $false }
+    $parentId = [int]$Entry.parentId
+    $parents = @($Journal.entries | Where-Object {
+        $_ -is [System.Collections.IDictionary] -and $_.kind -ceq 'objectType' -and
+        [int]$_.vaultId -eq $parentId -and
+        $_.Contains('removedAt') -and -not [string]::IsNullOrWhiteSpace([string]$_.removedAt)
+    })
+    return $parents.Count -eq 1
 }
 
 function Get-ClassesUsingProperty($Vault, [int]$PropertyId) {
@@ -1849,6 +2206,10 @@ function Test-InUse($Vault, $Entry, $Journal) {
         'transition' {
             $users = @(Get-ClassesUsingWorkflow $Vault ([int]$Entry.workflowId))
             if ($users.Count -gt 0) { return "its workflow $($Entry.workflowId) is used by class '$($users[0].name)' (id $($users[0].id))" }
+        }
+        'userGroup' {
+            $admin = $Vault.UserGroupOperations.GetUserGroupAdmin($id)
+            if (@($admin.UserGroup.Members).Count -gt 0) { return 'has members not created by this plan' }
         }
         'class' {
             # No API member reports the object count of a class; objects are not searched (testVault has none).
@@ -1940,6 +2301,7 @@ function Invoke-Remove($Vault, $Entry) {
         'value' { $Vault.ValueListItemOperations.RemoveValueListItem([int]$Entry.listId, $id); return }
         'valueList' { $Vault.ValueListOperations.RemoveValueListAdmin($id); return }
         'workflow' { $Vault.WorkflowOperations.RemoveWorkflowAdmin($id); return }
+        'userGroup' { $Vault.UserGroupOperations.RemoveUserGroupAdmin($id); return }
         'class' { $Vault.ClassOperations.RemoveObjectClassAdmin($id); return }
         { $_ -in @('state', 'transition') } { Remove-WorkflowChild $Vault $Entry; return }
     }
@@ -1947,16 +2309,112 @@ function Invoke-Remove($Vault, $Entry) {
 }
 
 # Rollback order: explicit classes, workflows (removed whole with RemoveWorkflowAdmin), transitions and states
-# (checked gone; removed by ID only as a fallback), implicit-class associations, property definitions, object types (their implicit class
-# and properties go with them), values, value lists.
+# (checked gone; removed by ID only as a fallback), implicit-class associations, property definitions, object types,
+# values, and value lists. When a journal-owned implicit class and object type are removed together, the object type
+# moves before its associated property definition; the association goes with the parent type.
 function Get-RollbackTargets($Journal) {
     $targets = [System.Collections.Generic.List[object]]::new()
-    foreach ($kind in @('class', 'workflow', 'transition', 'state', 'implicitClassAssociation', 'propertyDef', 'objectType', 'value', 'valueList')) {
+    foreach ($kind in @('class', 'workflow', 'userGroup', 'transition', 'state', 'implicitClassAssociation', 'propertyDef', 'objectType', 'value', 'valueList')) {
         foreach ($entry in @($Journal.entries | Where-Object { $_.kind -ceq $kind -and $_.rollback -and -not ($_.Contains('removedAt') -and $_.removedAt) } | Sort-Object { [int]$_.seq } -Descending)) {
             $targets.Add($entry)
         }
     }
+    foreach ($association in @($targets | Where-Object { $_.kind -ceq 'implicitClassAssociation' })) {
+        $added = Get-JournalAssociationList $association 'associationsAdded'
+        if ($added.Count -ne 1) { continue }
+        $typeEntries = @($targets | Where-Object {
+            $_.kind -ceq 'objectType' -and [int]$_.vaultId -eq [int]$association.parentId
+        })
+        $classEntries = @($Journal.entries | Where-Object {
+            $_.kind -ceq 'implicitClass' -and $_.parentKind -ceq 'objectType' -and
+            [int]$_.parentId -eq [int]$association.parentId -and
+            [int]$_.vaultId -eq [int]$association.vaultId -and -not $_.rollback
+        })
+        $propertyEntries = @($targets | Where-Object {
+            $_.kind -ceq 'propertyDef' -and [int]$_.vaultId -eq [int]$added[0].propertyId
+        })
+        if ($typeEntries.Count -ne 1 -or $classEntries.Count -ne 1 -or $propertyEntries.Count -ne 1) { continue }
+        $typeIndex = -1
+        $propertyIndex = -1
+        for ($index = 0; $index -lt $targets.Count; $index++) {
+            if ([object]::ReferenceEquals($targets[$index], $typeEntries[0])) { $typeIndex = $index }
+            if ([object]::ReferenceEquals($targets[$index], $propertyEntries[0])) { $propertyIndex = $index }
+        }
+        if ($typeIndex -lt 0 -or $propertyIndex -lt 0 -or $typeIndex -lt $propertyIndex) { continue }
+        $typeTarget = $targets[$typeIndex]
+        $targets.RemoveAt($typeIndex)
+        $propertyIndex = -1
+        for ($index = 0; $index -lt $targets.Count; $index++) {
+            if ([object]::ReferenceEquals($targets[$index], $propertyEntries[0])) { $propertyIndex = $index; break }
+        }
+        if ($propertyIndex -lt 0) { throw (New-BridgeError 'E_NAME_CHECK' 'The journaled property target disappeared during rollback ordering.') }
+        $targets.Insert($propertyIndex, $typeTarget)
+    }
     return $targets
+}
+
+function Test-ImplicitClassAssociationGoesWithParentObjectType($Vault, $Journal, $Entry) {
+    $id = [int]$Entry.vaultId
+    $typeId = [int]$Entry.parentId
+    $added = Get-JournalAssociationList $Entry 'associationsAdded'
+    $before = Get-JournalAssociationList $Entry 'associationsBefore'
+    if ($added.Count -ne 1) {
+        throw (New-BridgeError 'E_NAME_CHECK' "Journal entry for implicit class association '$($Entry.key)' is malformed.")
+    }
+    $typeEntries = @($Journal.entries | Where-Object {
+        $_.kind -ceq 'objectType' -and $_.rollback -and [int]$_.vaultId -eq $typeId
+    })
+    if ($typeEntries.Count -ne 1) {
+        throw (New-BridgeError 'E_NOT_OURS' "Object type id $typeId is not scheduled for removal by this journal.")
+    }
+    $parentAlreadyRemoved = $typeEntries[0].Contains('removedAt') -and $typeEntries[0].removedAt
+    $classEntries = @($Journal.entries | Where-Object {
+        $_.kind -ceq 'implicitClass' -and $_.parentKind -ceq 'objectType' -and
+        [int]$_.parentId -eq $typeId -and [int]$_.vaultId -eq $id -and -not $_.rollback
+    })
+    if ($classEntries.Count -ne 1) {
+        throw (New-BridgeError 'E_NOT_OURS' "Class id $id is not the journaled implicit class of object type id $typeId.")
+    }
+    $propertyId = [int]$added[0].propertyId
+    if ($script:SystemPropertyIds -contains $propertyId -or
+        @($before | Where-Object { [int]$_.propertyId -eq $propertyId }).Count -gt 0) {
+        throw (New-BridgeError 'E_UNSUPPORTED' "Property id $propertyId is a built-in or pre-existing association and is not removed.")
+    }
+    $propertyEntries = @($Journal.entries | Where-Object {
+        $_.kind -ceq 'propertyDef' -and $_.rollback -and [int]$_.vaultId -eq $propertyId
+    })
+    if ($propertyEntries.Count -ne 1) {
+        throw (New-BridgeError 'E_NOT_OURS' "Property id $propertyId is not scheduled for removal by this journal.")
+    }
+    if (-not (Test-BridgeNameEqual ([string]$propertyEntries[0].name) ([string]$Entry.name))) {
+        throw (New-BridgeError 'E_NAME_CHECK' "Journaled property id $propertyId does not match the implicit class association name.")
+    }
+    $snapshot = Get-ClassSnapshot $Vault $id
+    if ($null -eq $snapshot) {
+        if ($parentAlreadyRemoved) { return $false }
+        throw (New-BridgeError 'E_NAME_CHECK' "Implicit class id $id changed before association rollback.")
+    }
+    if ($snapshot.objectType -ne $typeId -or
+        -not (Test-BridgeNameEqual ([string]$snapshot.name) ([string]$classEntries[0].name))) {
+        throw (New-BridgeError 'E_NAME_CHECK' "Implicit class id $id changed before association rollback.")
+    }
+    $matches = @($snapshot.associations | Where-Object { [int]$_.propertyId -eq $propertyId })
+    if ($parentAlreadyRemoved) {
+        if ($matches.Count -eq 0) { return $false }
+        throw (New-BridgeError 'E_PLAN_STALE' "Object type id $typeId is journaled as removed but its implicit class still has property id $propertyId.")
+    }
+    if ($matches.Count -eq 0) { return $false }
+    if ($matches.Count -ne 1) {
+        throw (New-BridgeError 'E_NAME_CHECK' "Property id $propertyId is associated more than once with implicit class id $id.")
+    }
+    if ([bool]$matches[0].required -ne [bool]$added[0].required) {
+        throw (New-BridgeError 'E_PLAN_STALE' "Required flag for property id $propertyId changed after apply.")
+    }
+    $expected = @($before) + @($added)
+    if (-not (Test-ClassAssociationListsEqual $snapshot.associations $expected)) {
+        throw (New-BridgeError 'E_PLAN_STALE' "Implicit class id $id changed after apply; its prior associations were not restored.")
+    }
+    return $true
 }
 
 function Invoke-RollbackPlan([string]$Id, [bool]$DoApply) {
@@ -1984,7 +2442,23 @@ function Invoke-RollbackPlan([string]$Id, [bool]$DoApply) {
     $result.counts.before = Get-Counts $vault
     $targets = @(Get-RollbackTargets $journal)
     $live = [System.Collections.Generic.List[object]]::new()
+    $goesWithParentObjectType = [System.Collections.Generic.List[object]]::new()
     foreach ($entry in $targets) {
+        if ($entry.kind -ceq 'implicitClassAssociation') {
+            try {
+                if (Test-ImplicitClassAssociationGoesWithParentObjectType $vault $journal $entry) {
+                    $goesWithParentObjectType.Add($entry)
+                    Add-Item $entry.kind $entry.key $entry.name 'delete' 'goes with parent object type' $entry.vaultId
+                    continue
+                }
+            } catch {
+                $code = $_.Exception.Data['Code']
+                if (-not $code) { $code = 'E_API' }
+                Add-Error $code $_.Exception.Message "implicitClassAssociation.$($entry.key)"
+                Add-Item $entry.kind $entry.key $entry.name 'refuse' $_.Exception.Message $entry.vaultId
+                continue
+            }
+        }
         $current = Get-CurrentRecord $vault $entry
         if ($null -eq $current) {
             Add-Item $entry.kind $entry.key $entry.name 'none' 'already absent' $entry.vaultId
@@ -2053,6 +2527,14 @@ function Invoke-RollbackPlan([string]$Id, [bool]$DoApply) {
             $entry.removedRun = $result.startedAt
             [void](Save-Journal $journal)
             Add-Item $entry.kind $entry.key $entry.name 'delete' $reason $entry.vaultId
+            if ($entry.kind -ceq 'objectType') {
+                $coupledAssociations = @($goesWithParentObjectType | Where-Object { [int]$_.parentId -eq [int]$entry.vaultId })
+                foreach ($association in $coupledAssociations) {
+                    $association.removedAt = $entry.removedAt
+                    $association.removedRun = $entry.removedRun
+                }
+                if ($coupledAssociations.Count -gt 0) { [void](Save-Journal $journal) }
+            }
             if ($entry.kind -ceq 'workflow') {
                 $workflowChildren = @($journal.entries | Where-Object { $_.kind -in @('state', 'transition') -and [int]$_.workflowId -eq [int]$entry.vaultId })
                 $stillFound = @($workflowChildren | Where-Object { $null -ne (Get-CurrentRecord $vault $_) })
@@ -2090,7 +2572,14 @@ function Add-RollbackSummary($Vault, $Journal, $Stop) {
         $line = [ordered]@{ kind = $entry.kind; key = $entry.key; name = $entry.name; vaultId = [int]$entry.vaultId; reason = '' }
         if ($entry.rollback) {
             if ($removed) {
-                $line.reason = if ($entry.Contains('removedRun') -and $entry.removedRun -ceq $result.startedAt) { 'removed by this run' } else { 'removed by an earlier run' }
+                $parentRemoved = $entry.kind -ceq 'implicitClassAssociation' -and
+                    @($Journal.entries | Where-Object {
+                        $_.kind -ceq 'objectType' -and [int]$_.vaultId -eq [int]$entry.parentId -and
+                        $_.Contains('removedAt') -and $_.removedAt
+                    }).Count -gt 0
+                $line.reason = if ($parentRemoved) { 'goes with parent object type' }
+                    elseif ($entry.Contains('removedRun') -and $entry.removedRun -ceq $result.startedAt) { 'removed by this run' }
+                    else { 'removed by an earlier run' }
                 $result.rollbackRemoved.Add($line)
             } elseif (-not $present) {
                 $line.reason = 'already absent from the vault'
@@ -2144,8 +2633,8 @@ function Invoke-ProvisioningLiveReadback([string]$Id, $Journal) {
     $connection = Connect-BridgeVault
     if (-not (Test-ConnectedVault $connection.Vault 'target')) { return }
     $adapter = New-ProvisioningRecoveryAdapter (New-ProvisioningMFilesAdapter $connection.Server $connection.Vault)
-    $recovery = if ($Journal.rollbackOperation -ceq 'disable' -or
-        @($Journal.entries | Where-Object { $_.rollbackStatus -in @('disabled', 'alreadyDisabled') }).Count -gt 0) {
+    $recovery = if ($Journal.rollbackOperation -cin @('disable', 'deleteFirst') -or
+        @($Journal.entries | Where-Object { $_.rollbackStatus -in @('disabled', 'alreadyDisabled', 'deleted', 'disabledFallback') }).Count -gt 0) {
         if ($ProvisioningProfile -ceq 'PersonGroup') {
             Invoke-PersonGroupDisabledReadback $Journal $adapter
         } else { Invoke-ProvisioningDisabledReadbackWithAdapter $Journal $adapter }
@@ -2208,6 +2697,7 @@ function Invoke-ProvisioningLegacyLiveRollback([string]$Id, $Journal, [bool]$DoA
         $source = Get-ProvisioningLiveEvidenceSource $connection.Vault $snapshot
         $evidence = Write-ProvisioningEvidenceFile $evidencePath $null $source
         $result.provisioning.evidenceComparison = $evidence.comparison
+        if ($evidence.evidenceFile) { $result.provisioning.evidenceFile = [string]$evidence.evidenceFile }
     } catch {
         Add-Error 'E_EVIDENCE_WRITE' 'After-rollback evidence could not be written.' 'evidence'
     }
@@ -2241,6 +2731,22 @@ function Invoke-ProvisioningLiveRollback([string]$Id, $Journal, [bool]$DoApply) 
                 $_.rollbackStatus -notin @('disabled', 'alreadyDisabled')
             }).Count
         }
+        if ($DeleteOwnedAccounts) {
+            # PRD D62: previously disabled owned accounts may also be deleted; deleted ones are not counted again.
+            $toDelete = @($Journal.entries | Where-Object {
+                $_.kind -in @('login', 'vaultUser') -and $_.rollbackOwned -eq $true -and
+                $_.rollbackStatus -cnotin @('deleted', 'alreadyDeleted')
+            }).Count
+            $result.provisioning['deleteFirst'] = $true
+            $result.provisioning['accountsToDelete'] = $toDelete
+            $result.provisioning['fallback'] = 'disable'
+            if ($ProvisioningProfile -cne 'PersonGroup') {
+                $result.provisioning.operation = 'deleteFirst'
+                $result.provisioning.entries = $toDelete
+            }
+            Add-Warning 'W_DRY_RUN' 'Dry run: owned person accounts would be deleted when every D62 condition holds (memberships, vault user, login, validated after each step); otherwise disabled.' 'rollback'
+            return
+        }
         Add-Warning 'W_DRY_RUN' 'Dry run: owned person accounts would be disabled, never deleted.' 'rollback'
         return
     }
@@ -2250,17 +2756,21 @@ function Invoke-ProvisioningLiveRollback([string]$Id, $Journal, [bool]$DoApply) 
     $connection = Connect-BridgeVault
     if (-not (Test-ConnectedVault $connection.Vault 'target')) { return }
     $realAdapter = New-ProvisioningMFilesAdapter $connection.Server $connection.Vault
-    $adapter = New-ProvisioningDisableAdapter $realAdapter
+    $adapter = New-ProvisioningDisableAdapter $realAdapter -DeleteFirst:([bool]$DeleteOwnedAccounts)
     if ($ProvisioningProfile -ceq 'PersonGroup') {
         $realAdapter = New-ProvisioningMFilesAdapter $connection.Server $connection.Vault -ProvisioningProfile PersonGroup
-        $adapter = New-ProvisioningDisableAdapter $realAdapter -PersonGroup
+        $adapter = New-ProvisioningDisableAdapter $realAdapter -PersonGroup -DeleteFirst:([bool]$DeleteOwnedAccounts)
     }
     $adapter['RecordCompletion'] = {
-        param($Entry, [string]$Status)
+        param($Entry, [string]$Status, $Detail)
         $Entry.rollbackStatus = $Status
-        if ($Status -in @('disabled', 'alreadyDisabled')) {
+        if ($Status -in @('disabled', 'alreadyDisabled', 'disabledFallback')) {
             if (-not (Get-ProvisioningField $Entry 'disabledAt')) { $Entry.disabledAt = [DateTime]::UtcNow.ToString('o') }
-        } elseif ($Status -ceq 'removed') {
+            if ($Status -ceq 'disabledFallback' -and $null -ne $Detail) {
+                $Entry.fallbackStep = [string]$Detail.failedStep
+                $Entry.fallbackReason = [string]$Detail.reason
+            }
+        } elseif ($Status -in @('removed', 'deleted')) {
             $Entry.removedAt = [DateTime]::UtcNow.ToString('o')
         }
         [void](Save-Journal $Journal)
@@ -2269,27 +2779,37 @@ function Invoke-ProvisioningLiveRollback([string]$Id, $Journal, [bool]$DoApply) 
         $journalToCheckpoint = $Journal
         $saveCheckpoint = ${function:Save-Journal}
         $adapter['RecordCompletion'] = {
-            param($Entry, [string]$Status)
+            param($Entry, [string]$Status, $Detail)
             $Entry.rollbackStatus = $Status
-            if ($Status -in @('disabled', 'alreadyDisabled')) {
+            if ($Status -in @('disabled', 'alreadyDisabled', 'disabledFallback')) {
                 if (-not (Get-ProvisioningField $Entry 'disabledAt')) { $Entry.disabledAt = [DateTime]::UtcNow.ToString('o') }
-            } elseif ($Status -ceq 'removed') { $Entry.removedAt = [DateTime]::UtcNow.ToString('o') }
+                if ($Status -ceq 'disabledFallback' -and $null -ne $Detail) {
+                    $Entry.fallbackStep = [string]$Detail.failedStep
+                    $Entry.fallbackReason = [string]$Detail.reason
+                }
+            } elseif ($Status -in @('removed', 'deleted')) { $Entry.removedAt = [DateTime]::UtcNow.ToString('o') }
             [void](& $saveCheckpoint $journalToCheckpoint)
         }.GetNewClosure()
     }
-    $Journal.rollbackOperation = 'disable'
-    $recovery = if ($ProvisioningProfile -ceq 'PersonGroup') {
-        Invoke-PersonGroupRollbackWithAdapter $Journal $adapter
-    } else { Invoke-ProvisioningDisableRollbackWithAdapter $Journal $adapter }
+    $Journal.rollbackOperation = if ($DeleteOwnedAccounts) { 'deleteFirst' } else { 'disable' }
+    $recovery = Invoke-ProvisioningDeleteGateScope ([bool]$DeleteOwnedAccounts) {
+        if ($ProvisioningProfile -ceq 'PersonGroup') {
+            Invoke-PersonGroupRollbackWithAdapter $Journal $adapter
+        } elseif ($DeleteOwnedAccounts) {
+            Invoke-ProvisioningDeleteFirstRollbackWithAdapter $Journal $adapter
+        } else { Invoke-ProvisioningDisableRollbackWithAdapter $Journal $adapter }
+    }
     Add-ProvisioningRecoveryResult $recovery 'rollback'
     $result.provisioning.evidenceFile = [IO.Path]::GetFileName($evidencePath)
     $Journal.rollbackApproval = $approval
     $Journal.status = $recovery.status
     $Journal.rollbackFinishedAt = [DateTime]::UtcNow.ToString('o')
-    foreach ($item in @($recovery.items | Where-Object { $_.status -in @('disabled', 'alreadyDisabled') })) {
+    foreach ($item in @($recovery.items | Where-Object { $_.status -in @('disabled', 'alreadyDisabled', 'disabledFallback', 'deleted') })) {
         foreach ($entry in @($Journal.entries | Where-Object { $_.kind -ceq $item.kind -and $_.sequence -eq $item.sequence })) {
             $entry.rollbackStatus = $item.status
-            if (-not (Get-ProvisioningField $entry 'disabledAt')) { $entry.disabledAt = $Journal.rollbackFinishedAt }
+            if ($item.status -ceq 'deleted') {
+                if (-not (Get-ProvisioningField $entry 'removedAt')) { $entry.removedAt = $Journal.rollbackFinishedAt }
+            } elseif (-not (Get-ProvisioningField $entry 'disabledAt')) { $entry.disabledAt = $Journal.rollbackFinishedAt }
         }
     }
     [void](Save-Journal $Journal)
@@ -2301,10 +2821,11 @@ function Invoke-ProvisioningLiveRollback([string]$Id, $Journal, [bool]$DoApply) 
         $source = Get-ProvisioningLiveEvidenceSource $connection.Vault $snapshot
         $evidence = Write-ProvisioningEvidenceFile $evidencePath $null $source $Journal
         $result.provisioning.evidenceComparison = $evidence.comparison
+        if ($evidence.evidenceFile) { $result.provisioning.evidenceFile = [string]$evidence.evidenceFile }
         if ($evidence.comparison.different -gt 0) {
-            Add-Error 'E_EVIDENCE_DIFFERENT' 'After-disable evidence differs from the baseline and the owned disabled identities.' 'evidence'
+            Add-Error 'E_EVIDENCE_DIFFERENT' 'After-rollback evidence differs from the baseline and the owned disabled or deleted identities.' 'evidence'
         }
-    } catch { Add-Error 'E_EVIDENCE_WRITE' 'After-disable evidence could not be written.' 'evidence' }
+    } catch { Add-Error 'E_EVIDENCE_WRITE' 'After-rollback evidence could not be written.' 'evidence' }
     $result.dryRun = $false
 }
 
@@ -2360,6 +2881,9 @@ function Invoke-Main {
     if ($modes.Count -ne 1) { throw (New-BridgeError 'E_SCHEMA' 'Use exactly one of -PlanId, -Rollback, -Readback or -Status.') }
     if ($Readback -and ($Apply -or $ApprovalFile)) { throw (New-BridgeError 'E_SCHEMA' 'Readback is read-only; -Apply and -ApprovalFile are not allowed with it.') }
     if ($ApprovalFile -and -not $Apply) { throw (New-BridgeError 'E_SCHEMA' '-ApprovalFile is used only with -Apply.') }
+    if ($DeleteOwnedAccounts -and (-not $Rollback -or -not $OpenProvisioningGuard)) {
+        throw (New-BridgeError 'E_SCHEMA' '-DeleteOwnedAccounts is used only with -Rollback and -OpenProvisioningGuard (PRD D62).')
+    }
     if ($PlanId) { Invoke-ApplyPlan $PlanId $Apply.IsPresent }
     elseif ($Rollback) { Invoke-RollbackPlan $Rollback $Apply.IsPresent }
     else { Invoke-ReadbackPlan $Readback }

@@ -113,7 +113,7 @@ Replaces the former "Not in the demo" list. Items below are in scope for the Acm
 
 | Area | In the demo | What is still to define or prove | Bridge support today |
 |---|---|---|---|
-| AP workflow: notifications | Yes | Which transitions or states notify, recipients, message content | None. Not in blueprint 1.0. |
+| AP workflow: notifications | Yes | Which transitions or states notify, recipients, message content | State send-notification action: Level 4 (step 15a3, 2026-11-19). Delivery not tested. Transition notifications not supported. |
 | AP workflow: 30-day expiry trigger | Yes | Trigger event; when the 30 days start (which date property); recipients; expected action (state change, notification, both). If done through properties: which properties, and whether the trigger reads or updates them. Harry to answer these; Claude does not assume them. | None. The legacy spike proved only a manual transition; automatic transitions and triggers are not tested. |
 | PDF conversion | Essential | What the clients provide automatically versus what must be configured; test the intended Word to PDF flow in the demo vault | None |
 | Views | Essential | Which views, filters, grouping; test in the demo vault | None |
@@ -318,9 +318,12 @@ Levels: 0 discovered only; 1 blueprint and bridge_check; 2 plan builder (offline
 | Yellow | Workflow | State icons | 0 | Icon is byte data on the value-list item; cleanup unverified | Not in the current build block | Later |
 | Yellow | Security | User provisioning chain, link 1: login account (server-wide). PRD D55, D57 | 4 (confirmed by Harry, 2026-11-17 17:09; validated for the implemented scenarios). Plan 9c50fe6f, 2026-11-17, M-Files 26.10: apply, readback 2 of 2, second plan Skip, rollback by disable (PRD D61), disabled readback, final state equals start state except the disabled test objects | D58 step 3 plans login `Create`/`Skip` and refuses name conflicts. Step 7 adds the guarded first-pass harness. Step 8a adds approved values, a one-person blueprint, offline preflight tests, and an evidence plan. No vault call ran. The production guard stays closed. | Approved live spike; a successful apply and rollback can raise maturity only with evidence | Harry, then Copilot |
 | Yellow | Security | User provisioning chain, link 2: vault user on an existing login, and association | 4 (confirmed by Harry, 2026-11-17 17:09; validated for the implemented scenarios). Plan 9c50fe6f, 2026-11-17, M-Files 26.10: apply, readback 2 of 2, second plan Skip, rollback by disable (PRD D61), disabled readback, final state equals start state except the disabled test objects | D58 step 2 plans vault-user `Create`/`Skip` and group-member resolution. Step 3 plans login `Create`/`Skip` before the vault-user disposition. Step 8a tests approved first-pass values and the one-person blueprint offline. No vault call ran. The production guard stays closed. | Approved live spike; a successful apply, association readback, and rollback can raise maturity only with evidence | Harry, then Copilot |
+| Yellow | Security | Bridge-managed deletion of bridge-created accounts | 4 proposed (awaiting Harry's confirmation) | Source: Claude's 2026-11-19 18:50 verification of D62 delete-first rollback on testVault, M-Files 26.10, plan c41e7857: two owned accounts deleted, final readback matched 2 of 2, evidence comparison different 0. Scope: only accounts the journal proves the bridge created, processed through the approved rollback workflow; validated for the tested `ZZ_SPIKE_` scenario. An external review comment supports the proposal but is only a suggestion. | Harry confirms maturity; track unverified seat release and vault-user ID reuse separately | Harry |
 | Red | Security | User provisioning chain, link 4: permissions and roles for the groups | 0 | Not designed beyond the transition-permission notes (EUR 50,000 rule row) | After links 2 and 3 | Later |
 | Yellow | Solution intelligence | 4 for discovery slice 1 (confirmed by Harry, 2026-11-18 14:26): structure inventory, dependency map, workflows with states and transitions, owner relations. Impact analysis slice 1: 3. Other targets: 0 | Slice 1 ran live twice on testVault (M-Files 26.10) with identical results: 11 value lists, 7 object types, 88 property definitions, 7 classes, 0 workflows, 3 groups, 4 named ACLs; 120 nodes, 151 links; graph totals reconcile with the inventory. Redaction and data types fixed and confirmed live. The 95 versus 88 property gap is explained (7 predefined owner properties appear only in the admin view). Not covered: workflow questions (proven offline only, testVault has 0 workflows), owner relationships between object types, add-in and VAF inventory, metadata card analysis, property calculator analysis, impact analysis. Earlier tools stay frozen. Update 2026-11-18: workflow discovery proven live (plan b9385b77: apply, readback 22 of 22, discovery, rollback, discovery identical to the pre-apply run). Owner links resolved live (run complete, 0 unresolved; State and State transition are owned by Workflow). Impact analysis (scripts\bridge-impact.ps1) matches an independent recompute on a real saved run. Still not covered: owner path of an owned object type (none in testVault), permissions, add-ins, VAF, required-flag effects. | Next: fix the property-view diagnostic output path (wrote to scripts\local); add owner links from the admin view; create a test workflow in testVault, then re-run discovery to test the workflow questions live; later slices need PRD approval (add-in and VAF inventory). | Run the property-view diagnostic only after confirming Admin tools are online. Paste the printed counts and relative folder only. Maturity is unchanged; Harry decides maturity. | Harry |
-| Yellow | Organization | Assignments, parallel review, notifications | 0 | Not scheduled (medium priority) | After the demo | |
+| Yellow | Workflow | State action: send notification to a bridge-created group (one action on one state) | 4 (confirmed by Harry, 2026-11-19, capability table "Notification Configuration: Level 4") | Step 15a3, plan ba95832e, 2026-11-19, testVault, M-Files 26.10: apply 5 of 5, readback 5 of 5 `match` (action enabled; subject, message and group recipient equal the journal), metadata version 545 to 550; rollback removed the workflow before the group, final discovery 4eab9228 equals the start state (18/7/95/7/0). Harry checked in M-Files Admin that the notification shows on the state properties of `ZZ_SPIKE_Ready`. Delivery to recipients not verified. | Other action types (assignment, PDF, set properties) stay level 0. | Harry |
+| Yellow | Workflow | Notification delivery: M-Files sends the message when an object enters the state | Not tested | Not part of any bridge cycle. Needs an object of a class bound to the workflow, a recipient with a mailbox, server e-mail (SMTP) configured, and a state change. Creating objects is content, not structure, and is outside the bridge today. | Harry decides whether and how to test (manual check in testVault, or a scoped spike with PRD approval) | Harry |
+| Yellow | Organization | Assignments, parallel review | 0 | Not scheduled (medium priority) | After the demo | |
 | Yellow | Workflow | Automatic transitions, expiry, state actions, PDF and locking, named ACL use | 0 | Not scheduled | After the demo | |
 | Yellow | User experience | Views, metadata card sections, tooltips, Word templates | 0 | Not scheduled (lower priority) | After the demo | |
 | Red | Security | Authentication, password policy, identity providers, vault creation | Out of scope | PRD D55 excludes them | None | |
@@ -980,3 +983,113 @@ Result: the implicit-class-property spike is ready offline. Nothing has run agai
 | Blocker for apply | The blueprint has approval design false. Apply refuses an unapproved design. A copy with the design approved by Harry is needed (as for the workflow blueprint). Claude does not set an approval for Harry. |
 
 Next: Harry approves the design (one word). Claude creates implicit-class-properties-live.json with the approval block, then, after Harry confirms M-Files Admin online, runs the read-only plan. Then Harry approves, applies, runs discovery, rolls back and runs discovery again.
+
+### Green-light path for the Acme demo (Claude, 2026-11-18 19:19, read from the clock)
+
+Decision (Harry, 2026-11-18): the demo takes precedence over all other work. The path to follow is the Acme requirements. The demo is green when the bridge meets them. Harry decides after the check, and the VS Code AI and Claude investigate and choose the best option for each open item. They do not assume.
+
+**Test method (Harry).** Harry pastes the Acme requirements text into the Claude chat, with the Master Prompt, and watches the bridge build the solution. The text source is `docs/ACME-REQUIREMENTS.md` (not verified which part Harry pastes). Harry runs the approval and apply commands in his console. Claude reads back and checks.
+
+**Run protocol (Harry, 2026-11-18).** Run 1 is a check run. If no change is needed, Harry rolls back and repeats. Run 3 is the demo. Claude gives the green light before run 1.
+
+**Green-light criteria.**
+
+| # | Criterion | State |
+|---|---|---|
+| 1 | Every Acme requirement is level 4, or marked "configured by hand" with Harry's agreement | Open (see scope table) |
+| 2 | One full cycle on `testVault`: plan, approve, apply, readback, discovery, rollback, discovery. Counts return to the baseline. No `E_` error. | Not done for the full Acme blueprint in this review (not verified) |
+| 3 | Two clean repeats in a row from the same clean state, with Claude's readback after each | Not started |
+| 4 | `docs/DEMO-PROMPTS.md` tuned to the current Master Prompt (the tracker says it refers to v3.2) | Open |
+| 5 | Demo script fits inside the approval window (15 minutes, single use), or a planned re-approval | Open |
+| 6 | Bridge writes switched on for the run only. M-Files Admin online before each connected command. | Standing |
+| 7 | Recorded fallback run | Not started |
+| 8 | Clean baseline: remove or record the `ZZ_SPIKE_` leftovers. Close decision D (rollback or a fresh vault). | Open |
+
+**Scope from the requirements map (items the bridge did not cover when the map was written).** Sources: `docs/ACME-REQUIREMENTS-MAP.md`. Re-size against it.
+
+| Requirement | Section | Decision |
+|---|---|---|
+| Parallel review tasks (all done = next state, any reject = Draft) | 1.3.5 | Open |
+| Notifications to signers and to the owner after expiry | 1.3.6, 1.3.8 | Open |
+| 30 days before expiry: mark, assign to owner, add edit rights. After expiry: mark expired, notify owner. | 1.3.8 | Open. Harry gives one concrete case first (see pattern note). |
+| Who may set "signed internally" above 50,000 EUR | 1.3.6 | In scope (permission rule). Wider named ACL work: Harry to confirm; default is deferred. |
+| PDF and lock on customer signing | 1.3.7 | Harry: shown by hand. The server-side state action (Convert to PDF Format) is a possible bridge item. API exposure not verified. |
+| Three Service Agreement views | 1.3.10 | Open |
+| Metadata card sections and tool tips | 1.4.2, 1.4.3 | Built-in M-Files feature (Harry). Phase 9 part B, last. |
+| Word template | n/a | Harry: shown by hand |
+
+**Trigger pattern note.** Time-based triggers are cut to a fixed catalog of patterns (clock start, condition, action, recipients). The bridge does not read meaning from free text. A trigger outside the catalog is refused and marked "configured by hand". A demo run shows the trigger with a date property set 31 days back. Time condition and API exposure: not verified.
+
+**Estimate (Claude, not measured).** Demo-grade list: about 13 to 17 working days, 40 percent either way. Each live failure costs about one day. The estimate falls if Harry marks more items "by hand".
+
+**Open: login and vault user on repeat runs.** Harry wants the vault user enabled and reused if it exists. Harry allows the login to be deleted and created again, but not yet decided. Option A: disable on rollback, enable on the next apply (needs a new "enable" plan action, a fingerprint that covers account state, and a change to CLAUDE.md rule 7 and PRD D55 and D61). Option B: also delete and re-create the login (needs a reflection check of the delete call first). Harry: the VS Code AI investigates and chooses. The PRD stays unchanged until Harry says so. Not verified: how M-Files reattaches an existing vault user to a re-created login.
+Update 2026-11-19 (Claude): Harry chose delete over re-enable. PRD D62 replaces D61: disable by default, delete when bridge-created and validated, order memberships, vault user, login; never re-enable. Step 16a implements it offline. The live D62 spike (step 16b) decides whether M-Files accepts `RemoveUserAccount`; the 2026-11-17 note above that M-Files does not allow deleting a vault user means the spike may end in the disable fallback.
+
+**Deferred until after the demo (Harry).** Add-in and VAF inventory and its PRD change. Read-only scan of the Conformity vault. Replicator, Approbation, Acomba and ERP vaults. AI-assisted vault reuse. Production hardening.
+
+**Current step.** Step 13b3 live rollback is waiting for Harry (diagnostic, approve, rollback, discovery). Claude then checks readback. Offline: gate verified against `wp0-run-2` (22/22 and 20/20, four gate folders).
+
+### Decision: build everything for the demo (Claude, 2026-11-18 19:24, read from the clock)
+
+Harry decided: every Acme requirement is built by the bridge (Tier A, Tier B and Tier C from `docs/ACME-REQUIREMENTS-MAP.md`). Word template and PDF conversion stay "shown by hand" per Harry's earlier word, except that the server-side PDF state action is a possible bridge item.
+
+Claude estimate (not measured): about 18 to 25 working days. The earlier 13 to 17 day figure did not include parallel review (1.3.5), permissions at state (1.3.8), automatic values, defaults and lookup filters (1.3.4), and notification of template updates (1.4.1).
+
+First step: Step 14a, a reflection-only feasibility pass by the VS Code AI. No vault connection and no production code change. It lists the exact Interop members for each unbuilt requirement and sorts each into: API-ready, partial, not in the COM API, or unknown (needs a spike on `testVault`). Claude then fixes the build order and the sizes. No PRD change is made until Harry says so.
+
+### gRPC API test plan (Claude, 2026-11-18 20:20, read from the clock)
+
+Harry (2026-11-18 20:14): the gRPC API is promising and may scope faster. Test it. The PRD stays unchanged until Harry says so (the Step 14b prompt carries a narrow D52 extension for a read-only spike only).
+
+Findings from the M-Files Developer Portal (web, not verified against a live server):
+
+| Finding | Source |
+|---|---|
+| gRPC is described as the complete interface to M-Files Server, with user and administrative functions. It works for Cloud and on-premises. Quickstarts exist for C#, Python and Go. | developer.m-files.com |
+| Admin services listed: `IRPCWorkflowsAdmin` (5 methods; reads full workflow definitions with states and transitions; adds, changes, removes workflows), `IRPCViewsAdmin` (1 method; reads views only), `IRPCNamedACLsAdmin` (5), `IRPCLoginsAdmin` (19), `IRPCVaultLoginsAdmin` (17). | developer.m-files.com/APIs/gRPC-API/admin |
+| The Admin page does not mention workflow state actions or state triggers. Transitions appear only inside workflow definitions. | same |
+| `IRPCDeclarativeMetadataStructure` services exist, marked preview and off by default. They may let one call declare a whole metadata structure. Not in the tested scope yet. | same |
+| The page gives no version numbers and no method names. Proto files: the page does not say how to get them. | same |
+
+Open questions the test must answer:
+1. Does the workflow definition message carry state actions (notification, assignment, PDF, set properties, permissions) and transition triggers (DaysTo, all assignments complete)?
+2. Can a workflow be written, read back and removed, with the same journal and rollback model?
+3. Does `IRPCViewsAdmin` write views, or read only (one method suggests read only)?
+4. What does the declarative metadata structure preview cover, and is it enabled on `testVault`? Preview: a risk for the demo.
+5. Authentication, version and licence needs on this machine.
+
+Test sequence (all read-only first): Step 14a (COM reflection, with the StateAdmin addendum), Step 14b (gRPC read-only spike design and, after Harry's go, one read of a workflow that has state actions set by hand in Admin). Writes through gRPC only after the read proves coverage. A write needs a new PRD step and Harry's approval.
+
+### Decisions recorded from the 2026-11-18 evening session (Claude, 2026-11-19 07:43, read from the clock)
+
+Harry decided on 2026-11-18 (evening) and 2026-11-19 (early morning). This block records them. The PRD is not changed.
+
+| # | Decision | Notes |
+|---|---|---|
+| 1 | The demo finishes on the proven COM pipeline. The gRPC and COM hybrid comes after the demo. | Step 14b (gRPC read-only spike) is deferred until after the demo. The gRPC test plan block above stays as the start of the next stage. |
+| 2 | Scope is the M-Files Desktop client on the own server only. Web and Cloud are out for now. | Harry. Server assumed on-premises (not verified). |
+| 3 | The demo runs in the classic M-Files Desktop. | Harry. For PDF, the server-side workflow action (Convert to PDF format) is the better demo path. The classic client PDF command breaks hyperlinks (documented, M-Files support article). |
+| 4 | Do not upgrade the M-Files server before the demo. | COM needs the same API version on client and server (documented). Every level 4 result was proven on 26.10. The 26.11 gRPC client package can be tried against 26.10 (not verified). |
+| 5 | Python for the bridge, the MCP server and the gRPC spike. C# only if a VAF application is ever written. | Harry. VAF code uses the COM API inside the server (documented). |
+| 6 | Everything built by the bridge for the demo, except the Word template and the PDF menu (by hand). | See the decision block of 2026-11-18 19:24. |
+
+Plan after the demo: `docs/roadmap_setup_afterDemo.md` (12 stages, pending answers, sources). It is a draft and part of no PRD.
+
+Open for Harry: the four answers for the 30-day expiry case; option A or B for login and vault user reuse; the scope of named ACLs beyond the 50,000 EUR rule; the date of the demo to Michel; the 13b3 live rollback (four commands in the Step 13b3 report of 17:20 in `PROGRESS.md`); the Step 14a prompt (COM reflection with the StateAdmin addendum, and the add-in listing question).
+
+Status check at this entry: `PROGRESS.md` has no report newer than the Step 13b3 report of 2026-11-18 17:20. No approval is open.
+
+## Decisions from Harry, 2026-11-19 07:50
+
+| Topic | Decision |
+|---|---|
+| Login reuse | Option B. Reuse an existing login on an exact approved match. Otherwise create a new login. |
+| Named ACL scope | Named ACL assignments inside the bridge-managed scope: read, discover, explain, compare, plan, apply, validate, rollback. |
+| Account expiry rules | Expired: report, approval before action. Expiring soon: warning only. Active: no action. New: create per approved plan. |
+| Demo date | None yet. Set after the remaining demo capabilities are stable. |
+| Obsidian | Vault is `docs\` only. `local\` stays outside. Add `.obsidian\` to `.gitignore`. |
+
+## Status 2026-11-19 08:00
+
+- Step 13b3: live rollback of plan 5f2a8c31 done and verified. Counts 18/7/95/7/0. Implicit-class properties proven live (apply and rollback).
+- Next: Step 14a (COM reflection of unbuilt Acme requirements), prompt sent to Harry.

@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory = $true)][string]$PlanId,
     [switch]$Rollback,
     [switch]$OpenProvisioningGuard,
-    [ValidateSet('FirstPass', 'PersonGroup')][string]$ProvisioningProfile = 'FirstPass'
+    [ValidateSet('FirstPass', 'PersonGroup')][string]$ProvisioningProfile = 'FirstPass',
+    [switch]$DeleteOwnedAccounts
 )
 
 # Human approval for one apply or rollback of one plan on testVault.
@@ -28,9 +29,11 @@ function Stop-Approval([string]$Code, [string]$Message) {
 function Invoke-BridgeJson([string]$Script, [string[]]$Arguments) {
     if ($Script -ceq 'bridge-apply.ps1' -and $Arguments -contains '-OpenProvisioningGuard') {
         # Keep the guard prompt in this console, without redirecting a child process's stdout.
-        $personGroupArguments = $Arguments.Count -eq 5 -and $Arguments[3] -ceq '-ProvisioningProfile' -and
+        $deleteArgument = $Arguments.Count -gt 0 -and $Arguments[$Arguments.Count - 1] -ceq '-DeleteOwnedAccounts'
+        $baseCount = if ($deleteArgument) { $Arguments.Count - 1 } else { $Arguments.Count }
+        $personGroupArguments = $baseCount -eq 5 -and $Arguments[3] -ceq '-ProvisioningProfile' -and
             $Arguments[4] -ceq 'PersonGroup'
-        if (($Arguments.Count -ne 3 -and -not $personGroupArguments) -or $Arguments[0] -cne '-Rollback' -or
+        if (($baseCount -ne 3 -and -not $personGroupArguments) -or $Arguments[0] -cne '-Rollback' -or
             $Arguments[2] -cne '-OpenProvisioningGuard') {
             Stop-Approval 'E_SCHEMA' 'Guarded approval requires -Rollback <planId> -OpenProvisioningGuard.'
         }
@@ -40,6 +43,7 @@ function Invoke-BridgeJson([string]$Script, [string[]]$Arguments) {
             Json = $true
         }
         if ($personGroupArguments) { $guardedParameters.ProvisioningProfile = 'PersonGroup' }
+        if ($deleteArgument) { $guardedParameters.DeleteOwnedAccounts = $true }
         $output = & (Join-Path $PSScriptRoot $Script) @guardedParameters
     } else {
         $output = & $Pwsh -NoProfile -File (Join-Path $PSScriptRoot $Script) @Arguments -Json
@@ -63,6 +67,9 @@ if ($PSVersionTable.PSVersion.Major -lt 7) { Stop-Approval 'E_API' 'PowerShell 7
 if ($ProvisioningProfile -ceq 'PersonGroup' -and -not $OpenProvisioningGuard) {
     Stop-Approval 'E_PROVISIONING_GUARD_REQUIRED' 'PersonGroup requires -OpenProvisioningGuard.'
 }
+if ($DeleteOwnedAccounts -and (-not $Rollback -or -not $OpenProvisioningGuard)) {
+    Stop-Approval 'E_SCHEMA' '-DeleteOwnedAccounts is used only with -Rollback and -OpenProvisioningGuard (PRD D62).'
+}
 $nonInteractive = @([Environment]::GetCommandLineArgs() | Where-Object { $_ -ieq '-NonInteractive' -or $_ -ieq '-noni' }).Count -gt 0
 if ([Console]::IsInputRedirected -or -not [Environment]::UserInteractive -or $nonInteractive) {
     Stop-Approval 'E_NOT_APPROVED' 'bridge-approve.ps1 must be run by a person in an interactive console.'
@@ -79,10 +86,16 @@ $approval = [ordered]@{
     vaultName = $ExpectedVaultName; vaultGuid = $ExpectedVaultGuid.ToString('B').ToUpperInvariant()
 }
 if ($ProvisioningProfile -ceq 'PersonGroup') { $approval.provisioningProfile = 'PersonGroup' }
+if ($DeleteOwnedAccounts) { $approval.rollbackOperation = 'deleteFirst' }
 
 Write-Output "Approval request: $action of plan $id"
-if ($ProvisioningProfile -ceq 'PersonGroup') {
+if ($DeleteOwnedAccounts) {
+    Write-Output 'PRD D62 delete-first rollback: remove owned memberships, delete the owned vault user, then the owned login, validating after each step. Any failed condition or step disables that account instead.'
+}
+if ($ProvisioningProfile -ceq 'PersonGroup' -and -not $DeleteOwnedAccounts) {
     Write-Output 'PersonGroup profile: remove only the owned membership on rollback; retain the empty group; disable owned accounts. Never delete an account.'
+} elseif ($ProvisioningProfile -ceq 'PersonGroup') {
+    Write-Output 'PersonGroup profile: remove only the owned membership on rollback; retain the empty group; then delete-first for owned accounts.'
 }
 if ($action -ceq 'apply') {
     if (-not (Test-Path -LiteralPath $planPath -PathType Leaf)) { Stop-Approval 'E_PLAN_STALE' "Plan $id was not found in local\plans." }
@@ -123,7 +136,8 @@ if ($action -ceq 'apply') {
     $pendingEntries = @(
         foreach ($entry in @($journal.entries)) {
             if ($entry.Contains('removedAt') -and $entry.removedAt) { continue }
-            if ($entry.rollbackStatus -in @('disabled', 'alreadyDisabled', 'removed', 'retained')) { continue }
+            if ($entry.rollbackStatus -in @('deleted', 'alreadyDeleted', 'removed', 'retained')) { continue }
+            if ($entry.rollbackStatus -in @('disabled', 'alreadyDisabled', 'disabledFallback') -and -not $DeleteOwnedAccounts) { continue }
             if ($entry.kind -notin @('login', 'vaultUser') -and -not $entry.rollback -and
                 -not ($ProvisioningProfile -ceq 'PersonGroup' -and $entry.rollbackOwned -eq $true)) { continue }
             [pscustomobject]@{
@@ -139,6 +153,7 @@ if ($action -ceq 'apply') {
     $dryArguments = @('-Rollback', $id)
     if ($OpenProvisioningGuard) { $dryArguments += '-OpenProvisioningGuard' }
     if ($ProvisioningProfile -ceq 'PersonGroup') { $dryArguments += @('-ProvisioningProfile', 'PersonGroup') }
+    if ($DeleteOwnedAccounts) { $dryArguments += '-DeleteOwnedAccounts' }
     $dry = Invoke-BridgeJson 'bridge-apply.ps1' $dryArguments
     if (-not $dry.ok) {
         foreach ($e in @($dry.errors)) { Write-Output ("error: {0}; {1}" -f $e.code, $e.message) }
@@ -147,7 +162,17 @@ if ($action -ceq 'apply') {
     $wouldRemove = if ($dry.Contains('provisioning')) { [int]$dry.provisioning.entries } else {
         @($dry.items | Where-Object { $_.action -ceq 'delete' }).Count
     }
-    if ($dry.Contains('provisioning') -and $dry.provisioning.operation -ceq 'personGroup') {
+    if ($DeleteOwnedAccounts -and (-not $dry.Contains('provisioning') -or $dry.provisioning.deleteFirst -ne $true)) {
+        Stop-Approval 'E_NOT_APPROVED' 'The rollback dry run did not confirm the delete-first operation.'
+    }
+    if ($DeleteOwnedAccounts) {
+        if ($dry.provisioning.operation -ceq 'personGroup') {
+            Write-Output ("would remove owned memberships: {0}; retain groups: {1}" -f
+                $dry.provisioning.membershipsToRemove, $dry.provisioning.groupsToRetain)
+        }
+        Write-Output ("would delete owned accounts when every D62 condition holds: {0}; fallback: disable" -f
+            $dry.provisioning.accountsToDelete)
+    } elseif ($dry.Contains('provisioning') -and $dry.provisioning.operation -ceq 'personGroup') {
         Write-Output ("would remove owned memberships: {0}; retain groups: {1}; disable accounts: {2}" -f
             $dry.provisioning.membershipsToRemove, $dry.provisioning.groupsToRetain, $dry.provisioning.accountsToDisable)
     } elseif ($dry.Contains('provisioning') -and $dry.provisioning.operation -ceq 'disable') {

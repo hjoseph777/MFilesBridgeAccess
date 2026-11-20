@@ -310,11 +310,16 @@ function Invoke-PersonGroupRollbackWithAdapter($Journal, $Adapter) {
                 }
             }.GetNewClosure()
         }
-        $accountResult = Invoke-ProvisioningDisableRollbackWithAdapter @{ entries = $accounts } $accountAdapter
-        foreach ($item in @($accountResult.items | Where-Object status -In @('disabled', 'alreadyDisabled'))) { $result.items.Add($item) }
+        # PRD D62: with an approved delete-first rollback, accounts are deleted after the membership step;
+        # otherwise, and as the fallback, they are disabled.
+        $accountResult = if ($Adapter.Contains('DeleteFirst')) {
+            Invoke-ProvisioningDeleteFirstRollbackWithAdapter @{ entries = $accounts } $accountAdapter
+        } else { Invoke-ProvisioningDisableRollbackWithAdapter @{ entries = $accounts } $accountAdapter }
+        foreach ($item in @($accountResult.items | Where-Object status -In @('disabled', 'alreadyDisabled', 'deleted', 'alreadyDeleted', 'disabledFallback'))) { $result.items.Add($item) }
         foreach ($warning in $accountResult.warnings) { $result.warnings.Add($warning) }
-        $result.summary['disabled'] = $accountResult.summary.disabled
-        $result.summary['alreadyDisabled'] = $accountResult.summary.alreadyDisabled
+        foreach ($key in @('disabled', 'alreadyDisabled', 'deleted', 'alreadyDeleted', 'disabledFallback')) {
+            if ($accountResult.summary.Contains($key)) { $result.summary[$key] = $accountResult.summary[$key] }
+        }
         if (-not $accountResult.ok) {
             if ($null -ne $accountFailure.exception) {
                 $failureCode = if ($accountFailure.method -ceq 'RecordCompletion') { 'E_CHECKPOINT' } else { 'E_ROLLBACK_STAGE' }
@@ -376,7 +381,7 @@ function Get-PersonGroupRollbackFacts($After, $Journal) {
         if ($entry.Count -eq 1) {
             $entry = $entry[0]
             $checkpoint = Get-RecoveryField $entry 'rollbackStatus'
-            if ($checkpoint -cin @('removed', 'alreadyAbsent', 'retained', 'disabled', 'alreadyDisabled')) {
+            if ($checkpoint -cin @('removed', 'alreadyAbsent', 'retained', 'disabled', 'alreadyDisabled', 'deleted', 'disabledFallback')) {
                 $fact.checkpoint = $checkpoint
             }
             if ($valid -and $groups.Count -eq 1 -and $group.Count -eq 1 -and
@@ -404,7 +409,12 @@ function Get-PersonGroupRollbackFacts($After, $Journal) {
                 $nameField = if ($kind -ceq 'vaultUser') { 'name' } else { 'fullName' }
                 $name = if ($kind -ceq 'vaultUser') { $entry.name } else { $entry.afterState.fullName }
                 $found = @($After[$field] | Where-Object { $_[$nameField] -ceq $name })
-                if ($found.Count -eq 1 -and -not (Test-BridgeDetachedUser $found[0])) {
+                if ($found.Count -eq 0 -and $checkpoint -ceq 'deleted') {
+                    $fact.observed = 'absent'
+                    $fact.outcome = 'deleted'
+                    $fact.changed = $true
+                    $fact.message = 'Account is absent; deleted under D62.'
+                } elseif ($found.Count -eq 1 -and -not (Test-BridgeDetachedUser $found[0])) {
                     $disabled = Get-RecoveryField $found[0] 'disabled'
                     if ($disabled -is [bool]) {
                         $fact.observed = if ($disabled) { 'disabled' } else { 'enabled' }

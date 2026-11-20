@@ -171,7 +171,19 @@ function New-ProvisioningEvidence($Source) {
                 if (Test-BridgeDetachedUser $_) {
                     $id = 0
                     if (-not [int]::TryParse([string](Get-ProvisioningField $_ 'id'), [ref]$id) -or $id -le 0) {
-                        throw 'Detached evidence identity is missing or invalid.'
+                        # Step 16b2: evidence saved before 2026-11-17 19:34 (commit e2e4c62) holds detached records
+                        # with no id key and a null association. Accept only that saved form (the name is redacted
+                        # here); a live snapshot record always carries an id key and still needs a valid ID.
+                        $hasIdKey = if ($_ -is [System.Collections.IDictionary]) { $_.Contains('id') } else {
+                            $null -ne $_.PSObject.Properties['id'] }
+                        $hasAssociation = if ($_ -is [System.Collections.IDictionary]) { $_.Contains('association') } else {
+                            $null -ne $_.PSObject.Properties['association'] }
+                        $legacy = -not $hasIdKey -and $hasAssociation -and $null -eq (Get-ProvisioningField $_ 'association')
+                        if (-not $legacy) { throw 'Detached evidence identity is missing or invalid.' }
+                        $value.name = 'a detached vault user'
+                        $value['association'] = $null
+                        $value['detached'] = $true
+                        return $value
                     }
                     $value.name = 'a detached vault user'
                     $value['id'] = $id
@@ -235,6 +247,17 @@ function New-ProvisioningEvidence($Source) {
 function Compare-ProvisioningEvidence($Before, $After) {
     $beforeEvidence = New-ProvisioningEvidence $Before
     $afterEvidence = New-ProvisioningEvidence $After
+    # Step 16b2: when one side holds a legacy detached record without an ID, detached records on both
+    # sides are compared without their IDs (count, redacted name, disabled state and null association).
+    if (@(@($beforeEvidence.users) + @($afterEvidence.users) | Where-Object {
+        $_['detached'] -eq $true -and -not $_.Contains('id') }).Count -gt 0) {
+        foreach ($side in @($beforeEvidence, $afterEvidence)) {
+            $side.users = @($side.users | ForEach-Object {
+                if ($_['detached'] -eq $true) { $_.Remove('id') }
+                $_
+            })
+        }
+    }
     $items = [System.Collections.Generic.List[object]]::new()
     foreach ($field in @('vaultName', 'vaultGuid', 'counts', 'metadataVersion', 'users', 'loginAccounts', 'userGroups')) {
         $beforeJson = ConvertTo-Json -InputObject $beforeEvidence[$field] -Depth 50 -Compress
@@ -285,14 +308,41 @@ function Write-ProvisioningEvidenceFile($Path, $Before, $After = $null, $Disable
         throw (New-ProvisioningLiveError 'E_EVIDENCE_MISSING' 'The before-apply evidence file was not found.')
     }
     $document = [IO.File]::ReadAllText($fullPath) | ConvertFrom-Json -AsHashtable
+    # Step 16b2: a completed evidence file (after already recorded) is history and is never rewritten.
+    # A later run, such as a D62 delete after a D61 disable, writes a new linked file with the same before.
+    $previousFile = $null
+    if ($null -ne (Get-ProvisioningField $document 'after')) {
+        $name = [IO.Path]::GetFileName($fullPath)
+        $match = [regex]::Match($name, '\Ad58-step7-evidence-(?<plan>[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})(?:-\d{8}T\d{6}Z-[0-9a-f]{12})?\.json\z')
+        if (-not $match.Success) {
+            throw (New-ProvisioningLiveError 'E_EVIDENCE_WRITE' 'A completed evidence file has an unexpected name.')
+        }
+        $previousFile = $name
+        $fullPath = (New-ProvisioningAttemptPaths ([IO.Path]::GetDirectoryName($fullPath)) $match.Groups['plan'].Value).evidence
+        $document = [ordered]@{
+            before = $document.before
+            after = $null
+            comparison = $null
+            recordedAt = $document.recordedAt
+            previousEvidenceFile = $previousFile
+        }
+    }
     $document.after = New-ProvisioningEvidence $After
     $document.comparison = if ($null -ne $DisableJournal) {
         Compare-ProvisioningDisabledEvidence $document.before $document.after $DisableJournal
     } else { Compare-ProvisioningEvidence $document.before $document.after }
     $document.finishedAt = [DateTime]::UtcNow.ToString('o')
-    $temporaryPath = "$fullPath.$([guid]::NewGuid().ToString('N')).tmp"
-    [IO.File]::WriteAllText($temporaryPath, ($document | ConvertTo-Json -Depth 50), [Text.UTF8Encoding]::new($false))
-    [IO.File]::Move($temporaryPath, $fullPath, $true)
+    $json = $document | ConvertTo-Json -Depth 50
+    if ($null -ne $previousFile) {
+        $bytes = [Text.UTF8Encoding]::new($false).GetBytes($json)
+        $stream = [IO.File]::Open($fullPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+        try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
+    } else {
+        $temporaryPath = "$fullPath.$([guid]::NewGuid().ToString('N')).tmp"
+        [IO.File]::WriteAllText($temporaryPath, $json, [Text.UTF8Encoding]::new($false))
+        [IO.File]::Move($temporaryPath, $fullPath, $true)
+    }
+    $document['evidenceFile'] = [IO.Path]::GetFileName($fullPath)
     return $document
 }
 

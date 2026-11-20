@@ -1,4 +1,5 @@
 . (Join-Path $PSScriptRoot 'user-association.ps1')
+. (Join-Path $PSScriptRoot 'provisioning-delete.ps1')
 
 function Get-DisableAccount($Entry, $Adapter) {
     if ($Entry.kind -ceq 'vaultUser') {
@@ -40,7 +41,7 @@ function Get-DisableAccount($Entry, $Adapter) {
     return $records[0]
 }
 
-function Invoke-ProvisioningDisableRollbackWithAdapter($Journal, $Adapter) {
+function Invoke-ProvisioningDisableRollbackWithAdapter($Journal, $Adapter, [switch]$UserAlreadyHandled) {
     $result = New-RecoveryResult 'rollback'
     $result.summary['disabled'] = 0
     $result.summary['alreadyDisabled'] = 0
@@ -69,7 +70,8 @@ function Invoke-ProvisioningDisableRollbackWithAdapter($Journal, $Adapter) {
         Add-RecoveryItem $result 0 'operator' 'failed' 'E_API_READ' 'Operator protection is incomplete.'
         return $result
     }
-    $userDone = $false
+    # D62 fallback: the vault user was already deleted and verified, so only the login is disabled here.
+    $userDone = $UserAlreadyHandled.IsPresent
     foreach ($kind in @('vaultUser', 'login')) {
         foreach ($entry in @($entries | Where-Object { $_.kind -ceq $kind })) {
             if (-not (Test-RecoveryCreatedIdentity $entry) -or -not (Test-RecoverySpikeIdentity $entry)) {
@@ -148,10 +150,20 @@ function Invoke-ProvisioningDisableRollbackWithAdapter($Journal, $Adapter) {
 function Invoke-ProvisioningDisabledReadbackWithAdapter($Journal, $Adapter) {
     $result = New-RecoveryResult 'readback'
     foreach ($entry in @(Get-RecoveryJournalEntries $Journal)) {
+        if ($entry.rollbackStatus -ceq 'deleted') {
+            $absent = $false
+            try { $absent = Test-ProvisioningDeletedAbsent $entry $Adapter } catch { $absent = $false }
+            if ($absent) {
+                Add-RecoveryItem $result (Get-RecoverySequence $entry) $entry.kind 'matched' '' 'Owned account is absent (deleted under D62).'
+            } else {
+                Add-RecoveryItem $result (Get-RecoverySequence $entry) $entry.kind 'mismatched' 'E_READBACK' 'Deleted owned account is still present or could not be verified.'
+            }
+            continue
+        }
         try {
             $account = Get-DisableAccount $entry $Adapter
             if (-not (Test-RecoveryCreatedIdentity $entry) -or -not (Test-RecoverySpikeIdentity $entry) -or
-                $entry.rollbackStatus -cnotin @('disabled', 'alreadyDisabled')) { throw 'Disable completion is missing.' }
+                $entry.rollbackStatus -cnotin @('disabled', 'alreadyDisabled', 'disabledFallback')) { throw 'Disable completion is missing.' }
             $enabled = Get-RecoveryField $account 'Enabled'
             if ($enabled -isnot [bool] -or $enabled) { throw 'Disabled state differs.' }
             Add-RecoveryItem $result (Get-RecoverySequence $entry) $entry.kind 'matched' '' 'Owned account exists and is disabled.'
@@ -182,6 +194,17 @@ function Compare-ProvisioningDisabledEvidence($Before, $After, $Journal) {
         $name = if ($field -ceq 'users') { [string]$entry.name } else { [string]$entry.afterState.fullName }
         $matches = @($afterValue[$field] | Where-Object { $_[$key] -ceq $name })
         $prior = @($beforeValue[$field] | Where-Object { $_[$key] -ceq $name })
+        if ($entry.rollbackStatus -ceq 'deleted') {
+            $deleted = (Test-RecoveryCreatedIdentity $entry) -and (Test-RecoverySpikeIdentity $entry) -and
+                $prior.Count -eq 0 -and $matches.Count -eq 0
+            $items.Add([ordered]@{
+                kind = $entry.kind
+                status = if ($deleted) { 'deletedByBridge' } else { 'different' }
+                outcome = 'deleted'
+                changed = $true
+            })
+            continue
+        }
         $owned = (Test-RecoveryCreatedIdentity $entry) -and (Test-RecoverySpikeIdentity $entry) -and
             $prior.Count -eq 0 -and $matches.Count -eq 1 -and -not (Test-BridgeDetachedUser $matches[0])
         $valid = $false
@@ -196,7 +219,7 @@ function Compare-ProvisioningDisabledEvidence($Before, $After, $Journal) {
                     disabled = $true
                 }
             }
-            $valid = $entry.rollbackStatus -cin @('disabled', 'alreadyDisabled') -and
+            $valid = $entry.rollbackStatus -cin @('disabled', 'alreadyDisabled', 'disabledFallback') -and
                 (ConvertTo-Json -InputObject $record -Compress) -ceq
                 (ConvertTo-Json -InputObject $matches[0] -Compress)
             $remaining[$field] = @($remaining[$field] | Where-Object { $_[$key] -cne $name })
@@ -205,7 +228,7 @@ function Compare-ProvisioningDisabledEvidence($Before, $After, $Journal) {
             kind = $entry.kind
             status = if ($valid) { 'disabledByBridge' } else { 'different' }
             outcome = Get-RecoveryField $entry 'rollbackStatus' ''
-            changed = $entry.rollbackStatus -ceq 'disabled'
+            changed = $entry.rollbackStatus -cin @('disabled', 'disabledFallback')
         })
     }
     $comparison = Compare-ProvisioningEvidence $beforeValue $remaining

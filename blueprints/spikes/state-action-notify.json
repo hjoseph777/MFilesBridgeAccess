@@ -1,0 +1,46 @@
+{
+  "version": "1.0",
+  "target": { "vaultName": "testVault" },
+  "approval": { "design": true, "approvedBy": "Harry", "date": "2026-11-19" },
+  "valueLists": [],
+  "objectTypes": [],
+  "propertyDefs": [],
+  "workflows": [
+    {
+      "name": "ZZ_SPIKE_WF_Notification",
+      "mode": "create",
+      "source": "Designed",
+      "states": [
+        { "id": "notify-draft", "name": "ZZ_SPIKE_Draft", "x": 0, "y": 0, "source": "Designed" },
+        {
+          "id": "notify-ready",
+          "name": "ZZ_SPIKE_Ready",
+          "x": 200,
+          "y": 0,
+          "source": "Designed",
+          "actions": [
+            {
+              "type": "notification",
+              "subject": "Review is ready",
+              "message": "A document is ready for review.",
+              "recipients": ["ZZ_SPIKE_Notification_Recipients"]
+            }
+          ]
+        }
+      ],
+      "transitions": [
+        {
+          "from": "notify-draft",
+          "to": "notify-ready",
+          "name": "ZZ_SPIKE_Submit",
+          "automatic": false,
+          "source": "Designed"
+        }
+      ]
+    }
+  ],
+  "classes": [],
+  "usersAndGroups": [
+    { "group": "ZZ_SPIKE_Notification_Recipients", "members": [] }
+  ]
+}

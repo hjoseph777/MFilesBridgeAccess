@@ -151,10 +151,27 @@
         "x": { "type": "number" },
         "y": { "type": "number" },
         "description": { "type": "string" },
+        "actions": {
+          "type": "array", "maxItems": 1,
+          "items": { "$ref": "#/definitions/notificationAction" }
+        },
         "source": { "$ref": "#/definitions/source" },
         "evidence": { "$ref": "#/definitions/evidence" }
       },
       "allOf": [{ "$ref": "#/definitions/evidenceWhenExtracted" }]
+    },
+    "notificationAction": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "subject", "message", "recipients"],
+      "properties": {
+        "type": { "$ref": "#/definitions/nonempty" },
+        "subject": { "$ref": "#/definitions/nonempty" },
+        "message": { "$ref": "#/definitions/nonempty" },
+        "recipients": {
+          "type": "array", "minItems": 1,
+          "items": { "$ref": "#/definitions/nonempty" }
+        }
+      }
     },
     "transition": {
       "type": "object", "additionalProperties": false,

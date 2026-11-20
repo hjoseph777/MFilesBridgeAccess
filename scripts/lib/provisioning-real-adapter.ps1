@@ -79,6 +79,46 @@ function New-ProvisioningMFilesAdapter($Server, $Vault,
             $Login.Enabled = $false
             [void]$serverLoginOperations.ModifyLoginAccount($Login)
         }.GetNewClosure()
+        # PRD D62: delete-first person rollback. Both writes need the open provisioning guard and the
+        # explicit delete gate of an approved delete-first rollback; otherwise they throw before any call.
+        DeleteOwnedUser = {
+            param([int]$UserId)
+            Assert-ProvisioningDeleteGate
+            [void]$vaultUserOperations.RemoveUserAccount($UserId)
+        }.GetNewClosure()
+        DeleteOwnedLogin = {
+            param([string]$AccountName)
+            Assert-ProvisioningDeleteGate
+            [void]$serverLoginOperations.RemoveLoginAccount($AccountName)
+        }.GetNewClosure()
+        GetLoginSessions = {
+            try {
+                $names = [System.Collections.Generic.List[string]]::new()
+                foreach ($login in @($serverLoginOperations.GetLoginAccountsWithSessions())) {
+                    $name = [string](Get-ProvisioningField $login 'AccountName' '')
+                    if ([string]::IsNullOrWhiteSpace($name)) { return @{ known = $false } }
+                    $names.Add($name)
+                }
+                return @{ known = $true; accountNames = @($names) }
+            } catch { return @{ known = $false } }
+        }.GetNewClosure()
+        GetUserGroupMemberships = {
+            param([int]$UserId)
+            try {
+                $groupIds = [System.Collections.Generic.List[int]]::new()
+                foreach ($item in @($vaultGroupOperations.GetUserGroupList())) {
+                    $groupId = [int](Get-ProvisioningField $item 'Key' 0)
+                    if ($groupId -le 0) { return @{ known = $false } }
+                    $admin = $vaultGroupOperations.GetUserGroupAdmin($groupId)
+                    $group = Get-ProvisioningField $admin 'UserGroup'
+                    if ($null -eq $group) { return @{ known = $false } }
+                    foreach ($member in @($group.Members)) {
+                        if ([int]$member -eq $UserId) { $groupIds.Add($groupId); break }
+                    }
+                }
+                return @{ known = $true; groupIds = @($groupIds) }
+            } catch { return @{ known = $false } }
+        }.GetNewClosure()
         GetOperator = {
             $id = $Vault.CurrentLoggedInUserID
             $account = Get-BridgeUserLogin $vaultUserOperations $id
@@ -88,6 +128,7 @@ function New-ProvisioningMFilesAdapter($Server, $Vault,
         GetLoginUse = {
             param([string]$AccountName)
             $others = [System.Collections.Generic.List[object]]::new()
+            $users = [System.Collections.Generic.List[object]]::new()
             $vaults = @($Server.GetVaults())
             $online = [System.Collections.Generic.HashSet[guid]]::new()
             foreach ($item in @($Server.GetOnlineVaults())) {
@@ -110,14 +151,16 @@ function New-ProvisioningMFilesAdapter($Server, $Vault,
                     $enabled = Get-ProvisioningField $user 'Enabled'
                     if ($enabled -isnot [bool]) { return @{ known = $false } }
                     if ([string]::IsNullOrWhiteSpace([string]$login.AccountName)) { return @{ known = $false } }
-                    if ($enabled -and [string]::Equals([string]$login.AccountName, $AccountName,
-                        [StringComparison]::OrdinalIgnoreCase)) { $others.Add($true) }
+                    if (-not [string]::Equals([string]$login.AccountName, $AccountName,
+                        [StringComparison]::OrdinalIgnoreCase)) { continue }
+                    if ($enabled) { $others.Add($true) }
+                    $users.Add(@{ vaultGuid = ([guid]$item.GUID).ToString(); id = [int]$user.ID; enabled = $enabled })
                 }
             }
             if (@($vaults | Where-Object { [guid]$_.GUID -eq [guid]$target }).Count -ne 1) {
                 return @{ known = $false }
             }
-            return @{ known = $true; otherEnabledUsers = @($others) }
+            return @{ known = $true; otherEnabledUsers = @($others); users = @($users); targetVaultGuid = ([guid]$target).ToString() }
         }.GetNewClosure()
     }
 }
@@ -221,7 +264,7 @@ function Get-ProvisioningDisabledState($Account) {
     return -not $enabled
 }
 
-function New-ProvisioningDisableAdapter($RealAdapter, [switch]$PersonGroup) {
+function New-ProvisioningDisableAdapter($RealAdapter, [switch]$PersonGroup, [switch]$DeleteFirst) {
     $adapter = @{
         GetUserAccounts = $RealAdapter.ReadVaultUsers
         GetLoginAccounts = $RealAdapter.ReadServerLogins
@@ -230,6 +273,12 @@ function New-ProvisioningDisableAdapter($RealAdapter, [switch]$PersonGroup) {
         GetLoginUse = $RealAdapter.GetLoginUse
         DisableUser = $RealAdapter.DisableUser
         DisableLogin = $RealAdapter.DisableLogin
+    }
+    if ($DeleteFirst) {
+        foreach ($key in @('DeleteOwnedUser', 'DeleteOwnedLogin', 'GetLoginSessions', 'GetUserGroupMemberships')) {
+            $adapter[$key] = $RealAdapter[$key]
+        }
+        $adapter['DeleteFirst'] = { return $true }
     }
     if ($PersonGroup) {
         $adapter['GetUserGroupList'] = $RealAdapter.ReadUserGroups

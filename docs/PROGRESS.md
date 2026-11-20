@@ -15935,3 +15935,2426 @@ No vault connection. No approval, rollback, discovery or new plan. No journal ed
 #### Needs approval
 
 Harry's rollback approval (Harry action needed, Step 1).
+
+### Report: Claude verification of step 13b rollback and re-plan, 2026-11-18 15:45 -05:00 (Claude)
+
+Harry confirmed M-Files Admin online before these read-only calls.
+
+| Check | Result |
+|---|---|
+| Rollback of plan 4b870602 (Harry console, 20:43Z) | ok=True; journal status `rolledBack`; countsCheck match=True |
+| `vault_status` after rollback | Confirmed: 18 / 7 / 95 / 7 / 0, metadata version 525 |
+| Re-plan of `implicit-class-properties-live.json` | Confirmed: planId 5f2a8c31-7062-4e21-9809-73ec301b1e73; create 3, implicit 2, reuse 0, conflict 0; fingerprint unchanged (6440ed01...2726126) |
+
+Not verified: server acceptance of the Step 13b2 admin-list write (needs the redo apply). Plan 5f2a8c31 is not applied. No approval exists for it yet.
+
+### Report: Step 13b post-rollback discovery, 2026-11-18 15:49 -05:00
+
+#### Harry action needed
+
+NONE. No additional command is requested from Harry for this step.
+
+#### Changes made
+
+Ran the requested read-only discovery once:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+```
+
+The command exited with code 0. No apply, rollback, plan, journal edit, commit, push, or staging was performed. This report is the only repository change.
+
+#### Confirmed
+
+M-Files Admin online: confirmed by Harry before the vault command. Run status was read from the generated discovery output.
+
+| Check | Expected | Actual |
+|---|---:|---:|
+| valueLists | 11 | 11 |
+| objectTypes | 7 | 8 |
+| propertyDefs | 95 | 98 |
+| classes | 7 | 8 |
+| workflows | 0 | 0 |
+| userGroups | 3 | 3 |
+| namedACLs | 4 | 4 |
+| unavailableReads | 0 | 0 |
+| unresolvedLinks | 0 | 0 |
+| dependencyNodes | 127 | 132 |
+| dependencyLinks | 196 | 214 |
+| run status | complete | complete |
+| output folder | — | `84eb05f0-0e65-49fa-b367-a74acbb50eb8` |
+
+#### Reflection results
+
+The read-only discovery command completed. Object types, property definitions, classes, dependency nodes, and dependency links differ from the stated baseline. Per instruction, the step stops on this mismatch; the dependency differences are reported without treating them as a failure by themselves.
+
+#### Blockers
+
+The objectTypes, propertyDefs, and classes counts differ from baseline. Discovery was not retried, and no further vault command was run.
+
+#### Not verified
+
+Whether property 1194 appears as an explicit association on the target class was not checked after the count mismatch. No contents from `local/` are included here.
+
+#### Needs approval
+
+No approval was requested or used. No further action was taken after reporting the count differences.
+
+### Report: Step 13b3, 2026-11-18 15:56 -05:00
+
+#### Harry action needed
+
+Step 13b3: confirm the authoritative rollback script path before this step is restarted. The requested `scripts\bridge-rollback.ps1` does not exist; `Restore-ImplicitClassAssociation` is in `scripts\bridge-apply.ps1`. No command is needed. Reply with the correct target path.
+
+| # | Check | Result (PASS / FAIL / REFUSED / NOT RUN) | Evidence |
+|---|---|---|---|
+| 1 | Requested rollback script path exists | FAIL | No file matched `scripts/**/bridge-rollback.ps1`. |
+| 2 | Rollback function location | PASS | `Restore-ImplicitClassAssociation` is in `scripts\bridge-apply.ps1` at line 1897. |
+| 3 | Vault access | NOT RUN | No vault or server connection was made. |
+| 4 | Diagnostic script, offline rollback fix, tests and gates | NOT RUN | Step stopped at the path discrepancy. |
+
+#### Changes made
+
+Only this Step 13b3 report was appended to `docs\PROGRESS.md`. No diagnostic script or code fix was created. `docs\PRD.md` was not changed. Its D52 entry names Step 13b, but does not name Step 13b3; no extension was appended because the step stopped at the path discrepancy.
+
+#### Reflection results
+
+No COM API member was used. Reflection was not run. Implementation and reflection must wait until the rollback script target is resolved.
+
+#### Blockers
+
+The requested target file does not exist. The production function is located in a different script than the one named in the task. This is an unexpected repository fact, so work stops here.
+
+#### Not verified
+
+- The live diagnostic output for the class associations.
+- The cause of the reported rollback refusal.
+- The proposed offline rollback behavior and all requested test cases.
+- Any test or gate result for Step 13b3.
+
+#### Needs approval
+
+No vault action, approval, journal edit, commit, push or staging was performed. Resume only after the authoritative rollback script path is confirmed.
+
+### Report: Step 13b3, 2026-11-18 17:20 -05:00
+
+#### Harry action needed
+
+Step 13b3: confirm M-Files Admin is online before running any command below. Run the commands in this order:
+
+1. Read-only class-association diagnostic:
+
+   ```powershell
+   pwsh -NoProfile -File .\scripts\spikes\diag-class-associations.ps1 -VaultName testVault -ClassName ZZ_SPIKE_ImplicitClassType
+   ```
+
+2. Create the rollback approval:
+
+   ```powershell
+   pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId 5f2a8c31-7062-4e21-9809-73ec301b1e73 -Rollback
+   ```
+
+3. Run the approved rollback:
+
+   ```powershell
+   pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback 5f2a8c31-7062-4e21-9809-73ec301b1e73 -Apply -ApprovalFile .\local\approvals\5f2a8c31-7062-4e21-9809-73ec301b1e73.rollback.json
+   ```
+
+4. Run read-only discovery:
+
+   ```powershell
+   pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+   ```
+
+The rollback in command 3 is a live write. When prompted, Harry must type `testVault`. Do not edit the journal. Keep the diagnostic file under `local\`; do not copy its contents into this report. After the commands, report only run status and counts.
+
+| # | Check | Result (PASS / FAIL / REFUSED / NOT RUN) | Evidence |
+|---|---|---|---|
+| 1 | Reflection of diagnostic COM members | PASS | Required members resolved in `Interop.MFilesAPI.dll`; see Reflection results. |
+| 2 | Offline rollback cases | PASS | 10 production-function tests passed with a fake adapter. |
+| 3 | First final `d58-step13b3` gate | PASS | `wp0-run-2`: checker 22/22 identical; planner 20/20 identical; no differences. |
+| 4 | Second final `d58-step13b3` gate | PASS | `wp0-run-2`: checker 22/22 identical; planner 20/20 identical; no differences. |
+| 5 | Vault connection or write by this step | NOT RUN | No vault or server command was run. |
+| 6 | Harry's diagnostic, approval, rollback and discovery | NOT RUN | Commands are listed above for Harry. |
+
+#### Changes made
+
+| File or output | Change |
+|---|---|
+| `docs\PRD.md` | Appended the authorized narrow D52 extension for this diagnostic and rollback-order change only. |
+| `scripts\spikes\diag-class-associations.ps1` | Added a read-only diagnostic. It finds the class by name, compares the admin and effective association lists, redacts labels, and writes under `local\discovery-diag\` through `New-DiscoveryOutputFolder`. |
+| `scripts\bridge-apply.ps1` | Added the scoped rollback path. For a journal-owned implicit class and object type that the same rollback removes, it records “goes with parent object type” and orders the object type before its bridge-owned property. It retains ownership, class, required-flag and built-in-property refusals. Apply behavior is unchanged. Existing `removedAt` and `removedRun` journal fields are used; the journal format is unchanged. |
+| `scripts\spikes\test-d58-step13b3.ps1` | Added ten offline cases using production rollback functions and a fake adapter. |
+| `scripts\spikes\run-gate.ps1` | Added the `d58-step13b3` package and its offline test. |
+| `scripts\spikes\baselines\d58-step13b3-gate\`, `scripts\spikes\baselines\d58-step13b3-gate-2\` | Evidence from the initial gate pair, before the final two test assertions were added. |
+| `scripts\spikes\baselines\d58-step13b3-gate-3\`, `scripts\spikes\baselines\d58-step13b3-gate-4\` | Evidence from the final gate pair. Both compare equal to `wp0-run-2`. |
+
+Verified locations in `scripts\bridge-apply.ps1`: `Get-ClassAdminAssociationTarget` line 1097; `Set-ImplicitClassAssociations` line 1142; `Get-CurrentRecord` line 1727; `Restore-ImplicitClassAssociation` line 1897; new parent-type eligibility check line 1994; `Invoke-RollbackPlan` line 2058.
+
+Commands run:
+
+```powershell
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-d58-step13b3.ps1
+pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step13b3
+git --no-pager diff --check
+```
+
+The ASCII check passed after every PowerShell script edit. The focused test passed all ten cases. The gate command passed twice on the final files. `git diff --check` found no whitespace errors; Git reported only line-ending normalization warnings. No journal edit, commit, push or staging was made. Unrelated existing worktree files were left unchanged.
+
+#### Reflection results
+
+Every listed member resolved in `Interop.MFilesAPI.dll` before any live diagnostic run. No COM call was made.
+
+| Interface | Members checked | Result |
+|---|---|---|
+| `IVault` | `Name`, `ClassOperations`, `PropertyDefOperations` | Resolved |
+| `IVaultClassOperations` | `GetAllObjectClasses()`, `GetObjectClassAdmin(Int32)`, `GetObjectClass(Int32)` | Resolved |
+| `IObjectClasses` | `GetEnumerator()` | Resolved |
+| `IObjectClassAdmin` | `ID`, `Name`, `AssociatedPropertyDefs` | Resolved |
+| `IObjectClass` | `ID`, `Name`, `ObjectType`, `AssociatedPropertyDefs` | Resolved |
+| `IAssociatedPropertyDefs` | `GetEnumerator()` | Resolved |
+| `IAssociatedPropertyDef` | `PropertyDef`, `Required` | Resolved |
+| `IVaultPropertyDefOperations` | `GetPropertyDefAdmin(Int32)` | Resolved |
+| `IPropertyDefAdmin` | `PropertyDef` | Resolved |
+| `IPropertyDef` | `ID`, `Name` | Resolved |
+
+#### Blockers
+
+No offline blocker remains. The diagnostic and live rollback still require Harry to run the commands above.
+
+#### Not verified
+
+- The diagnostic output for the live class. Harry must run the diagnostic; this step did not connect to a vault.
+- The live rollback result and post-rollback counts.
+- Whether the live server accepts deletion of the property after deletion of the object type.
+- The post-rollback discovery result.
+
+#### Needs approval
+
+The live rollback is a write and requires Harry's typed `testVault` confirmation and the rollback approval produced by command 2. No live approval or write was used.
+
+### Report: Claude verification of step 13b3 live rollback, 2026-11-19 08:00 -05:00 (Claude)
+
+Harry confirmed M-Files Admin online at 07:50. Read-only calls only (vault_status, bridge_readback, file reads). No write by Claude.
+
+#### Reflection results
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Diagnostic (before rollback) | Confirmed | `local\discovery-diag\8d742b26-...\class-associations.json`: admin list holds property 0 only; effective list holds 0, 20-25, 30-32, 89, 101 and 1197. Matches the 13b3 premise. |
+| 2 | Rollback of plan 5f2a8c31 | Confirmed | Run 2026-11-19 12:54:25Z. Association step "goes with parent object type"; object type 141 removed, then property 1197. No error. |
+| 3 | Journal | Confirmed | Status `rolledBack`. `removedAt` set on objectType, propertyDef, implicitClassAssociation. |
+| 4 | Counts after rollback | Confirmed | vault_status: 18/7/95/7/0, metadata version 534. Equal to journal countsBefore (version 525 to 534 is expected). |
+| 5 | Post-rollback discovery ff3a66d5 | Confirmed | 11/7/95/7/0, 0 unresolved, 0 unavailable reads. |
+
+#### Changes made
+
+None by Claude, except this entry.
+
+#### Blockers
+
+None. Step 13b3 live proof is complete: implicit-class properties apply and rollback are both proven live. Maturity level 4 proposed. Harry confirms.
+
+#### Not verified
+
+- Whether `bridge_readback` on a `rolledBack` journal should return `ok: true`. It returned `ok: false` (exit 1) with three `E_READBACK` mismatches for implicitClass 51, implicitPropertyDef 1196, ownerPropertyDef 1195. Cause: these implicit entries carry no `removedAt`, so readback still looks for them. The items are gone, which is correct. Low priority finding for the VS Code AI.
+- The diagnostic console table printed blank rows. The JSON file is correct. Display bug in the diagnostic script only. Low priority.
+
+#### Needs approval
+
+None.
+
+### Report: Step 14a, 2026-11-19 07:56 -05:00
+
+# Step 14a: COM reflection of unbuilt Acme requirements
+
+#### Harry action needed
+
+NONE. Harry confirmed that the existing `2026-11-19 08:00 -05:00` entry is a concurrent update and must remain unchanged.
+
+| # | Check | Result (PASS / FAIL / REFUSED / NOT RUN) | Evidence |
+|---|---|---|---|
+| 1 | Load the interop and run the existing reflection helper | PASS | `Interop.MFilesAPI.dll` loaded as version `7.0.0.0`; `scripts\spikes\reflect-acme-capabilities.ps1` completed. |
+| 2 | Reflect workflow action, transition, expression, property and view members | PASS | Member inventories and accessor flags were returned from the interop assembly. |
+| 3 | Reflect application and event-handler listing members | PASS | Matching COM operation interfaces and signatures were checked. No listing method was called. |
+| 4 | Vault or server connection | NOT RUN | No vault or server command or COM call was made. |
+| 5 | Change code, the PRD, or the requirements map | NOT RUN | No file was changed except this report. |
+| 6 | Handle the existing progress-entry timestamp | PASS | Harry confirmed it is a concurrent update; the entry was left unchanged. |
+
+#### Changes made
+
+Only this report was appended to `docs\PROGRESS.md`. No PowerShell script, PRD, architecture document, requirements map, journal or vault was changed. No commit, push or staging command was run. Existing worktree changes were left untouched.
+
+Reflection used the existing helper and the assembly at `IngestionPropertiesMfiles\Interop.MFilesAPI.dll`. The assembly identity returned by reflection was `Interop.MFilesAPI, Version=7.0.0.0`. The findings below confirm member presence, CLR types and property accessors. They do not prove that the server accepts, saves or executes a particular workflow configuration.
+
+#### Reflection results
+
+##### Requirement 1 — Parallel review
+
+| Member path | Type | Access | Verdict | Confirmed or Not verified |
+|---|---|---|---|---|
+| `IStateAdmin.ActionCreateSeparateAssignment` | `System.Boolean` | Read-write | Writable through COM | Confirmed |
+| `IStateAdmin.ActionCreateSeparateAssignmentDefinition` | `ActionCreateAssignment` | Read-write | Writable through COM | Confirmed |
+| `ActionCreateAssignment.AssignedTo` | `UserOrUserGroupIDExs` | Read-write | Writable through COM | Confirmed |
+| `ActionCreateAssignment.AssignedToUsers` | `UserOrUserGroupIDs` | Read-write | Writable through COM | Confirmed |
+| `ActionCreateAssignment.MonitoredBy` / `MonitoredByUsers` | `UserOrUserGroupIDExs` / `UserOrUserGroupIDs` | Read-write | Writable through COM | Confirmed |
+| `IStateTransition.TriggerMode` | `MFAutoStateTransitionMode` | Read-write | Writable through COM | Confirmed |
+| `MFAutoStateTransitionMode.MFASTModeAssignmentCompleteAll` | Enum value `3` | Enum value | Writable through COM | Confirmed |
+| `IVaultWorkflowOperations.GetWorkflowAdmin` / `UpdateWorkflowAdmin` | `WorkflowAdmin` | Read / write methods | Writable through COM | Confirmed |
+
+The reflected assignment properties use user-or-user-group collection types. The transition enum includes an all-assignments-complete mode. The reflection check does not prove that several assignments run in parallel or that the transition fires after the intended set of assignments is complete.
+
+##### Requirement 2 — Notifications
+
+| Member path | Type | Access | Verdict | Confirmed or Not verified |
+|---|---|---|---|---|
+| `IStateAdmin.ActionSendNotification` | `System.Boolean` | Read-write | Writable through COM | Confirmed |
+| `IStateAdmin.ActionSendNotificationDefinition` | `ActionSendNotification` | Read-write | Writable through COM | Confirmed |
+| `ActionSendNotification.Subject` / `Message` | `System.String` | Read-write | Writable through COM | Confirmed |
+| `ActionSendNotification.Recipients` / `RecipientsEx` | `UserOrUserGroupIDs` / `UserOrUserGroupIDExs` | Read-write | Writable through COM | Confirmed |
+
+##### Requirement 3 — 30-day trigger and expiry
+
+| Member path | Type | Access | Verdict | Confirmed or Not verified |
+|---|---|---|---|---|
+| `IStateTransition.TriggerMode` | `MFAutoStateTransitionMode` | Read-write | Writable through COM | Confirmed |
+| `MFAutoStateTransitionMode.MFASTModeCriteriaFulfilled` | Enum value `4` | Enum value | Writable through COM | Confirmed |
+| `MFAutoStateTransitionMode.MFASTModeRelativeTime` | Enum value `1` | Enum value | Writable through COM | Confirmed |
+| `IStateTransition.TriggerInDays` | `System.Int32` | Read-write | Writable through COM | Confirmed |
+| `IStateTransition.TriggerCriteria` | `SearchConditions` | Read-write | Writable through COM | Confirmed |
+| `SearchCondition.Expression` | `Expression` | Read-write | Writable through COM | Confirmed |
+| `IExpression.DataPropertyValuePropertyDef` | `System.Int32` | Read-write | Writable through COM | Confirmed |
+| `IExpression.DataPropertyValueDataFunction` | `MFDataFunction` | Read-write | Writable through COM | Confirmed |
+| `MFDataFunction.MFDataFunctionDaysTo` | Enum value `6` | Enum value | Writable through COM | Confirmed |
+
+The interop exposes a `DaysTo` data function for a property-value expression and a criteria-triggered transition. It also exposes a relative-time trigger. The exact 30-day boundary, date handling and expiry lifecycle were not run against a server.
+
+##### Requirement 4 — Permission at state
+
+| Member path | Type | Access | Verdict | Confirmed or Not verified |
+|---|---|---|---|---|
+| `IStateAdmin.StateACL` | `AccessControlList` | Read-write | Writable through COM | Confirmed |
+| `IStateAdmin.ActionSetPermissions` | `System.Boolean` | Read-write | Writable through COM | Confirmed |
+| `IStateAdmin.ActionSetPermissionsDefinition` | `AccessControlList` | Read-write | Writable through COM | Confirmed |
+| `IStateAdmin.ActionSetPermissionsDetailedDefinition` | `ActionSetPermissions` | Read-write | Writable through COM | Confirmed |
+| `ActionSetPermissions.Permissions` | `AccessControlList` | Read-write | Writable through COM | Confirmed |
+| `ActionSetPermissions.DiscardsAutomaticPermissions` | `System.Boolean` | Read-write | Writable through COM | Confirmed |
+| `IStateTransition.AccessControlList` | `AccessControlList` | Read-write | Writable through COM | Confirmed |
+| `IAccessControlEntry.IsGroup` / `UserOrGroupID` | `System.Boolean` / `System.Int32` | Read-write | Writable through COM | Confirmed |
+| `IAccessControlEntry.ReadPermission`, `EditPermission`, `ChangePermissionsPermission` | `MFPermission` | Read-write | Writable through COM | Confirmed |
+
+These members expose state, transition and action ACL data. The threshold logic and the exact CEO/CFO versus Contract Manager policy were not configured or tested.
+
+##### Requirement 5 — PDF conversion and lock
+
+| Member path | Type | Access | Verdict | Confirmed or Not verified |
+|---|---|---|---|---|
+| `IStateAdmin.ActionConvertToPDF` | `System.Boolean` | Read-write | Writable through COM | Confirmed |
+| `IStateAdmin.ActionConvertToPDFDefinition` | `ActionConvertToPDF` | Read-write | Writable through COM | Confirmed |
+| `ActionConvertToPDF.PDFA1b` / `StoreAsSeparateFile` | `System.Boolean` | Read-write | Writable through COM | Confirmed |
+| `ActionConvertToPDF.OverwriteExistingFile` / `FailOnUnsupportedSourceFiles` | `System.Boolean` | Read-write | Writable through COM | Confirmed |
+| `IStateAdmin.CheckInOutPermissions` | `System.Boolean` | Read-write | Writable through COM | Confirmed |
+| `IStateAdmin.InOutPermissions` | `AccessControlList` | Read-write | Writable through COM | Confirmed |
+| `IStateAdmin.TransitionsRequireEditAccessToObject` | `System.Boolean` | Read-write | Writable through COM | Confirmed |
+
+Reflection confirms writable properties. It does not confirm that the server-side action converts each required file type or that the permission settings implement the required lock behavior.
+
+##### Requirement 6 — Views
+
+| Member path | Type | Access | Verdict | Confirmed or Not verified |
+|---|---|---|---|---|
+| `IVault.ViewOperations` | `VaultViewOperations` | Read-only operation accessor | Writable through COM | Confirmed |
+| `IVaultViewOperations.GetViews` / `GetViewsAdmin` | `Views` | Read methods | Writable through COM | Confirmed |
+| `IVaultViewOperations.AddView` / `UpdateView` | `View` | Write methods | Writable through COM | Confirmed |
+| `IView.SearchConditions` | `SearchConditions` | Read-write | Writable through COM | Confirmed |
+| `IView.Levels` | `ExpressionExs` | Read-write | Writable through COM | Confirmed |
+| `IView.Name` / `ViewType` | `System.String` / `MFViewType` | Read-write | Writable through COM | Confirmed |
+| `IExpressionEx.Expression` / `Conditions` | `Expression` / `SearchConditions` | Read-write | Writable through COM | Confirmed |
+| `IExpressionEx.ObjectTypeToGroupBy` / `FilterLevel` | `System.Int32` | Read-write | Writable through COM | Confirmed |
+| `ExpressionExs.Item` and `ExpressionExs.Add` | `ExpressionEx` | Read-write item / add method | Writable through COM | Confirmed |
+
+##### Requirement 7 — Automatic values, defaults and lookup filters
+
+| Member path | Type | Access | Verdict | Confirmed or Not verified |
+|---|---|---|---|---|
+| `IPropertyDef.AutomaticValueType` | `MFAutomaticValueType` | Read-write | Writable through COM | Confirmed |
+| `IPropertyDef.AutomaticValue` | `System.String` | Read-write | Writable through COM | Confirmed |
+| `IPropertyDef.AutomaticValueDefinition` | `TypedValue` | Read-write | Writable through COM | Confirmed |
+| `IPropertyDefAdmin.AutomaticValue` | `AutomaticValue` | Read-write | Writable through COM | Confirmed |
+| `AutomaticValue.ANSIncrement`, `ANVCode`, `CVSExpression`, `CVVCode`, `CalculationOrderNumber` | `System.Int32` or `System.String` | Read-write | Writable through COM | Confirmed |
+| `IPropertyDef.BasedOnValueList` / `ValueList` | `System.Boolean` / `System.Int32` | Read-write | Writable through COM | Confirmed |
+| `IPropertyDef.StaticFilter` | `SearchConditions` | Read-write | Writable through COM | Confirmed |
+| `IPropertyDef.DependencyPD` / `DependencyRelation` | `System.Int32` / `MFDependencyRelation` | Read-write | Writable through COM | Confirmed |
+| `IPropertyDef.DefaultValue` | No such reflected property | Absent | Not exposed | Confirmed |
+| Dedicated metadata-card configuration member | No dedicated type or member name found in the reflected API inventory | Not applicable | Not exposed | Confirmed |
+| `IVault.NamedValueStorageOperations.GetNamedValues` | `NamedValues` | Read method | Unclear for metadata-card configuration | Confirmed |
+
+Automatic values, value-list lookups and static/dependency filters have writable property members. The task's default-value and metadata-card configuration requirements do not have a dedicated member in the reflected inventory. Generic named-value storage exists, but reflection did not establish that it lists or edits metadata-card configuration. The overall verdict for this combined requirement is **Unclear**.
+
+##### StateAdmin addendum — action model and related properties
+
+`StateAdmin` is a reflected interface that inherits `IStateAdmin`; the latter declares the property surface below. `StateAction`, `StateActions`, `IStateAction` and `IStateActions` are absent from this interop assembly. The API uses `ActionDefinition` and `ActionDefinitions` instead.
+
+| Type | Property | Type | Access |
+|---|---|---|---|
+| `IStateAdmin` | `ActionSetPermissions` | `System.Boolean` | Read-write |
+| `IStateAdmin` | `ActionDelete` | `System.Boolean` | Read-write |
+| `IStateAdmin` | `ActionMarkForArchiving` | `System.Boolean` | Read-write |
+| `IStateAdmin` | `ActionAssignToUser` | `System.Boolean` | Read-write |
+| `IStateAdmin` | `ActionSendNotification` | `System.Boolean` | Read-write |
+| `IStateAdmin` | `ActionSetProperties` | `System.Boolean` | Read-write |
+| `IStateAdmin` | `ActionRunVBScript` | `System.Boolean` | Read-write |
+| `IStateAdmin` | `ID` | `System.Int32` | Read-write |
+| `IStateAdmin` | `AutomaticStateTransitionNextState_DEPRECATED` | `System.Int32` | Read-write |
+| `IStateAdmin` | `Name` | `System.String` | Read-write |
+| `IStateAdmin` | `Description` | `System.String` | Read-write |
+| `IStateAdmin` | `ActionRunVBScriptDefinition` | `System.String` | Read-write |
+| `IStateAdmin` | `AutomaticStateTransitionAllowedByVBScript_DEPRECATED` | `System.String` | Read-write |
+| `IStateAdmin` | `RestrictTransitions` | `System.Boolean` | Read-write |
+| `IStateAdmin` | `AutomaticStateTransitionInDays_DEPRECATED` | `System.Int32` | Read-write |
+| `IStateAdmin` | `AutomaticStateTransitionMode_DEPRECATED` | `MFAutoStateTransitionMode` | Read-write |
+| `IStateAdmin` | `StateACL` | `AccessControlList` | Read-write |
+| `IStateAdmin` | `ActionSetPermissionsDefinition` | `AccessControlList` | Read-write |
+| `IStateAdmin` | `ActionAssignToUserDefinition` | `ActionCreateAssignment` | Read-write |
+| `IStateAdmin` | `ActionSendNotificationDefinition` | `ActionSendNotification` | Read-write |
+| `IStateAdmin` | `ActionSetPropertiesDefinition` | `ActionSetProperties` | Read-write |
+| `IStateAdmin` | `AutomaticStateTransitionCriteria_DEPRECATED` | `SearchConditions` | Read-write |
+| `IStateAdmin` | `Preconditions` | `StateConditions` | Read-write |
+| `IStateAdmin` | `Postconditions` | `StateConditions` | Read-write |
+| `IStateAdmin` | `ActionCreateSeparateAssignment` | `System.Boolean` | Read-write |
+| `IStateAdmin` | `ActionCreateSeparateAssignmentDefinition` | `ActionCreateAssignment` | Read-write |
+| `IStateAdmin` | `ActionSetPermissionsDetailedDefinition` | `ActionSetPermissions` | Read-write |
+| `IStateAdmin` | `SemanticAliases` | `SemanticAliases` | Read-write |
+| `IStateAdmin` | `ActionConvertToPDFDefinition` | `ActionConvertToPDF` | Read-write |
+| `IStateAdmin` | `TransitionsRequireEditAccessToObject` | `System.Boolean` | Read-write |
+| `IStateAdmin` | `CheckInOutPermissions` | `System.Boolean` | Read-write |
+| `IStateAdmin` | `InOutPermissions` | `AccessControlList` | Read-write |
+| `IStateAdmin` | `ActionConvertToPDF` | `System.Boolean` | Read-write |
+| `IStateAdmin` | `ActionDefinitions` | `ActionDefinitions` | Read-write |
+| `IActionDefinition` | `ActionType` | `MFActionType` | Read-only |
+| `IActionDefinition` | `ActionCreateSeparateAssignment` | `ActionCreateAssignment` | Read-write |
+| `IActionDefinitions` | `Count` | `System.Int32` | Read-only |
+| `IActionDefinitions` | `Item` | `ActionDefinition` | Read-write |
+| `IActionCreateAssignment` | `AssignedToUsers` | `UserOrUserGroupIDs` | Read-write |
+| `IActionCreateAssignment` | `MonitoredByUsers` | `UserOrUserGroupIDs` | Read-write |
+| `IActionCreateAssignment` | `Description` | `System.String` | Read-write |
+| `IActionCreateAssignment` | `Deadline` | `System.Boolean` | Read-write |
+| `IActionCreateAssignment` | `DeadlineInDays` | `System.Int32` | Read-write |
+| `IActionCreateAssignment` | `Title` | `System.String` | Read-write |
+| `IActionCreateAssignment` | `AssignedTo` | `UserOrUserGroupIDExs` | Read-write |
+| `IActionCreateAssignment` | `MonitoredBy` | `UserOrUserGroupIDExs` | Read-write |
+| `IActionSendNotification` | `Subject` | `System.String` | Read-write |
+| `IActionSendNotification` | `Message` | `System.String` | Read-write |
+| `IActionSendNotification` | `Recipients` | `UserOrUserGroupIDs` | Read-write |
+| `IActionSendNotification` | `RecipientsEx` | `UserOrUserGroupIDExs` | Read-write |
+| `IActionConvertToPDF` | `PDFA1b` | `System.Boolean` | Read-write |
+| `IActionConvertToPDF` | `StoreAsSeparateFile` | `System.Boolean` | Read-write |
+| `IActionConvertToPDF` | `OverwriteExistingFile` | `System.Boolean` | Read-write |
+| `IActionConvertToPDF` | `FailOnUnsupportedSourceFiles` | `System.Boolean` | Read-write |
+| `IActionSetPermissions` | `Permissions` | `AccessControlList` | Read-write |
+| `IActionSetPermissions` | `DiscardsAutomaticPermissions` | `System.Boolean` | Read-write |
+| `IActionSetProperties` | `Properties` | `DefaultProperties` | Read-write |
+| `IStateConditions` | `PropertyConditions` | `System.Boolean` | Read-write |
+| `IStateConditions` | `VBScript` | `System.Boolean` | Read-write |
+| `IStateConditions` | `PropertyConditionsDefinition` | `SearchConditions` | Read-write |
+| `IStateConditions` | `VBScriptDefinition` | `System.String` | Read-write |
+| `IStateTransition` | `FromState` | `System.Int32` | Read-write |
+| `IStateTransition` | `ToState` | `System.Int32` | Read-write |
+| `IStateTransition` | `AccessControlList` | `AccessControlList` | Read-write |
+| `IStateTransition` | `SignatureSettings` | `SignatureSettings` | Read-write |
+| `IStateTransition` | `ID` | `System.Int32` | Read-write |
+| `IStateTransition` | `Name` | `System.String` | Read-write |
+| `IStateTransition` | `Description` | `System.String` | Read-write |
+| `IStateTransition` | `EvaluationOrderNumber` | `System.Int32` | Read-write |
+| `IStateTransition` | `SemanticAliases` | `SemanticAliases` | Read-write |
+| `IStateTransition` | `TriggerMode` | `MFAutoStateTransitionMode` | Read-write |
+| `IStateTransition` | `TriggerInDays` | `System.Int32` | Read-write |
+| `IStateTransition` | `TriggerCriteria` | `SearchConditions` | Read-write |
+| `IStateTransition` | `TriggerAllowedByVBScript` | `System.String` | Read-write |
+| `IStatesAdmin` | `Count` | `System.Int32` | Read-only |
+| `IStatesAdmin` | `Item` | `StateAdmin` | Read-only |
+| `IStateTransitions` | `Count` | `System.Int32` | Read-only |
+| `IStateTransitions` | `Item` | `StateTransition` | Read-only |
+
+`IActionDefinitions` exposes `Add`, `Remove` and `Item` setter methods. `IStatesAdmin` and `IStateTransitions` expose `Add` and `Remove` methods while their listed properties are read-only.
+
+The `MFActionType` enum contains `MFActionTypeUnknown=0` and `MFActionTypeCreateAssignment=1`. `ActionDefinition.ActionType` is read-only, and its only action payload property is `ActionCreateSeparateAssignment`. This confirms the reflected `ActionDefinitions` representation is limited to separate assignments.
+
+The supplied M-Files documentation statement that `StateAdmin.ActionDefinitions` currently supports only separate-assignment actions is **Documented, not tested**. Reflection separately confirms that notification, PDF, permission and run-script actions have writable legacy `IStateAdmin` members: `ActionSendNotificationDefinition`, `ActionConvertToPDFDefinition`, `ActionSetPermissionsDetailedDefinition` (and `ActionSetPermissionsDefinition`), and `ActionRunVBScript` / `ActionRunVBScriptDefinition`. Therefore, the separate-assignment limit applies to `ActionDefinitions`; it does not mean that only separate assignments can be written through COM. No state action was saved or executed.
+
+##### Add-in and configuration listing
+
+| Surface | Member path | Reflected type or access | Finding | Confirmed or Not verified |
+|---|---|---|---|---|
+| Vault custom applications | `IVault.CustomApplicationManagementOperations` | `VaultCustomApplicationManagementOperations` accessor | A vault custom-application operations surface exists. | Confirmed |
+| Vault custom applications | `IVaultCustomApplicationManagementOperations.GetCustomApplications()` | Returns `CustomApplications` | A COM method to list custom applications exists. | Confirmed |
+| Vault custom applications | `IVaultCustomApplicationManagementOperations.GetCustomApplicationsEx()` / `GetCustomApplicationsEx2()` | Returns `CustomApplications` | Filtered list methods exist; the latter takes application type and platform. | Confirmed |
+| Application descriptor | `ICustomApplication.ID`, `Name`, `Version`, `Description`, `Publisher`, `Enabled`, `ApplicationType` | Read-only properties | Application descriptors expose identity, enabled state and client/server type. | Confirmed |
+| Vault event handlers | `IVault.ManagementOperations.GetEventHandlers()` | Returns `EventHandlers` | A vault-level event-handler list method exists. | Confirmed |
+| Vault event handlers | `IVault.ManagementOperations.SetEventHandlers()` | Write method | A vault-level setter exists. It was not called. | Confirmed |
+| Server event handlers | `IMFilesServerApplication.ServerManagementOperations.GetEventHandlers()` | Returns `EventHandlers` | A server-management event-handler list method exists. | Confirmed |
+| Metadata-card configuration | Dedicated `MetadataCardConfiguration` or card-configuration member | No dedicated member found by reflection | Direct listing through a dedicated COM member was not found. | Confirmed |
+| Generic named values | `IVault.NamedValueStorageOperations.GetNamedValues()` | Returns `NamedValues` | Generic named-value storage exists; reflection did not identify metadata-card configuration in it. | Confirmed |
+| Requested type names | `IVaultApplicationOperations`, `IVaultEventHandlerOperations`, `IServerOperations`, `ServerOperations` | Types absent from this interop | Similar operations exist under the names listed above, but these exact types do not. | Confirmed |
+
+No add-in or application listing method was called. Reflection confirms a custom-application list and event-handler list. It does not establish whether the custom-application list covers every installed add-in or which entries are VAF applications. That classification is **Not verified**. The reflected API does not expose a dedicated metadata-card-configuration listing member.
+
+##### Proposed build order
+
+Proposal only. This table does not change the PRD or its phase order.
+
+| Requirement | COM verdict | Proposed build order | Estimated size | Risk |
+|---|---|---:|:---:|---|
+| 4. Permission at state | Writable through COM | 1 | M | High: validate threshold routing, group ACLs and effective permissions. |
+| 1. Parallel review | Writable through COM | 2 | M | High: validate multiple reviewers, parallel assignment behavior and all-complete transition. |
+| 2. Notifications | Writable through COM | 3 | S | Medium: validate recipient resolution and delivery timing. |
+| 3. 30-day trigger and expiry | Writable through COM | 4 | M | High: validate `DaysTo`, date boundaries, time zones and expiry behavior. |
+| 5. PDF conversion and lock | Writable through COM | 5 | M | High: validate conversion failures, output placement and edit-lock behavior. |
+| 6. Views | Writable through COM | 6 | M | Medium: validate search scope, grouping and view visibility. |
+| 7. Automatic values, defaults and lookup filters | Unclear | 7 | L | High: card defaults have no dedicated reflected member; generic storage route and filtering behavior need proof. |
+
+#### Blockers
+
+None. Harry confirmed that the existing later timestamp is a concurrent update. The existing entry was left unchanged.
+
+#### Not verified
+
+- Server acceptance and runtime behavior of any reflected setter or action.
+- Live parallel assignments, notification delivery, date-trigger behavior, permission enforcement, PDF conversion, lock behavior or view results.
+- Whether `GetCustomApplications` lists all installed add-ins or specifically identifies VAF applications.
+- Whether generic named-value storage can list or modify metadata-card configurations.
+- A follow-up reflection command for the user/group enum and ACL property inventory did not run because of a PowerShell command-parsing error. No conclusion in this report depends on its output.
+- Whether the progress report history is otherwise in chronological order; no existing report was edited.
+
+#### Needs approval
+
+None. No vault command, server command, COM listing call, write, PRD edit, commit, push or staging operation was performed.
+
+### Report: Step 15a, 2026-11-19 09:32:07 -05:00
+
+#### Step 15a: send-notification state action
+
+#### Harry action needed
+
+Step 15a: The offline implementation and tests are complete. Harry must confirm that the M-Files Admin tools are online before any command that connects to a vault. If they are not online, stop. Then run the commands in **Needs approval**, in order. Type `testVault` at each approval and write-confirmation prompt. Replace `<PLAN_ID>` with the GUID from the plan command. Paste back the command outputs and result summaries. Do not copy contents of `local\` into this report.
+
+#### Changes made
+
+- Appended the authorized narrow Step 15a extension to D52 in [PRD.md](./PRD.md). It covers one notification action on one state and one empty `ZZ_SPIKE_` group in a combined test plan. It does not change other D55 controls.
+- Added the optional notification action schema and the self-contained fixture [state-action-notify.json](../blueprints/spikes/state-action-notify.json). It declares one workflow, two states, one manual transition, one notification and one empty group.
+- Updated [bridge-check.ps1](../scripts/bridge-check.ps1) to validate action fields, recipient names and unsupported action types. Unsupported types return `E_UNSUPPORTED` with configured-by-hand guidance.
+- Updated [bridge-plan.ps1](../scripts/bridge-plan.ps1) to resolve user and group names, display the notification in the plan and include action data in the fingerprint.
+- Updated [bridge-apply.ps1](../scripts/bridge-apply.ps1) to write the legacy state notification definition, include it in the state journal entry, verify it during readback, and remove the test group only after removing its workflow. The existing `userGroup` journal kind is retained. The group exception is limited to the exact composite `ZZ_SPIKE_` plan and journal; other group plans remain behind their existing guards.
+- Added [test-d58-step15a.ps1](../scripts/spikes/test-d58-step15a.ps1) and the `d58-step15a` package in [run-gate.ps1](../scripts/spikes/run-gate.ps1).
+- No journal was edited. [ARCHITECTURE.md](./ARCHITECTURE.md) was not changed.
+
+Validation:
+
+| Check | Result |
+|---|---|
+| `pwsh -NoProfile -File .\scripts\check-ascii.ps1` | Confirmed: `OK`. |
+| PowerShell parser for the changed scripts | Confirmed: passed. |
+| Focused Step 15a offline tests | Confirmed: 16 checks passed. This includes checker acceptance and refusals, name resolution, fingerprint change, fake apply and readback, subject mismatch, rollback order, the group guard, and unchanged workflow-two plan item records and fingerprint. |
+| Gate run 1, `d58-step15a-gate-5` | Confirmed: checker baseline 22/22 identical; planner baseline 20/20 identical; 0 differences. |
+| Gate run 2, `d58-step15a-gate-6` | Confirmed: checker baseline 22/22 identical; planner baseline 20/20 identical; 0 differences. |
+
+#### Reflection results
+
+Reflection used `IngestionPropertiesMfiles\Interop.MFilesAPI.dll` and checked the user-group removal member against the same interop assembly. The reflection was offline. No vault or server call was made.
+
+| Member path | Reflected type | Access or signature | Result |
+|---|---|---|---|
+| `MFilesAPI.IStateAdmin.ActionSendNotification` | `System.Boolean` | Read-write property | Confirmed |
+| `MFilesAPI.IStateAdmin.ActionSendNotificationDefinition` | `MFilesAPI.ActionSendNotification` | Read-write property | Confirmed |
+| `MFilesAPI.ActionSendNotification` | Interface inheriting `MFilesAPI.IActionSendNotification` | The interface has no direct properties; its inherited interface carries the action fields | Confirmed |
+| `MFilesAPI.IActionSendNotification.Subject` | `System.String` | Read-write property | Confirmed |
+| `MFilesAPI.IActionSendNotification.Message` | `System.String` | Read-write property | Confirmed |
+| `MFilesAPI.IActionSendNotification.Recipients` | `MFilesAPI.UserOrUserGroupIDs` | Read-write property; used | Confirmed |
+| `MFilesAPI.IActionSendNotification.RecipientsEx` | `MFilesAPI.UserOrUserGroupIDExs` | Read-write property; not used | Confirmed |
+| `MFilesAPI.ActionSendNotificationClass.Subject`, `.Message`, `.Recipients`, `.RecipientsEx` | `String`, `String`, `UserOrUserGroupIDs`, `UserOrUserGroupIDExs` | Read-write properties on the coclass used by the writer | Confirmed |
+| `MFilesAPI.IVaultWorkflowOperations.GetWorkflowAdmin(System.Int32)` | Returns `MFilesAPI.WorkflowAdmin` | Method | Confirmed |
+| `MFilesAPI.IVaultWorkflowOperations.UpdateWorkflowAdmin(MFilesAPI.WorkflowAdmin)` | Returns `MFilesAPI.WorkflowAdmin` | Method | Confirmed |
+| `MFilesAPI.IUserOrUserGroupID.UserOrGroupType` | `MFilesAPI.MFUserOrUserGroupType` | Read-write property | Confirmed |
+| `MFilesAPI.IUserOrUserGroupID.UserOrGroupID` | `System.Int32` | Read-write property | Confirmed |
+| `MFilesAPI.IUserOrUserGroupIDs.Add(System.Int32, MFilesAPI.UserOrUserGroupID)` | Returns `System.Void` | Method | Confirmed |
+| `MFilesAPI.IVaultUserGroupOperations.AddUserGroupAdmin(MFilesAPI.UserGroupAdmin)` | Returns `MFilesAPI.UserGroupAdmin` | Method used by the existing group-create path | Confirmed |
+| `MFilesAPI.IVaultUserGroupOperations.RemoveUserGroupAdmin(System.Int32)` | Returns `System.Void` | Method used by the rollback path | Confirmed |
+| `MFilesAPI.MFUserOrUserGroupType` | User account `1`; user group `2` | Enum values | Confirmed |
+| `MFilesAPI.IUserGroupAdmin.UserGroup`, `MFilesAPI.IUserGroup.Name`, `MFilesAPI.IUserGroup.Members` | User-group types | Read-write properties; reflected in Step 14a and used by the existing empty-group path | Confirmed |
+
+The writer uses `ActionSendNotificationClass` and the legacy `Recipients` collection. It does not use `RecipientsEx` or `ActionDefinitions`. The reflected `ActionSendNotification` interface inherits `IActionSendNotification`; this is why the fields appear on `IActionSendNotification` and the coclass.
+
+#### Blockers
+
+None for the offline implementation. The live testVault cycle remains for Harry.
+
+#### Not verified
+
+- The M-Files server accepts the notification write and returns the same action on readback.
+- M-Files delivers the notification to the test group.
+- The live server permits removal of the group after workflow removal.
+- A live plan, apply, readback, discovery, rollback or final discovery. No vault connection was made.
+- The actual vault-generated workflow-two plan output. The offline test confirmed that notification planning leaves its item records and fingerprint unchanged.
+- Whether M-Files Admin tools are online. Harry must confirm this before the live commands.
+
+#### Needs approval
+
+The following live sequence is for Harry. The plan command and all approval, apply, rollback and discovery commands connect to the vault or server. Confirm M-Files Admin is online before the first vault-bound command. The checker is offline.
+
+1. **Check and plan the fixture.** The plan command is read-only and returns the plan GUID.
+
+   ```powershell
+   pwsh -NoProfile -File .\scripts\bridge-check.ps1 -BlueprintPath .\blueprints\spikes\state-action-notify.json
+   pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath .\blueprints\spikes\state-action-notify.json
+   ```
+
+2. **Approve the apply plan.** Harry runs this command and types `testVault` when prompted.
+
+   ```powershell
+   pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId <PLAN_ID>
+   ```
+
+3. **Apply the plan.** This is a live write. Harry must type `testVault` at the apply confirmation.
+
+   ```powershell
+   pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId <PLAN_ID> -Apply -ApprovalFile .\local\approvals\<PLAN_ID>.apply.json
+   ```
+
+4. **Discover the applied structure.** This command is read-only.
+
+   ```powershell
+   pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+   ```
+
+5. **Approve and apply rollback.** Rollback is a live write. Harry types `testVault` for the rollback approval and again at the rollback confirmation.
+
+   ```powershell
+   pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId <PLAN_ID> -Rollback
+   pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback <PLAN_ID> -Apply -ApprovalFile .\local\approvals\<PLAN_ID>.rollback.json
+   ```
+
+6. **Discover after rollback.** This command is read-only.
+
+   ```powershell
+   pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+   ```
+### Report: Step 14c, 2026-11-19 09:59:27 -05:00
+
+#### Step 14c: readback after rollback
+
+#### Harry action needed
+
+Step 14c: Before running the live readback, confirm that the M-Files Admin tools are online. If they are not online, stop. From the repository root, run the single read-only command below. Paste back its `ok` value, readback statuses, and any errors. Do not copy contents of `local\` into this report.
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback 5f2a8c31-7062-4e21-9809-73ec301b1e73
+```
+
+#### Changes made
+
+- Appended a narrow Step 14c extension to D52 in [PRD.md](./PRD.md), authorized by Harry for this offline readback fix and its fake-adapter tests only. It does not change write behavior, the journal format, or other phase gates.
+- Updated [bridge-apply.ps1](../scripts/bridge-apply.ps1). For a journal with status `rolledBack`, readback now checks every supported journal item for presence:
+  - An absent item is a match.
+  - An absent `implicitClass`, `implicitPropertyDef` or `ownerPropertyDef` whose journaled parent object type has `removedAt` is reported with status `removed with parent`.
+  - A present item or an item that cannot be checked is a mismatch and adds `E_READBACK`.
+- The prior readback path remains unchanged for journals whose status is not `rolledBack`.
+- Added [test-d58-step14c.ps1](../scripts/spikes/test-d58-step14c.ps1), based on the described journal shape for plan `5f2a8c31-7062-4e21-9809-73ec301b1e73`. The test uses a fake vault adapter and does not read `local\`.
+- Added the `d58-step14c` package to [run-gate.ps1](../scripts/spikes/run-gate.ps1). It runs the Step 14c test and the relevant prior Step 13b3 and Step 15a tests.
+- No journal was edited. No vault or server was contacted. No contents of `local\` were read or copied. `docs/ARCHITECTURE.md` was not changed. No commit, push or staging operation was performed.
+
+#### Reflection results
+
+Reflection was offline against `IngestionPropertiesMfiles\Interop.MFilesAPI.dll`. The change adds no COM member or write call. It reuses the existing `Get-CurrentRecord` read path to test whether journal items remain present. The following members used by that path and the unchanged complete-journal readback path were checked:
+
+| Member path | Reflected type or signature | Access | Result |
+|---|---|---|---|
+| `MFilesAPI.IVault.ObjectTypeOperations`, `.PropertyDefOperations`, `.ValueListOperations`, `.ValueListItemOperations`, `.ClassOperations`, `.WorkflowOperations`, `.UserGroupOperations` | The corresponding `Vault*Operations` type | Read-only getter | Confirmed |
+| `MFilesAPI.IVaultObjectTypeOperations.GetObjectTypesAdmin()` | Returns `MFilesAPI.ObjTypesAdmin` | Read method | Confirmed |
+| `MFilesAPI.IVaultObjectTypeOperations.GetObjectTypeAdmin(System.Int32)` | Returns `MFilesAPI.ObjTypeAdmin` | Read method | Confirmed |
+| `MFilesAPI.IVaultPropertyDefOperations.GetPropertyDefsAdmin()` | Returns `MFilesAPI.PropertyDefsAdmin` | Read method | Confirmed |
+| `MFilesAPI.IVaultPropertyDefOperations.GetPropertyDefAdmin(System.Int32)` | Returns `MFilesAPI.PropertyDefAdmin` | Read method | Confirmed |
+| `MFilesAPI.IVaultValueListOperations.GetValueListsAdmin()` | Returns `MFilesAPI.ObjTypesAdmin` | Read method | Confirmed |
+| `MFilesAPI.IVaultValueListItemOperations.GetValueListItems(System.Int32, System.Boolean, MFilesAPI.MFExternalDBRefreshType)` | Returns `MFilesAPI.ValueListItems` | Read method | Confirmed |
+| `MFilesAPI.IVaultClassOperations.GetAllObjectClasses()` | Returns `MFilesAPI.ObjectClasses` | Read method | Confirmed |
+| `MFilesAPI.IVaultClassOperations.GetObjectClass(System.Int32)` | Returns `MFilesAPI.ObjectClass` | Read method | Confirmed |
+| `MFilesAPI.IVaultClassOperations.GetObjectClassAdmin(System.Int32)` | Returns `MFilesAPI.ObjectClassAdmin` | Read method | Confirmed |
+| `MFilesAPI.IVaultWorkflowOperations.GetWorkflowsAdmin()` | Returns `MFilesAPI.WorkflowsAdmin` | Read method | Confirmed |
+| `MFilesAPI.IVaultWorkflowOperations.GetWorkflowAdmin(System.Int32)` | Returns `MFilesAPI.WorkflowAdmin` | Read method | Confirmed |
+| `MFilesAPI.IVaultUserGroupOperations.GetUserGroupList()` | Returns `MFilesAPI.KeyNamePairs` | Read method | Confirmed |
+| `MFilesAPI.ObjTypeClass.ID`, `.NameSingular`, `.NamePlural`, `.RealObjectType`, `.External`, `.DefaultPropertyDef`, `.OwnerPropertyDef` | `Int32`, `String`, `Boolean`, or `Int32` as appropriate | Read-write properties; read by this path | Confirmed |
+| `MFilesAPI.ObjTypeAdminClass.ObjectType`, `.SemanticAliases` | `MFilesAPI.ObjType`, `MFilesAPI.SemanticAliases` | Read-write properties; read by this path | Confirmed |
+| `MFilesAPI.IPropertyDef.ID`, `.Name`, `.DataType`, `.ValueList`, `.ObjectType`, `.OwnerPropertyDef` | `Int32`, `String`, `MFilesAPI.MFDataType`, or `MFilesAPI.OwnerPropertyDef` as appropriate | Read-write properties; read by this path | Confirmed |
+| `MFilesAPI.IPropertyDefAdmin.PropertyDef`, `.SemanticAliases` | `MFilesAPI.PropertyDef`, `MFilesAPI.SemanticAliases` | Read-write properties; read by this path | Confirmed |
+| `MFilesAPI.IValueListItem.ID`, `.Name` | `Int32`, `String` | Read-write properties; read by this path | Confirmed |
+| `MFilesAPI.IObjectClass.ID`, `.Name`, `.AssociatedPropertyDefs`, `.Workflow`, `.ObjectType`, `.NamePropertyDef`, `.ForceWorkflow` | `Int32`, `String`, `MFilesAPI.AssociatedPropertyDefs` or `Boolean` as appropriate | Read-write properties; read by this path | Confirmed |
+| `MFilesAPI.IObjectClassAdmin.ID`, `.Name`, `.AssociatedPropertyDefs`, `.Workflow`, `.ObjectType`, `.NamePropertyDef`, `.ForceWorkflow`, `.SemanticAliases` | Corresponding class fields and `MFilesAPI.SemanticAliases` | Read-write properties; read by this path | Confirmed |
+| `MFilesAPI.IAssociatedPropertyDef.PropertyDef`, `.Required` | `Int32`, `Boolean` | Read-write properties; read by this path | Confirmed |
+| `MFilesAPI.IWorkflow.ID`, `.Name`; `MFilesAPI.IWorkflowAdmin.Workflow`, `.States`, `.StateTransitions`, `.SemanticAliases` | `Int32`, `String`, workflow and collection types | Read-write properties; read by this path | Confirmed |
+| `MFilesAPI.IStateAdmin.ID`, `.Name`, `.SemanticAliases` | `Int32`, `String`, `MFilesAPI.SemanticAliases` | Read-write properties; read by this path | Confirmed |
+| `MFilesAPI.IStateTransition.ID`, `.Name`, `.FromState`, `.ToState`, `.TriggerMode` | `Int32`, `String`, `MFilesAPI.MFAutoStateTransitionMode` | Read-write properties; read by this path | Confirmed |
+| `MFilesAPI.IKeyNamePair.Key`, `.Name` | `Int32`, `String` | Read-only properties | Confirmed |
+
+Validation:
+
+| Check | Result |
+|---|---|
+| `pwsh -NoProfile -File .\scripts\check-ascii.ps1` | Confirmed: passed after every `.ps1` edit. Both gate runs also passed this check. |
+| PowerShell parser | Confirmed: all scripts parsed in both gate runs. |
+| `pwsh -NoProfile -File .\scripts\spikes\test-d58-step14c.ps1` | Confirmed: 4 focused offline cases passed. The all-absent case returned `ok: true` and exit code 0 through the production result finalizer; the three mismatch cases returned `ok: false`. |
+| `pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step14c`, run 1 | Confirmed: output folder `d58-step14c-gate`; checker 22/22 identical to `wp0-run-2`; planner 20/20 identical; zero differences. Step 13b3, Step 15a and Step 14c tests passed. |
+| `pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step14c`, run 2 | Confirmed: output folder `d58-step14c-gate-2`; checker 22/22 identical to `wp0-run-2`; planner 20/20 identical; zero differences. Step 13b3, Step 15a and Step 14c tests passed. |
+
+#### Blockers
+
+None for the offline implementation.
+
+#### Not verified
+
+- The live readback of plan `5f2a8c31-7062-4e21-9809-73ec301b1e73` on `testVault`.
+- Whether M-Files Admin tools are online. Harry must confirm this before the live readback.
+- No live server behavior was tested. The fake-adapter tests confirm the readback logic only.
+
+#### Needs approval
+
+No further approval is needed for the offline change. Before the live readback command, Harry must confirm M-Files Admin is online in accordance with rule 13. The command is read-only and needs no approval file.
+
+### Report: Investigation - bridge-managed deletion of vault users and logins, 2026-11-19 10:47 -05:00 (Claude)
+
+#### Investigation: delete instead of disable for bridge-created people
+
+Scope: investigation only, at Harry's request. No code, PRD, CLAUDE.md or journal was changed. No vault or server was contacted. Reflection was offline against `IngestionPropertiesMfiles\Interop.MFilesAPI.dll`. Prior evidence used: Step D58.9 live rollback (E_IN_USE, both kept), Step D58.9d dependency-discovery options, D61 (PRD section 4.8).
+
+#### Harry action needed
+
+NONE to run. One decision: whether to authorize a design and spike step for deletion-based rollback (see Needs approval). The Step 15a live cycle commands are unaffected by this investigation.
+
+#### Changes made
+
+- This report only.
+
+#### Reflection results
+
+| Member | Signature | Paired create member | Result |
+|---|---|---|---|
+| `IVaultUserOperations.RemoveUserAccount` | `Void RemoveUserAccount(Int32 UserID)` | `AddUserAccount(UserAccount) -> UserAccount` | Confirmed (reflection) |
+| `IVaultUserOperations.AddOrUndeleteUserAccount` | `UserAccount AddOrUndeleteUserAccount(UserAccount User)` | - | Confirmed (reflection) |
+| `IVaultUserOperations.UndeleteUserAccountByGUID` | `UserAccount UndeleteUserAccountByGUID(String, UserAccount)` | - | Confirmed (reflection) |
+| `IVaultUserOperations.GetUserIDByGUID` | `Int32 GetUserIDByGUID(String UserGUID)` | - | Confirmed (reflection) |
+| `IServerVaultCapabilities.UndeleteUserAccountByGUIDSupported` | `Boolean` getter | - | Confirmed (reflection) |
+| `IServerLoginAccountOperations.RemoveLoginAccount` | `Void RemoveLoginAccount(String AccountName)` | `AddLoginAccount(LoginAccount, String Password [opt]) -> Void` | Confirmed (reflection) |
+| `IVaultLoginAccountOperations.RemoveLoginAccount` | `Void RemoveLoginAccount(String AccountName)` | `AddLoginAccount(LoginAccount, String [opt])` | Confirmed (reflection) |
+| `IServerLoginAccountOperations.GetLoginAccountsWithSessions`, `.ForceLogout(Strings)` | `LoginAccounts`, `Void` | - | Confirmed (reflection) |
+| `IVaultUserOperationsEx.RemoveMemberFromUserGroup` | `Void RemoveMemberFromUserGroup(Int32, Int32)` | `AddMemberToUserGroup` | Confirmed (reflection) |
+| `IUserAccount.Enabled`, `ILoginAccount.Enabled` | `Boolean` get/set | - | Confirmed (reflection) |
+| All-interface scan for Remove/Delete/Destroy/Undelete/Purge with User/Login | Only the members above, plus the group remove/undelete pair | - | Confirmed (reflection) |
+
+#### Findings
+
+| # | Question | Finding | Status |
+|---|---|---|---|
+| 1 | Does COM expose deletion? | Yes, for both. Vault user: `RemoveUserAccount(Int32)`. Login: `RemoveLoginAccount(String)` at server scope and vault scope. | Confirmed (reflection) |
+| 2 | Same support as creation? | Symmetric in shape (one add, one remove each), not in semantics. No preflight, no "used by" query, no dependency list, no transaction, void return. `AddOrUndeleteUserAccount` and `UndeleteUserAccountByGUID` indicate that vault-user removal is a soft delete: the record (ID, GUID) is kept so object history can still resolve the user. No undelete member exists for logins, so login removal appears to be a hard delete. | Shape confirmed; soft/hard semantics Not verified (inference from the API surface) |
+| 3a | Planning | Feasible. The plan already lists owned items for rollback; a DELETE disposition per journal-owned person is a display and fingerprint change. | Design only |
+| 3b | Approval | Feasible. The existing single-use rollback approval with typed vault name and provisioning guard applies unchanged. | Design only |
+| 3c | Apply | The engine already exists: `scripts/lib/provisioning-recovery.ps1` (`Invoke-ProvisioningRollbackWithAdapter`) removes memberships, then the vault user, then the login, under journal ownership (`bridgeCreated`, `priorAbsence`, `rollbackOwned`) and ZZ_SPIKE_ name checks. It is blocked because the real adapter returns `known=false` for every dependency check (`scripts/lib/provisioning-real-adapter.ps1` lines 266-268). This produced E_IN_USE / kept 2 in the Step D58.9 live run; D61 then replaced it with disable. | Confirmed (source read) |
+| 3d | Validation (readback) | Feasible for the login (absent from `GetLoginAccounts`). For the vault user it depends on soft-delete behavior: whether a removed user still appears in `GetUserAccounts` or `GetUserList`. Readback must be defined after the spike. | Not verified |
+| 3e | Rollback journaling | Feasible. The journal keeps the entries and records `removedAt`, as already done for metadata items. The deletion itself cannot be undone by the bridge (no login undelete; user undelete exists but the login would need a new password). | Design only |
+| 4 | Safer and more complete than disable? | More complete, and required for repeatability. Under D61 plus D55(f) the bridge never re-enables an account, so a disabled login from run 1 blocks run 2 with the same person (the plan sees an existing disabled login and must fail or skip). Earlier runs already left journal-owned residue (for example ZZ_SPIKE_Jordan Ellis, disabled). Deletion is safer only under narrow conditions: the account was created by this bridge plan, never used to log in, owns no objects, and is not mapped in another vault. For those accounts the residual risk is low; for any other account deletion is less safe than disable. | Assessment |
+
+#### Assessment: conditions that make deletion acceptable
+
+The Step D58.9d analysis set the bar at "prove no dependency of any kind", which the API cannot meet (no "used by" member). A narrower, checkable condition fits the provenance model Harry described:
+
+1. Provenance: journal ownership triple, ZZ_SPIKE_ (or approved demo) name match, created by the plan being rolled back.
+2. No active session: the login is absent from `GetLoginAccountsWithSessions()`.
+3. Exclusive mapping: the existing `GetLoginUse` check finds no other vault user for the login on any vault of the server; unknown keeps the login.
+4. Memberships removed first and verified.
+5. Order: vault user, then login. Readback after each.
+6. Fallback: if a remove call throws or readback differs, stop and use the D61 disable path for that account. Never delete anything that is not journal-owned.
+
+Not covered by these checks: historical use (object versions created by the user, audit entries). Soft delete of the vault user is the M-Files mechanism that preserves those references, which is why this residual risk is acceptable for the demo; the spike must confirm it.
+
+#### Blockers
+
+- D61 (PRD section 4.8) and CLAUDE.md hard rule 7 both say "Never delete a vault user or login." Implementing deletion needs Harry to amend both (rule 9: the AI does not edit the PRD unless asked).
+- The runtime semantics of both remove members are unknown.
+
+#### Not verified
+
+- Whether `RemoveUserAccount` is a soft delete, and whether the removed user still appears in `GetUserAccounts` or `GetUserList`.
+- Whether re-creating the same person after deletion needs `AddOrUndeleteUserAccount` (reuses the old ID, which conflicts with `priorAbsence` provenance) or whether `AddUserAccount` succeeds with a new ID.
+- Whether `RemoveLoginAccount` refuses, cascades or orphans when a vault user still references the login.
+- Which of the server-scope and vault-scope `RemoveLoginAccount` is correct for a server login.
+- Whether a deleted login frees its license seat immediately.
+- How M-Files Admin displays removed users.
+
+#### Needs approval
+
+Harry decision, recommended option first:
+
+1. **Authorize a design and spike step (recommended).** A D61 amendment (proposed D62) allowing deletion of journal-owned, plan-created demo accounts under conditions 1-6 above, with the D61 disable path kept as fallback. First an isolated live spike on `testVault` with one ZZ_SPIKE_ person: create, validate, remove memberships, remove the vault user, remove the login, read back, then re-create the same person to prove repeatability and observe soft-delete and ID behavior. Harry edits PRD section 4.8 and CLAUDE.md rule 7, or asks Claude to draft the wording.
+2. **Keep D61 disable-only.** No change. Repeated demo runs need a new person name each time.
+
+Target demo sequence if option 1 is proven: Create Login, Create Vault User, Assign Groups, Validate, Remove memberships, Delete Vault User, Delete Login, Validate absence, Re-run.
+
+### Report: Draft D62 - person rollback, disable by default, delete when bridge-created and validated, 2026-11-19 11:10 -05:00 (Claude)
+
+#### Draft D62: replaces D61
+
+Scope: drafting only, at Harry's instruction. Harry's direction (2026-11-19): D61 is not kept permanently; D62 replaces it with "disable by default, delete when bridge-created and fully validated". Disable stays as the default and fallback path; it is not removed. `docs/PRD.md` and `CLAUDE.md` were not edited (CLAUDE.md rule 9); the existing `docs/PRD.md` working-tree diff predates this step. No code, journal or vault was touched.
+
+#### Harry action needed
+
+Step: approve the draft wording. Reply "Approved" (or give changes). On approval, Claude applies the edits listed under "Edits to apply" and records them here. No command to run.
+
+#### Changes made
+
+- This report only. The label D62 is unused in the repository (checked by search).
+
+#### Proposed PRD text: section 4.8 replaced
+
+```markdown
+### 4.8 D62: Person rollback - disable by default, delete when bridge-created and validated
+
+Harry approves this amendment on <date>. It replaces D61 (2026-11-17), whose disable rules are carried over below.
+For the D55 demo track, rollback acts only on journal-owned person accounts.
+The default action is disable. Delete is used only when every delete condition below is met.
+
+Ownership (required for any action):
+Ownership requires `bridgeCreated`, `priorAbsence` and `rollbackOwned`.
+The recorded and current human names must match and start with `ZZ_SPIKE_`.
+Never act on the operator's own accounts or an unowned account.
+
+Disable (default, and fallback for any failed delete condition):
+Disable the vault user first.
+Disable its server-wide login only when no other enabled vault user uses it.
+Unknown use keeps an enabled login enabled.
+Never re-enable either account.
+
+Delete (only when all conditions hold, checked per account):
+(a) The account was created by the plan being rolled back.
+(b) The current vault-user to login association matches the journal.
+(c) Every group membership of the vault user is bridge-added and journal-owned. An unknown or non-owned membership keeps the person on the disable path.
+(d) The login has no active session.
+(e) No other vault user on any vault of the server uses the login. Unknown counts as used.
+(f) The D62 spike has passed on the tested M-Files version (see Gate).
+Deletion order (top down, from the highest-level reference to the lowest: groups, vault user, login):
+1. Remove memberships: remove every group membership of the vault user, then validate that no membership remains.
+2. Remove the vault user: delete it from the vault, then validate that it no longer exists or is in the deleted state.
+3. Remove the login: delete the server login, then validate that it no longer exists.
+Memberships are removed before the vault user is deleted. The vault user is deleted before its login.
+Validation runs after each step. The next step starts only when the previous validation passed.
+The order is never inverted. It is the order of the existing recovery engine.
+
+Fallback, recorded in the journal:
+If step 1 fails or its validation fails, stop deleting for that person and disable the vault user and the login.
+If step 2 fails or its validation fails, disable the vault user and the login.
+If step 2 passed and the login fails a delete condition, or step 3 fails or its validation fails, disable the login.
+Each fallback records `disabledFallback` with the failed step and the reason.
+A partial delete is never retried or reversed automatically. Never undelete an account during rollback.
+
+Plan and approval: the rollback plan lists each person with the intended action (DELETE or DISABLE) and the fallback DISABLE.
+Execution still needs separate, single-use console approval, typed `testVault` confirmation and the explicit provisioning guard.
+Dry run remains the default.
+
+Journal and readback: keep journal entries, IDs and audit history.
+Record per account the outcome `deleted` with `removedAt`, `disabled`, or `disabledFallback` with the reason.
+Readback treats a deleted login as matched when absent, and a disabled account as matched when it exists and is disabled.
+Readback of a deleted vault user follows the behavior proven in the D62 spike.
+
+Re-creation: a later plan for the same person must not reuse an earlier bridge-owned record by undelete until the D62 spike shows how IDs and provenance behave; until then such a plan fails rather than undeletes.
+
+Gate: delete becomes available only after one isolated `ZZ_SPIKE_` spike on `testVault` proves create, validate, delete, readback and re-creation. Until then rollback disables only.
+Accounts disabled under D61 stay journal-owned and may be deleted under these conditions by their own rollback-approved plan.
+
+This amendment overrides only the person-deletion wording and owned-login modification prohibition in D55(f), D58 and section 10 rule 8, for journal-owned accounts.
+Pre-existing logins and vault users remain unchanged.
+```
+
+#### Edits to apply on approval
+
+| File | Location | Proposed |
+|---|---|---|
+| `docs/PRD.md` | Section 4.8 (D61) | Replace the whole section with the text above. |
+| `docs/PRD.md` | Section 4.7, decision table | Add a row: "D61 \| Superseded by D62 (section 4.8), <date>." so the D61 label stays traceable. |
+| `docs/PRD.md` | Section 10 rule 8 | Append: "A login or vault user the bridge created is disabled on rollback, or deleted under D62." |
+| `CLAUDE.md` | Hard rule 7, first two sentences | "Do not enable or change server logins except the journal-owned rollback in PRD D62. Never delete a vault user or login except a journal-owned `ZZ_SPIKE_` account under PRD D62; disable is the default and the fallback." |
+| `docs/PROGRESS.md` | Earlier reports citing D61 | No edit; history stays as written. |
+
+#### Implementation outline (not started; for the step after approval)
+
+| Step | Work | Vault contact |
+|---|---|---|
+| 16a | Offline: per-account action choice in rollback (DELETE when conditions hold, else DISABLE); delete path in `provisioning-recovery.ps1` with fallback into `provisioning-disable.ps1`; real-adapter checks for session and login use replacing the blanket `known=false`; plan display; journal outcome fields; readback for deleted, disabled and fallback; fake-adapter tests for refused delete, partial delete, unknown login use and spike gate closed. Reflection for every member. | None |
+| 16b | Live spike on `testVault`, one `ZZ_SPIKE_` person: plan, approve, apply, readback, rollback (delete), readback, discover, then re-create the same person and roll back again. Records soft-delete and ID behavior and opens the gate. | Harry runs, after Admin-online confirmation |
+| 16c | Optional: delete D61-disabled residue accounts through their own rollback-approved plans. | Harry runs |
+
+#### Reflection results
+
+No new members. D62 relies on members reflected in the previous report: `RemoveUserAccount(Int32)`, `RemoveLoginAccount(String)` (server and vault scope), `GetLoginAccountsWithSessions()`, `RemoveMemberFromUserGroup(Int32, Int32)`, `IUserAccount.Enabled`, `ILoginAccount.Enabled`.
+
+#### Blockers
+
+- D62 is not in force until Harry approves the wording and the edits are applied. D61 governs until then.
+
+#### Not verified
+
+- All runtime delete semantics listed in the previous report (soft delete, readback visibility, re-creation and ID reuse, login delete with a referencing vault user, correct login scope, seat release).
+
+#### Needs approval
+
+- Harry: approve the replacement section 4.8 and the edits above, or give changes. Defaults chosen in the draft: re-creation fails rather than undeletes until the spike decides; delete stays closed until the spike passes; D61-disabled residue may be deleted by its own rollback plan (step 16c).
+
+Revision, 2026-11-19 11:20 -05:00 (Claude), at Harry's instruction: the deletion order is stated as an explicit D62 principle: (1) remove memberships and validate, (2) remove the vault user and validate (absent or deleted state), (3) remove the login and validate. Validation runs after each step; any failure falls back to disable with a `disabledFallback` journal record naming the failed step. Condition (c) now requires every membership to be journal-owned, because membership removal is step 1 of the deletion rather than a precondition. This is the existing recovery-engine order; it is not inverted.
+
+### Report: D62 applied to PRD and CLAUDE.md, 2026-11-19 11:30 -05:00 (Claude)
+
+#### D62 applied
+
+Harry approved the D62 draft ("Approved, apply it", 2026-11-19).
+
+#### Harry action needed
+
+NONE. Next step (16a, offline implementation) starts when Harry asks.
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `docs/PRD.md` section 4.8 | D61 section replaced by "4.8 D62: Person rollback - disable by default, delete when bridge-created and validated", text as in the approved draft above (date set to 2026-11-19; one blank line added before the deletion-order list). |
+| `docs/PRD.md` section 4.7 table | Row added after D60: D61 superseded by D62 on 2026-11-19, disable rules carried over. |
+| `docs/PRD.md` section 10 rule 8 | Sentence appended: "A login or vault user the bridge created is disabled on rollback, or deleted under D62." |
+| `CLAUDE.md` hard rule 7 | First two sentences now reference D62: delete only a journal-owned `ZZ_SPIKE_` account under D62; disable is the default and the fallback. |
+
+Validation: both files contain no non-ASCII characters (Confirmed). `scripts/check-ascii.ps1` returned OK (Confirmed). No code, journal or vault was touched. Nothing committed.
+
+#### Reflection results
+
+No new members used.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+- Runtime delete semantics (unchanged from the investigation report). Delete stays closed by the D62 gate until the spike passes.
+
+#### Needs approval
+
+None. Follow-up for consistency, not done: `docs/ACME-FEATURES-DESIGN.md`, `docs/stepsTodemo.md` and `docs/roadmap_setup_afterDemo.md` still cite D61 as the current rule; historical PROGRESS entries stay as written.
+
+### Report: Step 16a - D62 delete-first person rollback, offline, 2026-11-19 12:40 -05:00 (Claude)
+
+#### Step 16a: delete-first person rollback with disable fallback (PRD D62)
+
+#### Harry action needed
+
+Step 16b (live D62 spike) is ready but not started. Before any command below, confirm that the M-Files Admin tools are online (CLAUDE.md rule 13). If they are not online, stop. Run from the repository root in an interactive pwsh 7 console. Type `testVault` at every guard, approval and confirmation prompt. Paste back the JSON `ok`, `status`, `provisioning.items` (status, failedStep, reason) and any errors. Do not copy contents of `local\` into the reply.
+
+Part 1, delete the D61 residue of plan 9c50fe6f (`ZZ_SPIKE_Jordan Ellis`, owned and disabled). This is the first live delete and doubles as the spike:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId 9c50fe6f-bba4-476b-824c-14a89c3f7b68 -Rollback -OpenProvisioningGuard -DeleteOwnedAccounts
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback 9c50fe6f-bba4-476b-824c-14a89c3f7b68 -Apply -ApprovalFile .\local\approvals\9c50fe6f-bba4-476b-824c-14a89c3f7b68.rollback.json -OpenProvisioningGuard -DeleteOwnedAccounts -Json
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback 9c50fe6f-bba4-476b-824c-14a89c3f7b68 -OpenProvisioningGuard -Json
+```
+
+Stop after part 1 and paste the results. Part 2 (re-create the same person and roll back by delete-first) is issued only after part 1 is reviewed, because its plan depends on what part 1 leaves behind.
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| [provisioning-delete.ps1](../scripts/lib/provisioning-delete.ps1) (new) | Delete gate (`Invoke-ProvisioningDeleteGateScope`, `Assert-ProvisioningDeleteGate`; needs the provisioning guard and an approved delete-first rollback). `Invoke-ProvisioningDeleteFirstRollbackWithAdapter`: ownership and ZZ_SPIKE_ identity, operator protection, membership check, session check, vault-user delete and absence check, login exclusivity check, login delete and absence check, journal checkpoint after each delete. Any failed condition or step calls the D61 disable engine for the affected accounts and records `disabledFallback` with `failedStep` and `reason`. Reruns report verified earlier deletions as `alreadyDeleted` and write nothing. `Test-ProvisioningDeletedAbsent` for readback. |
+| [provisioning-real-adapter.ps1](../scripts/lib/provisioning-real-adapter.ps1) | New gated wrappers `DeleteOwnedUser` (`RemoveUserAccount`) and `DeleteOwnedLogin` (server `RemoveLoginAccount`); read wrappers `GetLoginSessions` (`GetLoginAccountsWithSessions`) and `GetUserGroupMemberships` (explicit `Members` of every group). `GetLoginUse` also returns every user of the login (enabled or not) with vault GUID. `New-ProvisioningDisableAdapter -DeleteFirst` adds these keys. The legacy `RemoveVaultUser` and `RemoveLogin` wrappers stay permanently closed. |
+| [provisioning-disable.ps1](../scripts/lib/provisioning-disable.ps1) | Loads the delete library. `-UserAlreadyHandled` lets the fallback disable only the login after a verified user delete. Readback matches `deleted` entries by absence and accepts `disabledFallback`. Evidence classifies `deleted` entries as `deletedByBridge`. |
+| [provisioning-person-group.ps1](../scripts/lib/provisioning-person-group.ps1) | After the membership step, uses the delete-first engine when the adapter carries `DeleteFirst`; otherwise the disable engine as before. Facts report deleted accounts as `absent` / `deleted`. |
+| [bridge-apply.ps1](../scripts/bridge-apply.ps1) | New switch `-DeleteOwnedAccounts` (only with `-Rollback` and `-OpenProvisioningGuard`). Dry run reports `deleteFirst`, `accountsToDelete`, fallback `disable`. The approval must carry `rollbackOperation = deleteFirst` exactly when the switch is used (both directions refused otherwise). Journal `rollbackOperation = deleteFirst`; checkpoints record `deleted` (`removedAt`) and `disabledFallback` (`disabledAt`, `fallbackStep`, `fallbackReason`). Readback routing covers both. |
+| [bridge-approve.ps1](../scripts/bridge-approve.ps1) | New switch `-DeleteOwnedAccounts` (rollback with guard only). Shows the D62 order and the count to delete, requires the dry run to confirm delete-first, and writes `rollbackOperation = deleteFirst` into the approval. Lists D61-disabled owned entries as pending when deleting. |
+| [test-d58-step16a.ps1](../scripts/spikes/test-d58-step16a.ps1) (new), [run-gate.ps1](../scripts/spikes/run-gate.ps1) | 51 offline checks; package `d58-step16a`. |
+| [ACME-FEATURES-DESIGN.md](./ACME-FEATURES-DESIGN.md), [stepsTodemo.md](./stepsTodemo.md), [roadmap_setup_afterDemo.md](./roadmap_setup_afterDemo.md) | D61 references point to D62. Historical status rows left as written. |
+
+No vault or server was contacted. No journal, approval or `local\` file was read or written. Nothing committed.
+
+Validation:
+
+| Check | Result |
+|---|---|
+| `scripts/check-ascii.ps1` | Confirmed: OK after every `.ps1` edit. |
+| Parser, every `.ps1` under `scripts\` | Confirmed: 0 errors. |
+| `test-d58-step16a.ps1` | Confirmed: 51 checks passed. Covers: gate closed (no write), guard alone not enough, native wrappers closed; happy path order user then login with checkpoints; readback by absence; rerun writes nothing; evidence `deletedByBridge`; six pre-login fallbacks (membership remains, membership unknown, session active, session unknown, user delete refused, user still listed) each disabling user and login with step and reason, user delete called only when reached; login delete refused and login shared both disable the login after the user delete; enabled login use elsewhere keeps the login; unowned entry, non-ZZ_SPIKE_ name and operator account never written; D61-disabled residue deleted; PersonGroup order membership, user, login with retained empty group, readback and facts; PersonGroup with an unowned membership disables instead; real `Use-ApprovalFile` refuses both operation mismatches and accepts both matches; `bridge-apply.ps1` refuses the switch without `-Rollback` and the guard. |
+| Existing tests 4, 5, 7, 8, 8b, 8b2, 9a to 9i, 10a to 10e, 11a, 11b, 13a, 13b, 14c, 15a | Confirmed: passed (inside the gate runs). |
+| `run-gate.ps1 -Package d58-step16a`, run 1 and run 2 | Confirmed: folders `d58-step16a-gate` and `d58-step16a-gate-2`; checker 22/22 identical to `wp0-run-2`, planner 20/20 identical, 0 differences; gate PASS both times. |
+| Tests d58-step1, step2, step3 | Fail, pre-existing: the same failures occur in a clean export of the last commit (5f7b812). They concern the checker (`usersAndGroups` null) and `Assert-UserGroupApplyGuard`, which this step did not change. Not part of the gate package. |
+
+#### Reflection results
+
+Offline against `IngestionPropertiesMfiles\Interop.MFilesAPI.dll`:
+
+| Member | Reflected signature | Result |
+|---|---|---|
+| `IVaultUserOperations.RemoveUserAccount` | `(Int32 UserID) -> Void` | Confirmed |
+| `IServerLoginAccountOperations.RemoveLoginAccount` | `(String AccountName) -> Void` | Confirmed |
+| `IServerLoginAccountOperations.GetLoginAccountsWithSessions` | `() -> LoginAccounts` | Confirmed |
+| `IVaultUserGroupOperations.GetUserGroupList` | `() -> KeyNamePairs` | Confirmed |
+| `IVaultUserGroupOperations.GetUserGroupAdmin` | `(Int32 UserGroupID) -> UserGroupAdmin` | Confirmed |
+| `IUserGroupAdmin.UserGroup` | `UserGroup`, get/set | Confirmed |
+| `IUserGroup.Members` | `IDs`, get/set | Confirmed |
+| `IKeyNamePair.Key` | `Int32`, get | Confirmed |
+| `ILoginAccount.AccountName` | `String`, get | Confirmed |
+| `IUserAccount.ID`, `IUserAccount.Enabled` | `Int32`, `Boolean`, get/set | Confirmed |
+
+The server-scope `RemoveLoginAccount` is used because the bridge creates logins with the server-scope `AddLoginAccount`.
+
+#### Finding that affects the spike
+
+The tracker entry of 2026-11-17 ([stepsTodemo.md](./stepsTodemo.md), status update, Rollback row) records: "M-Files does not allow deleting a vault user, it advises disabling", and that Harry deleted an old test login by hand while its vault user remained as a detached disabled user. The investigation report of 2026-11-19 did not cite this. Consequences:
+
+- Part 1 may end with `RemoveUserAccount` refused. D62 then disables both accounts (`disabledFallback`, failedStep `vaultUser`, reason `deleteFailed`) and does not delete the login. The account is already disabled, so the result is `alreadyDisabled`; nothing is lost.
+- If the vault user cannot be deleted through COM, D62 can never reach the login step, and clean repeat runs with the same person are not possible under D62 (which forbids re-enable). Harry would then choose between a new person name per run, or a later amendment (re-enable, or delete the login only and accept a detached user).
+- M-Files Admin allowed a login to be removed while a vault user still referenced it. The bridge never does this: D62 deletes the login only after the vault user is verified absent, and only when no user on any vault uses it.
+
+#### Blockers
+
+None for the offline implementation.
+
+#### Not verified
+
+- Whether the M-Files server accepts `RemoveUserAccount` for a bridge-created, disabled or enabled vault user.
+- Whether a removed vault user disappears from `GetUserAccounts`, or stays listed (soft delete). If it stays listed, D62 treats the delete as unverified and falls back to disable.
+- Whether built-in automatic groups list members explicitly in `Members`. If they do, every run falls back at the membership step; the spike output names the reason `membershipRemains`.
+- Whether `GetLoginAccountsWithSessions` is readable by the bridge account.
+- Re-creation of the same person after deletion (ID reuse, need for `AddOrUndeleteUserAccount`); D62 keeps a re-create that hits an earlier record failing rather than undeleting.
+- Seat release after login deletion.
+- Whether M-Files Admin tools are online.
+
+#### Needs approval
+
+- Harry: run step 16b part 1 (commands above) when M-Files Admin is confirmed online. It is the first live delete under D62 and needs the console approval and typed `testVault`.
+
+### Report: Roadmap design-pattern knowledge update, 2026-11-19 13:55:55 -05:00
+
+#### Step: M-Files design-pattern knowledge library
+
+#### Harry action needed
+
+NONE. No command or human decision is required.
+
+| # | Check | Result (PASS / FAIL / REFUSED / NOT RUN) | Evidence |
+|---|---|---|---|
+| 1 | Appropriate placement | PASS | Added under the existing Stage 9, AI-assisted vault reuse section. |
+| 2 | Requested pattern and alternatives | PASS | Added all three options, trade-offs, recommendation, reuse questions, and status note. |
+| 3 | Roadmap structure and priorities | PASS | Kept existing stage numbering and priorities. No maturity levels were changed. |
+| 4 | Reference and M-Files behavior | NOT RUN | No independent source check was performed. The roadmap marks the reference and behavior as not independently verified. |
+
+#### Changes made
+
+- Updated [roadmap_setup_afterDemo.md](./roadmap_setup_afterDemo.md) with a design-pattern knowledge subsection under the existing AI-assisted vault reuse stage.
+- Added the same-type lookup relationship problem and the client registry override, metadata duplication, and preferred dedicated-object alternatives.
+- Added the requested AI-assisted reuse questions and clarified that this is Pattern Library architecture knowledge, not Discovery, Impact Analysis, or Provisioning.
+- Added the requested status, priority, and dependency note.
+- No other roadmap stages were changed. The PRD and Architecture document were not edited.
+
+#### Reflection results
+
+No COM API member was used. Reflection was not required for this documentation-only change.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+- The registry setting's behavior and its availability across M-Files versions were not tested.
+- The supplied reference article was not independently checked.
+- No vault or server was accessed.
+
+#### Needs approval
+
+None. Harry starts the next step.
+
+### Report: Step 16b part 1 - first live D62 delete (plan 9c50fe6f), 2026-11-19 15:10 -05:00 (Claude)
+
+#### Step 16b part 1: delete-first rollback of the D61 residue `ZZ_SPIKE_Jordan Ellis`
+
+#### Harry action needed
+
+NONE to run now. One decision: whether Claude fixes the evidence defect below offline (step 16b2) before part 2.
+
+#### Changes made
+
+- No code changed. This report only. Harry ran all commands in his own PowerShell 7 console after confirming M-Files Admin online. The first attempt from an embedded Terminal-panel tab did not receive keyboard input; Claude closed it (no approval was written, no vault change).
+
+#### Results
+
+| Command (Harry, console) | Result |
+|---|---|
+| `bridge-approve.ps1 -PlanId 9c50fe6f-... -Rollback -OpenProvisioningGuard -DeleteOwnedAccounts` (run twice; the second approval replaced the first) | Approved. Dry run: would delete 2, fallback disable. Counts 18/7/95/7/0, metadata version 534. |
+| `bridge-apply.ps1 -Rollback 9c50fe6f-... -Apply ... -OpenProvisioningGuard -DeleteOwnedAccounts -Json` (2026-11-19 20:00:58Z) | Recovery ok true, status rolledBack. vaultUser `deleted` ("deleted and verified absent"), then login `deleted`. deleted 2, disabledFallback 0, kept 0. Top-level ok false only because of `E_EVIDENCE_WRITE` (see below). Approval consumed (used marker 15:01). |
+| `bridge-apply.ps1 -Readback 9c50fe6f-... -OpenProvisioningGuard -Json` (20:02:07Z) | ok true, status matched, matched 2 of 2: login and vaultUser "Owned account is absent (deleted under D62)". |
+| Journal (read by Claude, fields only) | status rolledBack, rollbackOperation deleteFirst; login and vaultUser rollbackStatus deleted, removedAt 2026-11-19 20:01:10Z; disabledAt from 2026-11-17 kept. |
+
+#### Reflection results
+
+| Check | Result |
+|---|---|
+| `IVaultUserOperations.RemoveUserAccount` on the live server (M-Files 26.10) for a bridge-created, disabled vault user | Confirmed: accepted. The user is absent from `GetUserAccounts` afterwards (verified by the engine and by readback). |
+| `IServerLoginAccountOperations.RemoveLoginAccount` for the same, disabled login after the user delete | Confirmed: accepted; absent from `GetLoginAccounts` afterwards. |
+| D62 conditions on the live server | Confirmed: membership check, session check and cross-vault login-use check all passed for this person (no fallback). Built-in groups did not list the user in `Members`. |
+| Earlier note "M-Files does not allow deleting a vault user" (stepsTodemo.md, 2026-11-17) | Not borne out through COM for this case. It may describe the M-Files Admin UI; not verified. |
+
+#### Defect: E_EVIDENCE_WRITE
+
+Cause (Confirmed offline, reproduced by Claude from the saved evidence file and the journal, nothing written): the evidence file `d58-step7-evidence-9c50fe6f-...-20261117T194702Z-....json` was written on 2026-11-17 at 14:49. Its record of the pre-existing detached user has no `id`. Commit e2e4c62 (2026-11-17 19:34) made `New-ProvisioningEvidence` require an `id` on detached records. Re-reading the old file for the after-rollback comparison therefore throws "Detached evidence identity is missing or invalid." The D62 code did not cause it; any second rollback of a pre-19:34 plan would hit it.
+
+Second finding: `Write-ProvisioningEvidenceFile` rewrites the after and comparison sections of the plan's latest evidence file. A second rollback of an old plan would overwrite the 2026-11-17 disable evidence. The file is intact (unchanged since 2026-11-17 14:49) only because the write failed first.
+
+Proposed fix (step 16b2, offline, not started): write after-rollback evidence for a later rollback into a new evidence file whose `before` is copied from the original, never rewriting a completed file; accept legacy detached records that carry the redacted name but no `id` when they come from a saved evidence file (live snapshots keep the strict rule). Fake-file tests plus the gate.
+
+#### Blockers
+
+- No before/after evidence comparison exists for this delete run. Harry's own accounts and the pre-existing detached user are not compared by the bridge for this run.
+
+#### Not verified
+
+- That pre-existing accounts are unchanged after this run (no evidence comparison; see defect).
+- Seat release after login deletion.
+- Re-creation of the same person (part 2), including ID reuse.
+- How M-Files Admin shows the removed vault user.
+
+#### Needs approval
+
+- Harry: approve step 16b2 (offline evidence fix) before part 2, or run part 2 without it (part 2 is a new plan with a new evidence file, so it is not affected by the legacy record).
+
+### Report: Step 16b2 - evidence fix for repeat rollbacks, offline, 2026-11-19 15:45 -05:00 (Claude)
+
+#### Step 16b2: completed evidence is never rewritten; legacy detached records accepted in saved form
+
+#### Harry action needed
+
+Step 16b part 2 (re-create `ZZ_SPIKE_Jordan Ellis` and roll back by delete-first). Before the first vault command, confirm that the M-Files Admin tools are still online; if not, stop. Run in your own PowerShell 7 window from the repository root (the Terminal panel inside the app does not pass keyboard input to the prompts). Type `testVault` at every guard, approval and confirmation prompt, and answer the apply's console questions as before. Replace `<PLAN_ID>` with the plan ID printed by command 2. Paste back the JSON of commands 2, 4, 5, 7 and 8 (`ok`, `status`, items with status, failedStep, reason, `evidenceFile`, `evidenceComparison`, errors). Do not paste contents of `local\`.
+
+1. Check (offline): `pwsh -NoProfile -File .\scripts\bridge-check.ps1 -BlueprintPath .\blueprints\spikes\provision-one-person-2.json`
+2. Plan (read-only; expect login Create and vault user Create): `pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath .\blueprints\spikes\provision-one-person-2.json -Json`
+3. Approve apply: `pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId <PLAN_ID>`
+4. Apply: `pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId <PLAN_ID> -Apply -ApprovalFile .\local\approvals\<PLAN_ID>.apply.json -OpenProvisioningGuard -Json`
+5. Readback: `pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback <PLAN_ID> -OpenProvisioningGuard -Json`
+6. Approve delete-first rollback: `pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId <PLAN_ID> -Rollback -OpenProvisioningGuard -DeleteOwnedAccounts`
+7. Rollback (run within 15 minutes of 6): `pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback <PLAN_ID> -Apply -ApprovalFile .\local\approvals\<PLAN_ID>.rollback.json -OpenProvisioningGuard -DeleteOwnedAccounts -Json`
+8. Readback: `pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback <PLAN_ID> -OpenProvisioningGuard -Json`
+
+Stop and paste if command 2 does not show Create for both, or if any command reports an error.
+
+The missing after-rollback evidence for plan 9c50fe6f cannot be recreated after the fact, because the after state must be read at rollback time. Its readback (absent, matched 2 of 2) stands as the record.
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| [provisioning-live.ps1](../scripts/lib/provisioning-live.ps1) | `Write-ProvisioningEvidenceFile`: when the target file already holds an `after` section, it is left untouched; a new file `d58-step7-evidence-<plan>-<timestamp>-<id>.json` is created (CreateNew) with the original `before`, `recordedAt` and `previousEvidenceFile`. The returned document names the written file. `New-ProvisioningEvidence`: a detached record with no `id` key and a null association (the saved form from before commit e2e4c62) is accepted with its name redacted; any record with an `id` key still needs a valid ID. `Compare-ProvisioningEvidence`: when such a legacy record is present, detached records on both sides are compared without IDs (count, redacted name, disabled state). |
+| [bridge-apply.ps1](../scripts/bridge-apply.ps1) | Both rollback paths report the evidence file actually written; messages say "After-rollback". |
+| [test-d58-step16b2.ps1](../scripts/spikes/test-d58-step16b2.ps1) (new), [run-gate.ps1](../scripts/spikes/run-gate.ps1) | 15 offline checks with synthetic records; package `d58-step16b2` (runs the 16a set plus this test). |
+
+No vault or server contacted. The real 2026-11-17 evidence file in `docs\` was not modified. Nothing committed.
+
+#### Validation
+
+| Check | Result |
+|---|---|
+| `scripts/check-ascii.ps1` | Confirmed: OK. |
+| Parser, all `scripts\*.ps1` | Confirmed: 0 errors. |
+| `test-d58-step16b2.ps1` | Confirmed: 15 checks passed (legacy acceptance limited to saved form; invalid-ID, missing-association and non-null-association records still refused; legacy-before vs live-after matches; changed or extra detached user still different; first after-write still in place; completed file byte-identical; new linked file with original before; deletedByBridge comparison; latest lookup returns the new file; no ID invented; unexpected file name refused). |
+| Reproduction against a scratch copy of the real 2026-11-17 file and the real journal (outside the repo) | Confirmed: original unchanged; new linked file written; comparison matched 3, different 0 (login and vault user `deletedByBridge`, pre-existing matched). |
+| `run-gate.ps1 -Package d58-step16b2`, runs 1 and 2 | Confirmed: both PASS; folders `d58-step16b2-gate` and `d58-step16b2-gate-2`; checker 22/22 and planner 20/20 identical to `wp0-run-2`, 0 differences. Tests 7, 8b2, 9a to 9i, 10a to 10e, 11a, 11b, 13a, 13b, 14c, 15a, 16a passed in both runs. |
+
+#### Reflection results
+
+No COM member added or changed.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+- Part 2 on the live server: re-creation of the same person after deletion (new IDs or reuse, `AddUserAccount` acceptance), and the delete-first rollback of a freshly created enabled person with a new evidence file.
+- Whether pre-existing accounts were unchanged by the part 1 delete (no evidence was captured for that run).
+- Seat release after login deletion.
+
+#### Needs approval
+
+- Harry runs step 16b part 2 (commands above).
+
+### Report: Claude verification of step 14c live readback, 2026-11-19 17:35 -05:00 (Claude)
+
+Source: Harry's console output of `bridge-apply.ps1 -Readback 5f2a8c31-7062-4e21-9809-73ec301b1e73` (run 2026-11-19T15:42:29Z). No vault call by Claude.
+
+#### Reflection results
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Readback of rolled-back plan returns ok | Confirmed | `ok: True`. Before Step 14c the same plan returned `ok: false` with three `E_READBACK` mismatches. |
+| 2 | Implicit items | Confirmed | implicitClass 51, implicitPropertyDef 1196 and ownerPropertyDef 1195 report `removed with parent`. |
+| 3 | Ordinary items | Confirmed | objectType 141, propertyDef 1197 and the association report `match` (not present after rollback). |
+| 4 | Counts | Confirmed | 18/7/95/7/0, metadata version 534. Unchanged since the 13b3 rollback. |
+
+#### Changes made
+
+None, except this entry.
+
+#### Blockers
+
+None. The 14c backlog item is closed. Step 14c is live-proven.
+
+#### Not verified
+
+- Step 15a live cycle (notification state action): no result is recorded in this file yet.
+
+#### Needs approval
+
+None.
+
+### Report: Step 16b part 2, 2026-11-19 18:02:34 -05:00
+
+#### Harry action needed
+
+Step 16b part 2: Continue in your own interactive PowerShell 7 window from the repository root, not an app or VS Code terminal panel. Confirm that M-Files Admin is online before each vault-bound command; if it is offline, stop. At each vault-name, approval, or guard prompt, type `testVault`. For the apply preflight questions, type `yes` only if the Stop B design is approved and the Admin tools are online; otherwise type `no` and stop.
+
+The plan ID is `c41e7857-3a67-4737-9a23-42c6941d9cff`. Run these commands in order. The apply and rollback are live writes. Run command 4 within the apply approval's 15-minute validity window. Run command 7 within 15 minutes of command 6. If any command reports an error or any result deviates from the required results below, stop; do not retry. Paste back the relevant output. Otherwise paste the JSON results of commands 4, 5, 7 and 8: `ok`, status, items with status, `failedStep` and reason, `evidenceFile`, `evidenceComparison`, and any errors. Include the vault-user ID from the apply output to compare with the prior recorded ID. Do not paste credentials, encoded errors, or contents of `local\`.
+
+3. Approve the apply:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId c41e7857-3a67-4737-9a23-42c6941d9cff
+```
+
+4. Apply the plan:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId c41e7857-3a67-4737-9a23-42c6941d9cff -Apply -ApprovalFile .\local\approvals\c41e7857-3a67-4737-9a23-42c6941d9cff.apply.json -OpenProvisioningGuard -Json
+```
+
+5. Read back the created accounts:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback c41e7857-3a67-4737-9a23-42c6941d9cff -OpenProvisioningGuard -Json
+```
+
+6. Approve the delete-first rollback:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId c41e7857-3a67-4737-9a23-42c6941d9cff -Rollback -OpenProvisioningGuard -DeleteOwnedAccounts
+```
+
+7. Roll back within 15 minutes of command 6:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback c41e7857-3a67-4737-9a23-42c6941d9cff -Apply -ApprovalFile .\local\approvals\c41e7857-3a67-4737-9a23-42c6941d9cff.rollback.json -OpenProvisioningGuard -DeleteOwnedAccounts -Json
+```
+
+8. Read back the rollback:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback c41e7857-3a67-4737-9a23-42c6941d9cff -OpenProvisioningGuard -Json
+```
+
+#### Step 16b part 2: re-create and delete-first rollback
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Offline blueprint check | PASS | Confirmed: `ok: true`, exit 0. |
+| 2 | Admin online before plan | PASS | Harry confirmed online before the plan command. |
+| 3 | Read-only plan | PASS | Confirmed: `ok: true`, exit 0, login `create` and vault user `create`; plan `c41e7857-3a67-4737-9a23-42c6941d9cff`. |
+| 4 | Plan warning | PASS | Confirmed: `W_DETACHED_USER_PRESENT`; the planner reports a detached vault user that is not a person match. |
+| 5 | Apply and readback | NOT RUN | Await Harry's interactive commands 3 to 5. |
+| 6 | Delete-first rollback and readback | NOT RUN | Await Harry's interactive commands 6 to 8. |
+
+#### Changes made
+
+- Ran the requested offline check:
+
+  ```powershell
+  pwsh -NoProfile -File .\scripts\bridge-check.ps1 -BlueprintPath .\blueprints\spikes\provision-one-person-2.json
+  ```
+
+- After Harry confirmed Admin online, ran the requested read-only vault plan. The command saved its plan for the approval flow:
+
+  ```powershell
+  pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath .\blueprints\spikes\provision-one-person-2.json -Json
+  ```
+
+- No apply, rollback, account change, journal edit, commit, push or staging operation was performed by the assistant. This progress report was appended. No contents of `local\` were copied into it.
+
+#### Reflection results
+
+No COM member was added or changed. The existing bridge commands were used; no new API member was introduced in this step.
+
+#### Blockers
+
+The live cycle is pending Harry's interactive approval and execution. Do not retry after an error or deviation.
+
+#### Not verified
+
+| Required result | Status |
+|---|---|
+| Apply creates the login and vault user with `ok: true` | Not verified. |
+| First readback shows both present and enabled | Not verified. |
+| Rollback reports both accounts `deleted`, not `disabledFallback`, with `ok: true` | Not verified. |
+| New evidence file; the 2026-11-17 evidence remains unchanged | Not verified. |
+| Evidence comparison: `different: 0`, both owned accounts `deletedByBridge`, pre-existing accounts matched | Not verified. |
+| Final readback: both accounts absent, matched 2 of 2 | Not verified. |
+| Re-created vault-user ID is new or reused | Not verified; compare the apply output with the prior recorded ID without looking up by ID. |
+
+#### Needs approval
+
+Harry must provide the separate, single-use console apply and delete-first rollback approvals and type the guard confirmations as shown above. Stop on any error or deviation.
+
+### Report: Step 16b part 2 live run, 2026-11-19 18:20:48 -05:00
+
+#### Harry action needed
+
+Step 16b part 2: the live sequence has ended after command 8. For the requested independent status check, confirm M-Files Admin is online and ask Claude to run `vault_status` read-only on `testVault` and verify the counts against 18/7/95/7/0. Do not retry command 7. Preserve the console output; do not paste secrets, encoded error blobs, or contents of `local\`.
+
+For the requested independent status check, after the console state is understood, confirm that M-Files Admin is online and ask Claude: "M-Files Admin is online. Run `vault_status` read-only on `testVault` and verify the counts against 18/7/95/7/0." The counts are not verified by this status check yet. Do not use the status result to continue the stopped live run without a new instruction.
+
+#### Step 16b part 2: re-create and delete-first rollback
+
+Plan ID: `c41e7857-3a67-4737-9a23-42c6941d9cff`.
+
+| # | Required result | Result | Evidence |
+|---|---|---|---|
+| 3 | Apply approval and expiry | PASS | Harry later supplied output showing typed approval, `approved`, expiry `2026-11-19T23:37:53.6441995Z`, and return to the PowerShell prompt. |
+| 4 | Apply creates login and vault user, `ok: true` | PASS | Harry's output reports `ok: true`, provisioning `complete`, `writtenCount: 2`, `loginCreatedCount: 1`, `vaultUserCreatedCount: 1`, and no errors or warnings. |
+| 5 | Both accounts present and enabled | NOT RUN | Observation gap: Harry's readback output reports `ok: true`, login and vault user `matched`, `matched: 2`, `mismatched: 0`. It does not report enabled status; offline source inspection shows these checks do not compare enabled status. Enabled status is not verified. Harry permits rollback to proceed. |
+| 6 | Delete-first dry run and rollback approval | PASS | Harry's output reports two owned accounts intended for deletion and typed approval expiring `2026-11-19T23:49:03.0855637Z`. The stated `fallback: disable` is the fallback policy. |
+| 7 | Both accounts deleted, no `disabledFallback`, `ok: true` | PASS | Harry reports an intervening successful rollback at 23:37:14Z: `ok: true`, `rolledBack`, `deleted: 2`, `disabledFallback: 0`; both deletion messages report verified absence. The assistant has not seen the original successful output. |
+| 7 | New evidence file; 2026-11-17 evidence unchanged | NOT RUN | Harry reports an evidence file for this plan; the unchanged state of the 2026-11-17 file is not verified. |
+| 7 | `different: 0`; owned accounts `deletedByBridge`; pre-existing accounts matched | PASS | Harry reports `matched: 3`, `different: 0`, both owned accounts `deletedByBridge`, and pre-existing accounts matched. The assistant has not seen the original comparison. |
+| 8 | Both absent, matched 2 of 2 | PASS | Harry's output reports `ok: true`, `status: matched`, `matched: 2`, `mismatched: 0`; login and vault user both `matched`, with messages that each owned account is absent. |
+| 4 | Vault-user ID new or reused | NOT RUN | Observation gap: the earlier progress report records vault-user ID 4 for Jordan Ellis. Apply output has `items: []` and no vault-user ID, so the comparison from apply output is not verified. Harry permits the rollback to proceed. |
+| - | Independent `vault_status` counts 18/7/95/7/0 | NOT RUN | Not verified; Claude has not run the requested status check. |
+
+#### Changes made
+
+- Harry confirmed that the M-Files Admin tools were online and that he was in his own PowerShell 7 window at the repository root before command 3.
+- Harry later supplied a screenshot. The visible window title identifies Windows PowerShell ISE; the console shows the `pwsh` command and ends after the vault counts. A standalone PowerShell 7 window is not shown.
+- Harry ran the following command and supplied partial output:
+
+  ```powershell
+  pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId c41e7857-3a67-4737-9a23-42c6941d9cff
+  ```
+
+- The supplied output shows the plan verification display, target `testVault`, and counts 18/7/95/7/0 at metadata version 534. These are Harry's reported output, not a check run by the assistant in this live step.
+- The assistant read the approval script offline and appended this report. The assistant did not run a vault command, approve, apply or rollback, edit the journal, or change the approval script. Vault changes and the approval-file state are not verified.
+
+#### Reflection results
+
+No COM member was used or changed by the offline script inspection. In the inspected source, the next operation after the printed counts is `Read-Host` for typed `testVault` approval. The approval file is written only later in the source, after a matching answer. This code order does not establish where the live process stopped or whether an approval file exists.
+
+#### Blockers
+
+Harry reports that command 7 succeeded between the two refused attempts; the later `E_NOT_APPROVED` followed the successful rollback. Harry says it is expected single-use behavior, not a deviation; the assistant has not independently checked the cause. Harry previously decided that command 5's unverified enabled status and command 4's missing vault-user ID are observation gaps, not rollback blockers. Do not look up the ID or retry apply. The earlier command 3 prompt delay and the screenshot of ISE remain recorded below; whether ISE caused the delay is not verified. No script change was made during this live step.
+
+#### Not verified
+
+The apply, rollback and readback results are reported by Harry, not independently checked by the assistant. Enabled status and ID-comparison results are not verified. The 2026-11-17 evidence file's current unchanged state is not verified. The requested later `vault_status` check has not run.
+
+#### Needs approval
+
+No further apply or rollback is requested. Any vault-bound command requires Harry to confirm that M-Files Admin is online first.
+
+#### Update: command 3 output received, 2026-11-19 18:23 -05:00
+
+Harry supplied the remaining output from command 3. It shows a typed `testVault` approval, an `approved` message for this plan's apply approval, and expiry `2026-11-19T23:37:53.6441995Z` (18:37:53.6441995 local time, -05:00). The command returned to the PowerShell prompt. Based on Harry's output, command 3 is PASS; the earlier missing-result assessment is superseded. The assistant did not inspect the approval file or run the command. The screenshot still shows Windows PowerShell ISE rather than the requested standalone PowerShell 7 window.
+
+At this point commands 4 to 8 had not run. Harry then directed the assistant to resume, confirmed Admin online and a standalone PowerShell 7 window, and ran command 4. See the update below.
+
+#### Update: command 4 output received, 2026-11-19 18:26 -05:00
+
+Harry's output reports apply `ok: true`, provisioning `status: complete`, `writtenCount: 2`, one login created and one vault user created, with empty errors and warnings. It reports `items: []` and does not include the new vault-user ID. The apply creation result is PASS based on Harry's output; the missing ID is a deviation and the required new-or-reused comparison is not verified. An apply evidence filename was reported, but the rollback evidence and comparison have not been produced. Commands 5 to 8 were not run by the assistant; no results were supplied. The accounts reported as created may remain on `testVault`; their current state is not verified.
+
+The assistant did not run apply, read the journal or inspect `local\`. Stop here and await Harry's direction. The separately requested read-only `vault_status` check must be preceded by Admin-online confirmation; its expected counts 18/7/95/7/0 remain not verified by that check.
+
+#### Update: Harry's decision, 2026-11-19 18:28 -05:00
+
+Harry directs resumption at command 5 and reclassifies the missing apply-output vault-user ID as an observation gap, not a rollback blocker. The new-or-reused ID comparison remains not verified. Harry states that the journal and evidence file hold no person-account ID; the assistant did not inspect them to verify this. Backlog: apply output should print the new vault-user ID. No script change is authorized in this step. Continue commands 5 to 8 one at a time, with Admin-online confirmation before each; stop on any error or any other deviation.
+
+#### Update: command 5 readback, 2026-11-19 18:30 -05:00
+
+Harry confirmed Admin online before command 5 and ran:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback c41e7857-3a67-4737-9a23-42c6941d9cff -OpenProvisioningGuard -Json
+```
+
+His output reports `ok: true`, provisioning `status: matched`, `matched: 2`, `mismatched: 0`, and one matched item each for login and vault user, with no errors or warnings. The login match checks unique presence; the vault-user match checks presence and the journaled login association. Offline inspection of `scripts\lib\provisioning-recovery.ps1` shows that those match checks do not compare enabled state. The output itself also does not give enabled state. Therefore the requirement that both be enabled is not verified, and the step stops on this additional deviation. No script or journal was changed; the assistant did not connect to a vault. Commands 6 to 8 remain NOT RUN.
+
+#### Update: Harry's decision, 2026-11-19 18:32 -05:00
+
+Harry directs resumption at command 6 and reclassifies unverified enabled state as an observation gap. It remains not verified. Backlog: readback should report the enabled state of owned accounts. No script change is authorized in this step. Continue commands 6 to 8 one at a time with Admin-online confirmation before each, and run command 7 within 15 minutes of command 6. Check the command 6 dry run for two accounts intended for deletion and no actual fallback; the standard statement that disable is the fallback policy is not itself a fallback outcome. Check command 7 for exact status `deleted` for both accounts, not `disabledFallback`, and a new evidence file. Stop on any error or any deviation other than the two reclassified observation gaps.
+
+#### Update: commands 6 and 7, 2026-11-19 18:35 -05:00
+
+Harry confirmed Admin online before each command and ran:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId c41e7857-3a67-4737-9a23-42c6941d9cff -Rollback -OpenProvisioningGuard -DeleteOwnedAccounts
+```
+
+Command 6: PASS based on Harry's output. The dry run displayed one owned login and one owned vault user, `would delete owned accounts when every D62 condition holds: 2; fallback: disable`, then an approval expiring at `2026-11-19T23:49:03.0855637Z`. `fallback: disable` is the stated policy, not a `disabledFallback` result.
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback c41e7857-3a67-4737-9a23-42c6941d9cff -Apply -ApprovalFile .\local\approvals\c41e7857-3a67-4737-9a23-42c6941d9cff.rollback.json -OpenProvisioningGuard -DeleteOwnedAccounts -Json
+```
+
+Command 7: FAIL based on Harry's output. The typed guard input was `yestVault`. The result reports `ok: false`, `dryRun: true`, and `E_VAULT_NOT_ALLOWED` with the message to type `testVault` exactly. It reports no account statuses, rollback evidence or comparison. The assistant did not run either command, inspect the approval file or journal, or verify current account state. The earlier successful apply reported both accounts created; their current state is not verified. Command 8 remains NOT RUN. Stop; do not retry.
+
+#### Update: Harry's decision, 2026-11-19 18:38 -05:00
+
+Harry states that the first command 7 attempt made no write and that the rollback approval has no `.used` marker; neither statement was independently checked by the assistant. The returned guard error and `dryRun: true` are recorded above. Harry authorizes one corrected attempt of command 7, or a new command 6 approval first if the existing approval has expired. The reported expiry is `2026-11-19T23:49:03.0855637Z` (18:49:03 local time). Confirm Admin online before each vault-bound command. Stop on any other error or deviation. Record the second attempt when its output is available.
+
+#### Update: corrected command 7, 2026-11-19 18:40 -05:00
+
+Harry confirmed Admin online and ran the same command 7 again with `testVault` at the guard. The result reports `command: rollback`, `ok: false`, `dryRun: false`, no rollback items, and error `E_NOT_APPROVED` at `approval`: "The approved journal does not match the current one; approve again." The command began at `2026-11-19T23:39:59.9912290Z`, before the reported expiry. This is a separate error, not the expiry condition for which Harry authorized a renewed approval. Stop and do not retry. The cause of the mismatch, whether any account changed, the approval's current state, rollback evidence, and account statuses are not verified. Command 8 remains NOT RUN. The assistant did not run the command, inspect the journal or connect to a vault.
+
+#### Correction: successful command 7, 2026-11-19 18:42 -05:00
+
+Harry reports that a corrected command 7 succeeded at `2026-11-19T23:37:14Z` and its output was pasted to Claude, not to this assistant. Reported result: `ok: true`, `status: rolledBack`, summary `deleted: 2`, `disabledFallback: 0`. The vault-user message was "Owned vault user deleted and verified absent." The login message was "Owned login deleted and verified absent." Harry reports comparison `matched: 3`, `different: 0`, both owned accounts `deletedByBridge`, and pre-existing accounts matched. The reported evidence filename is for plan `c41e7857-3a67-4737-9a23-42c6941d9cff` and ends `85365fe6022e.json`. Harry reports that Claude checked the journal as `rolledBack` and `deleteFirst` and checked the evidence file.
+
+The `E_NOT_APPROVED` at 23:39:59Z followed that success. Harry states that the approval was already used, the journal had changed, and no account changed during the later attempt; he classifies this as expected single-use behavior, not a deviation. The assistant has not independently checked those claims, the successful output, or the prior evidence file. The previously recorded sequence and stop assessment are superseded by this correction. Harry directs continuation at command 8 after an Admin-online confirmation.
+
+#### Update: command 8 readback, 2026-11-19 18:43:58 -05:00
+
+Harry confirmed Admin online and ran:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback c41e7857-3a67-4737-9a23-42c6941d9cff -OpenProvisioningGuard -Json
+```
+
+PASS based on Harry's output: `ok: true`, provisioning `status: matched`, `matched: 2`, `mismatched: 0`, no errors or warnings. The login and vault-user item statuses are both `matched`; each message says "Owned account is absent (deleted under D62)." The output names the same plan-specific evidence file reported after apply. The assistant did not run readback or independently check the evidence. The two observation gaps and the unchanged state of the 2026-11-17 evidence remain not verified. The independent `vault_status` check remains NOT RUN; Harry should confirm Admin online, then ask Claude to run it and verify expected counts 18/7/95/7/0.
+
+### Report: Claude verification of step 16b part 2 (delete-first rollback), 2026-11-19 18:50 -05:00 (Claude)
+
+Harry confirmed M-Files Admin online at 18:47. Read-only calls only (vault_status, bridge_readback, file reads). No write by Claude.
+
+#### Reflection results
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Rollback status | Confirmed | Journal c41e7857: status rolledBack, rollbackOperation deleteFirst. login and vaultUser rollbackStatus deleted (removedAt 23:37:23Z and 23:37:22Z). Harry's command 7 output: ok true, deleted 2, disabledFallback 0, disabled 0. |
+| 2 | Evidence comparison | Confirmed | Plan evidence file: before and after both 4 users, 13 logins, 3 groups; comparison matched 3, different 0; login and vaultUser deletedByBridge; preExisting matched. Older evidence files (2026-11-15 to 2026-11-17) kept their old modification times. |
+| 3 | Approval consumption | Confirmed | Rollback approval has a .used marker. A second run of command 7 (23:39:59Z) returned E_NOT_APPROVED. Expected single-use behavior. |
+| 4 | Final readback of accounts | Confirmed from Harry's output | Command 8: ok true, matched 2 of 2, both "Owned account is absent (deleted under D62)". |
+| 5 | Metadata counts, independent | Confirmed | vault_status: 18/7/95/7/0, metadata version 534. Equal to the pre-apply counts. |
+| 6 | bridge_readback through MCP | Refused, expected | E_USER_PROVISIONING_READBACK_GUARD_CLOSED. Person-account readback needs -OpenProvisioningGuard typed by Harry in the console. The MCP tool cannot open this guard. Claude did not verify account absence independently. |
+
+#### Changes made
+
+None, except this entry.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+- Absence of the two accounts by an independent Claude call (item 6). Harry's console readback is the evidence.
+- Vault-user ID after re-creation (new or reused). The journal and evidence hold no person-account ID. Backlog: apply output prints the new vault-user ID.
+- Enabled state of created accounts. Readback does not compare it. Backlog: readback reports enabled state of owned accounts.
+- Seat release after login deletion.
+
+#### Needs approval
+
+Maturity level of "bridge-managed deletion of bridge-created accounts": Level 4 proposed by Claude. An M365 Copilot comment pasted by Harry at 18:46 supports it. Harry has not yet confirmed it himself. Scope: bridge-created, journal-owned ZZ_SPIKE_ accounts under D62.
+
+### Report: Step 16b part 2 close-out, 2026-11-19 18:51:57 -05:00
+
+#### Harry action needed
+
+NONE for this close-out. Step 15a is a separate live cycle.
+
+#### Step 16b part 2: re-create and delete-first rollback
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Delete-first rollback | PASS, reported by Harry | Command 7 succeeded at `2026-11-19T23:37:14Z`: `ok: true`, `rolledBack`, `deleted: 2`, `disabledFallback: 0`; comparison `matched: 3`, `different: 0`. |
+| 2 | Single-use approval | PASS, reported by Harry and Claude | The second command 7 at `23:39:59Z` returned `E_NOT_APPROVED` after the successful rollback. Harry classifies this as expected single-use behavior, not a deviation. |
+| 3 | Final readback | PASS, reported by Harry | Command 8 returned `ok: true`, matched 2 of 2, both accounts absent. |
+| 4 | Independent status and evidence | PASS, reported by Claude | The 18:50 entry reports `vault_status` 18/7/95/7/0, version 534; journal `rolledBack`, `deleteFirst`; evidence snapshots equal. Claude reports that older evidence files kept their modification times. |
+| 5 | Maturity | PASS, Harry's decision | Level 4 for bridge-managed deletion of bridge-created accounts, within the scope below. |
+
+#### Changes made
+
+- Added the coverage tracker row for Level 4 bridge-managed deletion under D62. Scope: accounts the journal proves the bridge created, processed through the approved rollback workflow; the live validation covers the tested `ZZ_SPIKE_` scenario on testVault.
+- Harry reclassified the first-run entries that called the missing vault-user ID a FAIL and unverified enabled state a deviation as observation gaps. The earlier reports were not edited.
+- Appended this close-out. No vault command, journal edit, commit, push or staging was performed in this close-out.
+
+#### Reflection results
+
+No COM member was used or changed in this offline close-out. The live results above are attributed to Harry and Claude; the assistant did not rerun them.
+
+#### Blockers
+
+None for the close-out.
+
+#### Not verified
+
+Backlog:
+
+1. Apply output should print the new vault-user ID.
+2. Readback should report the enabled state of owned accounts.
+3. Seat release after login deletion: not verified.
+4. Vault-user ID reuse after delete and re-create: not verified.
+
+#### Needs approval
+
+None for this close-out. The D61/D62 wording housekeeping in the design, demo prose and roadmap waits until Step 15a is finished.
+
+### Report: Step 15a live run, 2026-11-19 18:56:52 -05:00
+
+#### Harry action needed
+
+Step 15a: decide whether the four blank notification lines in the plan are an acceptable observation gap before continuing. The assistant has paused; no apply or rollback was run. Before every vault-bound command, confirm M-Files Admin is online. Use an interactive PowerShell 7 window at the repository root, copy and paste `testVault` at prompts, and paste results without secrets, encoded error blobs, or contents of `local\`. Apply must follow its approval within 15 minutes; rollback must follow its approval within 15 minutes. If an approval expires, repeat the approval; if a prompt is mistyped, repeat that same command once. Stop on other errors or deviations.
+
+Plan ID: `3b944b4c-73f4-4338-9dc1-62cbc9513d5d`. Remaining commands, to be given one at a time after the gap is resolved:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId 3b944b4c-73f4-4338-9dc1-62cbc9513d5d
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId 3b944b4c-73f4-4338-9dc1-62cbc9513d5d -Apply -ApprovalFile .\local\approvals\3b944b4c-73f4-4338-9dc1-62cbc9513d5d.apply.json
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId 3b944b4c-73f4-4338-9dc1-62cbc9513d5d -Rollback
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback 3b944b4c-73f4-4338-9dc1-62cbc9513d5d -Apply -ApprovalFile .\local\approvals\3b944b4c-73f4-4338-9dc1-62cbc9513d5d.rollback.json
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+```
+
+After the live cycle or a stop, confirm Admin online and ask Claude to run `vault_status` independently. The final expected counts 18/7/95/7/0 are not verified for this cycle.
+
+#### Step 15a: send-notification state action, live run
+
+| # | Required result | Result | Evidence |
+|---|---|---|---|
+| 1 | Check `ok: true` | NOT RUN | The standalone check was not run in this live sequence. The 09:32 offline report records fixture acceptance by a test, not a standalone check output. |
+| 2 | Plan `ok: true`; one workflow, two states, one notification and one `ZZ_SPIKE_` group | PASS with observation gap | Harry's output reports `ok: True`, 5 creates, one workflow, two states, one transition, one group and one populated notification for `ZZ_SPIKE_Ready`. Four other blank notification lines also appear. Their meaning is not verified. |
+| 3 | Apply `ok: true`, journal complete | NOT RUN | No apply result received. |
+| 4 | Discovery after apply, workflow present and exact counts | NOT RUN | No discovery result received. |
+| 5 | Readback of notification, if included in the live command sequence | NOT RUN | The 09:32 Needs approval command sequence has no separate readback command; server acceptance and readback are not verified. |
+| 6 | Rollback `ok: true`, workflow removed before group | NOT RUN | No rollback result received. |
+| 7 | Final discovery 18/7/95/7/0, new metadata version, no unresolved links or unavailable reads | NOT RUN | No final discovery result received. |
+| 8 | Independent `vault_status` | NOT RUN | Ask Claude after Admin-online confirmation. |
+
+#### Changes made
+
+- Harry confirmed Admin online and an interactive PowerShell 7 window at the repository root. He ran:
+
+  ```powershell
+  pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath .\blueprints\spikes\state-action-notify.json
+  ```
+
+- The blueprint contains one notification on `ZZ_SPIKE_Ready`. The plan output displays its subject, message and group recipient, but also four blank notification lines for the workflow, other state, transition and group. The plan returned `ok: True`, with no displayed errors.
+- The assistant inspected the blueprint and the plan's text-output loop offline and appended this report. No vault call, apply, rollback, journal edit, commit, push or staging was performed by the assistant.
+
+#### Reflection results
+
+No COM member was used or changed by the assistant in this live step. The earlier 09:32 report contains the offline reflection. Offline source inspection shows the text-output loop iterates `@($item.notificationActions)` for each item; whether this explains the blank lines in this run is not verified.
+
+#### Blockers
+
+Harry's decision is pending on the four blank notification lines. The 09:32 report did not list their absence as a requirement, so they are recorded as an observation gap, not a FAIL.
+
+#### Not verified
+
+The meaning of the blank plan lines, the standalone check result for this live sequence, server acceptance and readback of the notification, rollback behavior, final discovery and independent vault status are not verified. Notification delivery was not a required result and is also not verified.
+
+#### Needs approval
+
+Harry must decide whether to proceed despite the plan-display observation gap. Separate typed console approvals are required for apply and rollback.
+
+### Report: Step 15a live run, 2026-11-19 19:01:56 -05:00
+
+#### Harry action needed
+
+Step 15a is stopped after the apply error. Do not retry apply, run discovery, or attempt rollback until Harry directs the next step. To obtain the requested independent status, first confirm M-Files Admin is online, then ask Claude: "M-Files Admin is online. Run `vault_status` read-only on `testVault` and report the counts and metadata version." Do not paste secrets, encoded error blobs, or contents of `local\`.
+
+#### Step 15a: send-notification state action, live run
+
+Plan ID: `3b944b4c-73f4-4338-9dc1-62cbc9513d5d`.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Offline check | PASS | Harry's output: `ok: true`, no errors or warnings. |
+| 2 | Plan: workflow, two states, one notification and one group | PASS with observation gap | Harry's output: `ok: True`, 5 creates including workflow, 2 states, transition and group; one populated notification on `ZZ_SPIKE_Ready`. Four blank notification lines were also printed; Harry accepted this observation gap. |
+| 3 | Apply approval | PASS | Harry's output shows 5 creates and approval expiring `2026-11-20T00:15:09.4748508Z`. |
+| 4 | Apply `ok: true`, journal complete | FAIL | Harry's output: `ok: False`, `dryRun: False`, `E_USER_GROUP_APPLY_GUARD_CLOSED` at `apply`. Journal status and any partial changes are not verified. |
+| 5 | Discovery after apply; workflow present and exact counts | NOT RUN | Stopped after apply error. |
+| 6 | Notification action enabled and fields read back, if a readback command is included | NOT RUN | The 09:32 command sequence contains no separate readback command. No action readback result was received. |
+| 7 | Rollback `ok: true`; workflow removed before group | NOT RUN | Stopped after apply error. |
+| 8 | Final discovery 18/7/95/7/0, new metadata version, no unresolved links or unavailable reads | NOT RUN | Stopped after apply error. |
+| 9 | Independent `vault_status` | NOT RUN | Harry must confirm Admin online before Claude runs it. |
+
+#### Changes made
+
+- Harry confirmed Admin online before each vault-bound command, ran the plan, and accepted the four blank notification lines as an observation gap. The plan displayed one populated notification.
+- Harry then ran the offline check:
+
+  ```powershell
+  pwsh -NoProfile -File .\scripts\bridge-check.ps1 -BlueprintPath .\blueprints\spikes\state-action-notify.json
+  ```
+
+- He obtained apply approval and ran the apply command:
+
+  ```powershell
+  pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId 3b944b4c-73f4-4338-9dc1-62cbc9513d5d
+  ```
+
+  ```powershell
+  pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId 3b944b4c-73f4-4338-9dc1-62cbc9513d5d -Apply -ApprovalFile .\local\approvals\3b944b4c-73f4-4338-9dc1-62cbc9513d5d.apply.json
+  ```
+
+- Apply returned the exact error: `E_USER_GROUP_APPLY_GUARD_CLOSED; apply; User-group apply is disabled pending a separately approved live spike.`
+- The assistant appended this report. The assistant did not run any vault command, approve, apply or rollback, inspect or edit the journal, or change scripts. Vault state after the refused apply is not verified.
+
+#### Reflection results
+
+No COM member was used or changed by the assistant in this live step. The 09:32 Step 15a report records the offline reflection.
+
+#### Blockers
+
+The apply returned `E_USER_GROUP_APPLY_GUARD_CLOSED`. The cause of the guard refusal and any partial state are not verified. Stop and await Harry's direction; do not retry.
+
+#### Not verified
+
+The server's notification-action behavior is not verified: no successful notification write or action readback was reported, so it is not known whether the server would accept, refuse or drop the action. Journal status, current vault state, discovery counts and rollback order are not verified. Notification delivery was not a required result and is not verified.
+
+#### Needs approval
+
+Harry must direct the next step after reviewing the guard refusal. An independent `vault_status` check needs a fresh Admin-online confirmation.
+
+### Report: Step 16b part 2 close-out correction, 2026-11-19 19:03:26 -05:00
+
+#### Harry action needed
+
+Step 16b part 2: Harry decides whether to confirm the proposed Level 4 maturity.
+
+#### Step 16b part 2: maturity correction
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Tracker maturity | PASS | Changed from Level 4 attributed to Harry to Level 4 proposed, awaiting Harry's confirmation. |
+| 2 | Evidence source and scope | PASS | Tracker cites Claude's 2026-11-19 18:50 verification. Scope is limited to journal-proven bridge-created accounts processed through approved rollback. |
+
+#### Changes made
+
+Corrected the coverage tracker. The external review comment is a supporting suggestion, not confirmation. This entry supersedes the maturity-confirmation statement in the prior close-out report; earlier reports were not edited.
+
+#### Reflection results
+
+No COM member was used or changed.
+
+#### Blockers
+
+None for this correction.
+
+#### Not verified
+
+Harry has not confirmed Level 4. No vault or evidence check was run for this correction.
+
+#### Needs approval
+
+Harry's confirmation is needed before Level 4 is recorded as confirmed.
+
+### Report: Step 15a2, 2026-11-19 19:05:56 -05:00
+
+#### Harry action needed
+
+Step 15a2: the stated blueprint shape and the repository blueprint differ. Decide whether to use the unchanged repository blueprint as the live-shape fixture and also test an explicit empty `actions` list. No live command should be run for this unfinished fix.
+
+#### Step 15a2: composite-plan scope check
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Live refusal | Reported by Harry | The Step 15a apply returned `E_USER_GROUP_APPLY_GUARD_CLOSED`. The assistant did not rerun it. |
+| 2 | Draft state shape | Blocked | The task describes an empty `actions` list. Inspection of `blueprints\spikes\state-action-notify.json` shows that `ZZ_SPIKE_Draft` has no `actions` field. |
+| 3 | Blueprint conversion | Source inspected | `Get-PlanBlueprint` reads the file and uses `ConvertFrom-Json -AsHashtable`; it does not add an `actions` field in the inspected function. |
+| 4 | Scope failure clause | Not verified | `Test-NotificationGroupPlanScope` iterates `@($state.actions)` at `scripts\bridge-apply.ps1` line 124; its behavior on the reconstructed real plan has not been tested. |
+| 5 | Fix and offline tests | NOT RUN | Stopped on the fixture-shape discrepancy before code changes. |
+| 6 | Two gates against `wp0-run-2` | NOT RUN | No gate or ASCII check was run; no `.ps1` file was edited. |
+
+#### Changes made
+
+Appended this report only. No script, blueprint, journal, PRD or architecture file was changed. No vault or server was contacted. No contents of `local\` were read. No commit, push or staging was performed.
+
+#### Reflection results
+
+No COM member was used or changed. The relevant PowerShell scope and conversion functions were inspected offline only.
+
+#### Blockers
+
+The requested exact blueprint fixture cannot simultaneously match the stated explicit empty list and the repository file's missing field. This distinction can affect PowerShell collection handling. Stop before choosing a fixture or changing the guard.
+
+#### Not verified
+
+The precise scope clause that refused the real plan, the proposed fix, its safety refusals, both gates, and all later live behavior are not verified. The current vault and journal state are not verified.
+
+#### Needs approval
+
+Harry's direction is needed on the fixture discrepancy. New live plan and approval commands must not be run until the offline fix and gates are complete. When a later live cycle is authorized, M-Files Admin must be confirmed online before each vault-bound command.
+
+### Report: Step 15a2, 2026-11-19 19:21:52 -05:00
+
+#### Harry action needed
+
+Step 15a2: The offline fix is ready for a new live cycle. Use your own PowerShell 7 window at the repository root. Confirm M-Files Admin is online before **each** vault-bound command; if it is offline, stop. The failed plan must not be reused. Get a new plan ID and new, separate apply and rollback approvals. Copy and paste `testVault` at every vault-name prompt. Each approval is single-use and valid for 15 minutes: apply within 15 minutes of apply approval and rollback within 15 minutes of rollback approval. Stop on any error or unexpected result. Paste the result summaries and errors without secrets, encoded error blobs, or contents of `local\`.
+
+Before the new cycle, confirm Admin online and ask Claude to run `vault_status` read-only and report the counts and metadata version; the vault state after the earlier refusal was not checked in this offline step.
+
+1. Check the blueprint offline:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-check.ps1 -BlueprintPath .\blueprints\spikes\state-action-notify.json
+```
+
+2. Plan against testVault after confirming Admin online. Record the new plan ID:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath .\blueprints\spikes\state-action-notify.json -Json
+```
+
+3. In the same window, replace the placeholder below with the new plan ID:
+
+```powershell
+$PlanId = 'PASTE-NEW-PLAN-ID'
+```
+
+4. Approve the new apply:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId $PlanId
+```
+
+5. Apply within 15 minutes of approval:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId $PlanId -Apply -ApprovalFile ".\local\approvals\$PlanId.apply.json" -Json
+```
+
+6. Read back the notification flag, subject, message and recipient:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback $PlanId -Json
+```
+
+7. Discover the applied structure:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+```
+
+8. Approve rollback:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId $PlanId -Rollback
+```
+
+9. Roll back within 15 minutes of approval:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback $PlanId -Apply -ApprovalFile ".\local\approvals\$PlanId.rollback.json" -Json
+```
+
+10. Discover again:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+```
+
+#### Step 15a2: composite-plan scope check
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Original failure reproduced offline | PASS | Confirmed: JSON-converted reconstruction and repository blueprint returned scope `false`. The absent Draft `actions` field produced one null in `@($state.actions)`; the action collection had 2 entries, so the former `actions.Count -ne 1` clause at line 127 refused the plan. |
+| 2 | Stored-plan and blueprint conversion | PASS | Confirmed: tests use production `Get-StoredPlan` and `Get-PlanBlueprint` with a reconstructed JSON plan in a temporary directory and the repository blueprint. Both parse with `ConvertFrom-Json -AsHashtable`; the blueprint checksum is checked. No real plan or journal was read. |
+| 3 | Array, type, names and recipient investigation | PASS | Confirmed in the offline reproduction: the blueprint parsed as `OrderedHashtable`; the Draft field was absent; `@($null)` counted 1; security items contained one `userGroup`; both group-name and notification-recipient comparisons passed with `Test-BridgeNameEqual`. The blueprint notification field is `recipients`. |
+| 4 | Narrow scope and refusals | PASS | Confirmed: omitted or explicitly empty Draft actions pass. Second group, non-`ZZ_SPIKE_` workflow, group members, extra non-create plan item, plan item outside the blueprint, different recipient, extra action and null action list are refused. |
+| 5 | ASCII and focused tests | PASS | Confirmed: `scripts\check-ascii.ps1` passed after each of the three `.ps1` edits. Before the fix, the new converted-plan regression failed as expected; after the fix, the suite passed. |
+| 6 | Gate run 1 | PASS | Confirmed: `d58-step15a-gate`, 26 Step 15a checks; checker 22/22 and planner 20/20 identical to `wp0-run-2`, 0 differences. |
+| 7 | Gate run 2 | PASS | Confirmed: `d58-step15a-gate-2`, 26 Step 15a checks; checker 22/22 and planner 20/20 identical to `wp0-run-2`, 0 differences. |
+
+#### Changes made
+
+- Harry directed use of the unchanged repository blueprint, with a separate test for an explicit empty Draft actions list. The earlier fixture-shape blocker is resolved.
+- `scripts\bridge-apply.ps1`: skip an absent optional state `actions` field rather than treating it as one null action; reject a present non-array field. Require exactly five plan items, all creates, and match their kind, key and name to the declared workflow, states, transition and group. The existing guard remains closed for plans outside this narrow shape.
+- `scripts\spikes\test-d58-step15a.ps1`: added a JSON-converted reconstruction of the reported plan shape, production blueprint and stored-plan loading, acceptance tests for both Draft shapes, and refusal tests for out-of-scope cases. Temporary fixture files are removed by the test.
+- Ran `pwsh -NoProfile -File .\scripts\check-ascii.ps1` after each `.ps1` edit and ran `pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step15a` twice. Gate output folders were retained as the existing gate procedure requires.
+- No vault or server was contacted. No contents of `local\` were read; no journal, PRD or architecture file was edited. No commit, push or staging was performed.
+
+#### Reflection results
+
+No COM member was added or used in this offline fix. Production PowerShell helpers were inspected and exercised without a vault connection.
+
+#### Blockers
+
+None for the offline fix.
+
+#### Not verified
+
+The actual stored plan was not read; the reconstructed plan follows the shape supplied by Harry and does not establish every stored field value. The new guard has not been run against a live plan. Current vault and journal state after the prior refused apply, server acceptance and readback of the notification, discovery, and live rollback remain not verified.
+
+#### Needs approval
+
+Harry must confirm Admin online before each vault-bound command, review the new plan, and provide new typed, single-use apply and rollback approvals. The commands above were not run by the assistant.
+
+### Report: Step 15a2 live run, 2026-11-19 20:09:59 -05:00
+
+#### Harry action needed
+
+Step 15a2: Harry runs the commands from the 19:21 Step 15a2 report one at a time in his own PowerShell 7 window. Confirm Admin online before each vault-bound command. Copy and paste `testVault` at prompts. Do not reuse plan `3b944b4c-73f4-4338-9dc1-62cbc9513d5d`; use a new plan and new approvals. Apply within 15 minutes of apply approval and rollback within 15 minutes of rollback approval. Stop on errors or unexpected results except the one-repeat exceptions Harry specified for mistyped prompts and expired approvals.
+
+#### Step 15a2: composite-plan scope check, live run
+
+| # | Required result | Result | Evidence |
+|---|---|---|---|
+| 1 | Check `ok: true`, no errors | NOT RUN | Await command 1. |
+| 2 | New plan `ok: true`, five creates | NOT RUN | Await command 2. |
+| 3 | Apply `ok: true`, journal complete, no guard error | NOT RUN | Await commands 4 and 5. |
+| 4 | Notification enabled and fields match on readback | NOT RUN | Await command 6. |
+| 5 | Discovery after apply has one workflow | NOT RUN | Await command 7. |
+| 6 | Rollback `ok: true`, workflow before group | NOT RUN | Await commands 8 and 9. |
+| 7 | Final discovery 18/7/95/7/0, zero unresolved links and unavailable reads | NOT RUN | Await command 10. |
+| 8 | Independent `vault_status` and journal check | NOT RUN | Ask Claude after Admin-online confirmation. |
+
+#### Changes made
+
+Harry confirmed Admin online and that he is in his own PowerShell 7 window at the repository root. This initial report records the starting observations; no command or vault write was run by the assistant.
+
+#### Reflection results
+
+No COM member was used or changed in this live step. The Step 15a and 15a2 offline reports contain prior reflection and test results. D52 names the Step 15a extension for this workflow-and-group cycle; a separately named Step 15a2 extension was not found in the PRD.
+
+#### Blockers
+
+None at the start; the live commands remain pending.
+
+#### Not verified
+
+- Harry reports that Claude checked counts 18/7/95/7/0 at metadata version 534 at 18:47, and a later status showed the same counts at version 535. The cause of the increase is not verified and is not a gate.
+- Four blank notification lines in plan display were previously accepted by Harry as an observation gap, not a failure.
+- The apply command intentionally omits `-OpenProvisioningGuard`; the narrow scope exception has passed offline tests but is not verified live.
+- Whether the server accepts and returns the notification action, and all later results, are not verified.
+
+#### Needs approval
+
+Harry must provide separate typed console apply and rollback approvals for the new plan. After completion or a stop, confirm Admin online and ask Claude for independent `vault_status` and journal checks.
+
+### Report: Step 15a2 live run, 2026-11-19 20:16:07 -05:00
+
+#### Harry action needed
+
+Step 15a2 is stopped at command 4. Do not retry approval or run commands 5 to 10 without Harry's direction. Confirm M-Files Admin is online, then ask Claude: "M-Files Admin is online. Run `vault_status` read-only on `testVault` and check whether a journal exists for plan `1ff7e70d-c634-4ec3-87b6-89d421f922e0`; report only counts, metadata version, journal existence and status." Do not copy contents of `local\` into a report or paste secrets or encoded error blobs.
+
+#### Step 15a2: composite-plan scope check, live run
+
+New plan ID: `1ff7e70d-c634-4ec3-87b6-89d421f922e0`.
+
+| # | Required result | Result | Evidence |
+|---|---|---|---|
+| 1 | Check `ok: true`, no errors | PASS | Harry's output: `ok: true`, `errors: []`. |
+| 2 | New plan `ok: true`, five creates | PASS | Harry's output: `ok: true`, `create: 5`, one workflow, two states, one transition and one group; one notification on the Ready state. The new ID differs from the earlier failed plan. |
+| 3 | Set new plan ID | PASS, reported by Harry | Harry reported completing the assignment. Its value in the window used for command 4 is not verified. |
+| 4 | Apply approval | FAIL | Harry's output: `bridge-approve.ps1: Missing an argument for parameter 'PlanId'. Specify a parameter of type 'System.String' and try again.` No approval or expiry was reported. |
+| 5 | Apply `ok: true`, journal complete, no guard error | NOT RUN | Stopped after command 4. |
+| 6 | Notification enabled and fields match on readback | NOT RUN | Stopped after command 4. |
+| 7 | Discovery after apply has one workflow | NOT RUN | Stopped after command 4. |
+| 8-9 | Rollback `ok: true`, workflow before group | NOT RUN | Stopped after command 4. |
+| 10 | Final discovery 18/7/95/7/0, zero unresolved links and unavailable reads | NOT RUN | Stopped after command 4. |
+| - | Independent `vault_status` and journal check | NOT RUN | Harry must confirm Admin online before Claude performs them. |
+
+#### Changes made
+
+- Harry confirmed Admin online before the plan and approval commands. He ran:
+
+  ```powershell
+  pwsh -NoProfile -File .\scripts\bridge-check.ps1 -BlueprintPath .\blueprints\spikes\state-action-notify.json
+  ```
+
+  ```powershell
+  pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath .\blueprints\spikes\state-action-notify.json -Json
+  ```
+
+  ```powershell
+  $PlanId = '1ff7e70d-c634-4ec3-87b6-89d421f922e0'
+  ```
+
+  ```powershell
+  pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId $PlanId
+  ```
+
+- Command 4 returned the missing-argument error before showing an approval result. The cause of the missing value is not verified; do not assume why the variable was unavailable.
+- Harry reports that Claude checked counts 18/7/95/7/0 at metadata version 534 at 18:47, and a later status showed the same counts at version 535. The cause of the increase is an open observation, not a gate. Harry previously accepted the four blank plan-display notification lines as an observation gap. The intended apply command does not use `-OpenProvisioningGuard`; it was not run in this cycle.
+- The assistant appended this report. The assistant did not run a vault command, approve, apply, read back, discover or roll back; did not edit a script, journal, PRD or architecture file; and did not commit, push or stage.
+
+#### Reflection results
+
+No COM member was used or changed by the assistant in this live step. Earlier Step 15a and 15a2 reports contain the offline reflection.
+
+#### Blockers
+
+Command 4 received no value for `PlanId` and returned a parameter error. This is not one of the specified mistyped-prompt or expired-approval exceptions. Stop and await Harry's direction.
+
+#### Not verified
+
+No notification write or action readback was reported. Whether the server accepts, refuses or drops the action is not verified. The current vault state, the new plan's journal existence or status, the cause of the metadata-version increase, discovery and rollback are not verified.
+
+#### Needs approval
+
+Harry must direct the next step. A later live cycle needs a new valid apply approval and a separate rollback approval. Confirm Admin online before every vault-bound command.
+
+### Report: Step 15a2 live run, 2026-11-19 20:20:25 -05:00
+
+#### Harry action needed
+
+Step 15a2 is stopped. Paste the complete JSON result of the apply command for plan `1ff7e70d-c634-4ec3-87b6-89d421f922e0`, including `ok`, item statuses, and the exact error code and text; omit secrets, encoded error blobs, and contents of `local\`. Do not rerun apply, approval, readback, discovery or rollback until the failure is assessed. Confirm M-Files Admin online, then ask Claude to run `vault_status` read-only and report counts and metadata version, and check the journal's status and item statuses without copying its contents into the report.
+
+#### Step 15a2: composite-plan scope check, live run
+
+| # | Required result | Result | Evidence |
+|---|---|---|---|
+| 1 | Check `ok: true`, no errors | PASS | Harry's earlier output: `ok: true`, `errors: []`. |
+| 2 | New plan `ok: true`, five creates | PASS | Harry's earlier output: `ok: true`, 5 creates including workflow, 2 states, transition and group; plan `1ff7e70d-c634-4ec3-87b6-89d421f922e0`. |
+| 4 | Apply approval | PASS | Harry's new output shows approval for the literal plan ID; expiry `2026-11-20T01:33:08.1547024Z`. |
+| 5 | Apply `ok: true`, journal complete | FAIL | Harry supplied the apply command but not its result. The subsequent readback reports `journal status: failed`, not `complete`. The apply's error and any remaining partial changes are not verified. |
+| 6 | Notification enabled and fields match on readback | FAIL | Harry's output says `ok: true` but reports `journal status: failed` and only `userGroup` and `workflow` matches. It does not show the state action or its fields. |
+| 7 | Discovery after apply | NOT RUN | No discovery output was supplied. Readback reports counts 18/7/95/7/1 at version 536. |
+| 8-9 | Rollback `ok: true`, workflow before group | NOT RUN | No rollback output was supplied. |
+| 10 | Final discovery baseline and zero unresolved reads | NOT RUN | No final discovery output was supplied. |
+| - | Independent `vault_status` and journal check | NOT RUN | Await Harry's Admin-online confirmation and Claude's check for this stop. |
+
+#### Changes made
+
+- Harry reports that the first command 4 failed because `$PlanId` was not set in the window. He says Claude checked that no approval file or journal existed before the later commands. The assistant did not independently verify those earlier checks.
+- Harry supplied a successful apply approval using the literal plan ID, then an apply command without its output, and a readback result. The readback reports `ok: true`, journal status `failed`, matched group and workflow, and metadata counts 18/7/95/7/1 at version 536.
+- The earlier status was reported as 18/7/95/7/0 at version 535; the change from version 534 to 535 remains an open observation with no verified cause.
+- The assistant appended this report. It did not run any vault command, approve, apply, read back, discover or roll back; did not edit a script, journal, PRD or architecture file; and did not commit, push or stage.
+
+#### Reflection results
+
+No COM member was used or changed by the assistant in this live step. Earlier offline reports contain the reflection results.
+
+#### Blockers
+
+The readback reports a failed journal instead of the required complete journal. The actual apply output is missing. Although Harry directed continuation at command 4, the supplied output shows that later commands have already run; repeating approval or apply would be unsafe. Stop on this unexpected result and await the apply error and Harry's direction.
+
+#### Not verified
+
+The server's notification-action behavior is not verified: the supplied readback contains no notification action result. The apply error, actual partial state, independent current vault and journal checks, rollback and final discovery are not verified. The plan-display blank lines remain an accepted observation gap.
+
+#### Needs approval
+
+Harry must direct the next step after the apply result and partial state are understood. Any vault-bound command needs a fresh Admin-online confirmation.
+
+### Report: Step 15a3, 2026-11-19 20:37:15 -05:00
+
+#### Harry action needed
+
+Step 15a3: decide how to authorize this narrow offline fix. D52 contains a Step 15a extension for notification implementation and its human-run live cycle, but no separately named Step 15a2 extension was found. The requested instruction says to stop and ask if that extension does not cover this fix.
+
+#### Step 15a3: notification apply path
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | D52 Step 15a extension | Confirmed | The PRD permits offline implementation and a later human-run testVault cycle for the specified notification and empty group. |
+| 2 | D52 Step 15a2 extension | Blocked | No `15a2` reference was found in the PRD. Its coverage of this step cannot be established as requested. |
+| 3 | Reproduction, fix and tests | NOT RUN | Stopped before implementation. |
+| 4 | Two canonical gates | NOT RUN | No `.ps1` file was edited and no gate was run. |
+
+#### Changes made
+
+Appended this report only. No script, journal, PRD or architecture file was edited. No vault or server was contacted. No commit, push or staging was performed.
+
+#### Reflection results
+
+No COM member was used or changed.
+
+#### Blockers
+
+Harry's direction is needed on the missing named extension and authorization for the fix. The PRD is the source of truth; no extension has been inferred or added.
+
+#### Not verified
+
+The reported `E_PLAN_STALE` cause, full fake apply and rollback, proposed fix, gates and later live behavior were not tested in this step.
+
+#### Needs approval
+
+Harry must resolve the D52 authorization before implementation. No new live plan or approval command is ready. When a later live cycle is authorized, M-Files Admin must be confirmed online before each vault-bound command.
+
+### Report: Step 15a3, 2026-11-19 20:59:22 -05:00
+
+#### Harry action needed
+
+Step 15a3: The offline fix is ready for a new human-run live cycle. First complete the separate handling of the partial earlier apply and verify the vault baseline. This report does not give a rollback command for plan `33ec67e6-b4ae-4685-8a39-241b5108dbf8`. Use a new plan and new approvals. Run the commands below, one at a time, in your own PowerShell 7 window at the repository root. Before each vault-bound command, confirm that M-Files Admin is online; if it is offline, stop. Copy and paste `testVault` at each vault-name prompt. Apply within 15 minutes of apply approval and roll back within 15 minutes of rollback approval. Stop on any error or unexpected result. Paste summaries and errors without secrets, encoded error blobs, or contents of `local\`.
+
+The following commands save the console output under `local\cycle-logs\`. Do not pipe interactive approval or apply commands to a file; keep their console guards interactive.
+
+1. Prepare the log folder and start a transcript in the dedicated PowerShell window:
+
+```powershell
+New-Item -ItemType Directory -Force -Path .\local\cycle-logs | Out-Null
+Start-Transcript -Path ".\local\cycle-logs\step15a3-$(Get-Date -Format yyyyMMdd-HHmmss).txt"
+```
+
+2. Check the blueprint offline:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-check.ps1 -BlueprintPath .\blueprints\spikes\state-action-notify.json
+```
+
+3. After confirming Admin online, make a **new** plan and record its ID. Do not reuse the earlier failed plan:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath .\blueprints\spikes\state-action-notify.json -Json
+```
+
+Replace every occurrence of `<NEW-PLAN-ID>` in the following commands with the literal new ID. Do not rely on a PowerShell variable from another window.
+
+4. Confirm Admin online, then approve apply:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId '<NEW-PLAN-ID>'
+```
+
+5. Confirm Admin online, then apply within 15 minutes of the approval:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId '<NEW-PLAN-ID>' -Apply -ApprovalFile '.\local\approvals\<NEW-PLAN-ID>.apply.json' -Json
+```
+
+6. Confirm Admin online, then read back the action:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback '<NEW-PLAN-ID>' -Json
+```
+
+7. Confirm Admin online, then discover the applied structure:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+```
+
+8. Confirm Admin online, then approve rollback:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId '<NEW-PLAN-ID>' -Rollback
+```
+
+9. Confirm Admin online, then roll back within 15 minutes of the approval:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback '<NEW-PLAN-ID>' -Apply -ApprovalFile '.\local\approvals\<NEW-PLAN-ID>.rollback.json' -Json
+```
+
+10. Confirm Admin online, then discover the final structure:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+```
+
+11. Stop the transcript after the final command, or after a stop:
+
+```powershell
+Stop-Transcript
+```
+
+Expected live results: check succeeds; the plan has five creates; apply succeeds with a complete journal; readback matches the enabled notification, subject, message and recipient; applied discovery has one workflow; rollback removes the workflow before the group; final discovery has counts `18/7/95/7/0`, zero unresolved links and zero unavailable reads. Report the exact discovery counts and metadata versions. The server's acceptance or refusal of the notification remains the main live question. If it refuses, record the exact error code and text; do not change the blueprint to retry.
+
+#### Step 15a3: notification apply path
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Authorization | PASS | Harry directed use of the existing Step 15a D52 scope without a PRD edit, resolving the earlier authorization pause. |
+| 2 | Pre-fix reproduction | PASS | Confirmed: before the fix, the offline real-apply regression returned `E_PLAN_STALE`: `Notification plan for state 'ZZ_SPIKE_WF_Notification/ZZ_SPIKE_Draft' does not match the blueprint.` A second check reconstructed the old resolver in memory and reproduced the same error through the production planner main block and apply loop. The fake store contained only the group and workflow shell. |
+| 3 | Production conversion and fake cycle | PASS | Confirmed: the production planner main block used the repository blueprint, an isolated output folder, and fake vault inventory; the stored plan and blueprint were loaded with production loaders. The production apply and rollback loops completed against fake operations. Both states read back as matches; the fake notification matched its fields; rollback removed the workflow before the group and both fake states disappeared. The test uses an in-memory fake journal, not a live journal. |
+| 4 | Null and mismatch cases | PASS | Confirmed: missing, empty, null and null-element Draft actions resolve to no action. A wrong subject and a planned notification without a blueprint action return `E_PLAN_STALE`. The serialized fake journal passes the real narrow rollback-scope check. |
+| 5 | Planner text display | PASS | Confirmed: the production text display prints one notification line for the Ready state and no blank notification lines for the other plan items. |
+| 6 | ASCII checks | PASS | Confirmed: `pwsh -NoProfile -File .\scripts\check-ascii.ps1` passed after each of the six `.ps1` edits. |
+| 7 | Gate 1 | PASS | Confirmed: `d58-step15a-gate-3` completed; checker 22/22 and planner 20/20 identical to `wp0-run-2`, zero differences; 11 Step 15a3 checks passed. |
+| 8 | Gate 2 | PASS | Confirmed: `d58-step15a-gate-4` completed; checker 22/22 and planner 20/20 identical to `wp0-run-2`, zero differences; 11 Step 15a3 checks passed. |
+| 9 | Live server behavior | NOT RUN | No vault or server connection was made in this offline step. |
+
+#### Changes made
+
+- `scripts\bridge-apply.ps1`: filter null elements from blueprint and planned action lists before counting. Return no action only when both lists are empty. Continue to refuse count, type, subject, message and recipient mismatches. Apply the same null filtering to the state readback's expected actions and use the filtered action for field comparisons.
+- `scripts\bridge-plan.ps1`: filter null notification actions in text output instead of printing blank notification lines for plan items without the optional field.
+- `scripts\spikes\test-d58-step15a3.ps1`: add the isolated production-planner and production-apply regression, pre-fix reconstruction, null and mismatch cases, notification readback, and fake rollback. `scripts\spikes\run-gate.ps1` now includes this test in the Step 15a gate.
+- The Step 15a2 tests covered the converted scope fixture and the Ready-state notification resolver, but did not run the real apply loop on the omitted Draft action followed by Ready using a production-planner stored plan.
+- Commands run: `pwsh -NoProfile -File .\scripts\spikes\test-d58-step15a3.ps1 -ReproduceBeforeFix`, `pwsh -NoProfile -File .\scripts\spikes\test-d58-step15a3.ps1`, and twice `pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step15a`, in addition to the ASCII checks. The initial pre-fix test failed with the expected error; the post-fix checks passed.
+- No PRD, architecture file, or live journal was edited. No commit, push or staging was performed. No contents of `local\` were copied into this report.
+
+#### Reflection results
+
+No COM member was added or used in this offline step. The tests replace vault-facing operations with fakes.
+
+| Step 15a path checked | Result |
+|---|---|
+| `bridge-check.ps1` state actions and recipients | Confirmed: absent actions are skipped; a present action list and its required nonempty recipient array are validated before planning. |
+| `bridge-plan.ps1` notification text output | Confirmed: the optional missing list produced blank lines; fixed and tested. |
+| `bridge-plan.ps1` fingerprint and notification planning | Confirmed: fingerprinting checks field presence; notification planning checks action-field presence and receives schema-validated action and recipient arrays. The generated plan stores the notification list as an array. |
+| `bridge-apply.ps1` composite plan and journal scopes | Confirmed: missing or invalid required recipient data cannot pass the remaining type, name and ID checks. The blueprint group member list is required by schema. |
+| `bridge-apply.ps1` notification setter and recipient resolution | Confirmed: the setter receives the resolved action; recipients are required by the blueprint schema and checked against the plan and resolved identity. The optional action-list count in the resolver was fixed. |
+| `bridge-apply.ps1` state readback | Confirmed: the optional expected-action count had the same missing-field trap; fixed and exercised for both states in the fake apply. |
+
+#### Blockers
+
+None for the offline fix. The separately handled partial earlier apply must be resolved and the baseline checked before a new live cycle.
+
+#### Not verified
+
+The current vault state, the separate handling of the earlier partial apply, live approval, apply, notification readback, discovery and rollback were not checked. The fake adapter cannot establish whether the M-Files server accepts, drops or refuses the notification. Harry reported that the earlier failure occurred before the server saw the notification action.
+
+#### Needs approval
+
+Harry must confirm M-Files Admin is online before each vault-bound command, review the new plan, and provide separate typed single-use apply and rollback approvals. The live commands above were not run by the assistant.
+
+### Report: Step 15a3 pre-live check, 2026-11-19 21:20 -05:00
+
+#### Harry action needed
+
+Step 15a3 live cycle: confirm M-Files Admin is online, then run Harry's single-line transcript command (check, plan, approve, apply, readback, discover) in a PowerShell 7 window at the repository root. At the approval prompt, type `testVault`. Do not roll back. Paste back: the plan ID, the apply `ok` and `errors`, the readback lines for `ZZ_SPIKE_Ready`, and the discovery counts.
+
+#### Changes made
+
+None. No code changes were made, because the state-notification defect is already fixed.
+
+#### Reflection results
+
+No new COM member was used.
+
+#### Results
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Cause of the last apply failure | Confirmed | Plan `33ec67e6` failed with `E_PLAN_STALE` on `ZZ_SPIKE_Draft`. The Draft state has no `actions` field. This defect was fixed offline in the 20:59 Step 15a3 report. |
+| 2 | Vault after that failure | Confirmed from the logs | The rollback of `33ec67e6` returned `ok: true` and removed the workflow before the group. Counts matched the journal before the apply. Discovery returned workflows 0, unresolved 0 and unavailable 0. |
+| 3 | Offline regression rerun | PASS | Confirmed: `test-d58-step15a3.ps1` passed 11 of 11 checks. Draft has no notification. Ready has exactly one notification. A wrong subject is refused. Rollback removes the workflow before the group. |
+| 4 | Harry's one-line command | Confirmed offline | The `-Json` plan contains `planId` and `summary.create` (the earlier plan had 5). The approval file path `local\approvals\<id>.apply.json` matches. The `-Readback`, `-Apply`, `-ApprovalFile` and `-VaultName` parameters exist. |
+
+#### Blockers
+
+None offline. Running the live cycle requires Harry's typed approval and confirmation that Admin is online.
+
+#### Not verified
+
+It is not verified whether the M-Files server accepts, drops or refuses the notification action. Live readback and discovery after the apply are also not verified.
+
+#### Needs approval
+
+Harry must confirm that Admin is online and give the apply approval.
+
+### Report: Step 15a3 live cycle, paused at approval, 2026-11-19 21:12 -05:00
+
+#### Harry action needed
+
+Step 15a3: confirm whether the workflow `test` (ID 112) is yours and can stay. If it can, type `testVault` in the `step15a3 live` terminal tab, not in chat, within 15 minutes of the prompt. If the prompt has expired, rerun `& .\local\run-step15a3-live.ps1`.
+
+#### Results
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Check | PASS | `ok: true`, no errors. |
+| 2 | Plan | PASS | `fcd25026-6ba8-4079-9d9e-58bc073b901e`, `ok: True`, 5 creates. |
+| 3 | Baseline before apply | DEVIATION | Approval shows workflows=1 at metadata version 540. After the last rollback, the count was 0 at version 539. Read-only discovery (`430929a2`) shows workflow `test`, ID 112, with 0 states and 0 transitions. It is not in any bridge journal. |
+| 4 | Approval, apply, readback, discovery | NOT RUN | The prompt is waiting. `testVault` was typed in chat, not in the terminal. |
+
+#### Not verified
+
+The origin of workflow `test` is not verified. Server acceptance of the notification action is not verified.
+
+#### Needs approval
+
+Harry must confirm that the workflow `test` can stay, then give the typed apply approval.
+
+Update 21:15: Harry confirmed that he created the workflow `test` (ID 112) by hand. It is accepted as part of the baseline. The new baseline counts are `18/7/95/7/1`, and rollback is expected to return to workflows=1. The approval prompt is still waiting in the terminal.
+
+Update 21:20: Harry deleted the workflow `test` by hand in M-Files Admin. Pending plan `fcd25026` was cancelled at its prompt before approval and was never approved. A new plan, `5fa58242-a156-4b42-b3b1-5a12b4309f6b`, returned `ok: True` with 5 creates. The baseline is back to `18/7/95/7/0` at metadata version 541. It is waiting for Harry's typed apply approval in the terminal.
+
+### Report: Step 15a3 live apply failure and fix, 2026-11-19 21:25 -05:00
+
+#### Harry action needed
+
+Step 15a3 rollback: in the terminal tab `step15a3 rollback`, type `testVault` at the rollback approval prompt (not in chat). The script runs `local\run-step15a3-rollback.ps1`: dry run, approval, rollback, then discovery.
+
+#### Results
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Apply of plan `5fa58242` | FAIL, partial | Created group 104, workflow 113, Draft 131 and Ready 132. The transition was not created. Errors: `E_API` "cannot call a method on a null-valued expression", then `E_READBACK` on Ready ("send-notification action is disabled"). The journal status is `failed`. |
+| 2 | Root cause | Confirmed offline | `New-WorkflowNotificationComObject` returned the new COM object from a function. `UserOrUserGroupIDsClass` implements `IEnumerable`, so PowerShell unrolled the empty collection to `$null`, and `$recipients.Add(...)` failed before `UpdateWorkflowAdmin`. The server never received the notification. Reproduced: plain `return` gives `$null`; unary-comma return gives `UserOrUserGroupIDsClass`. |
+| 3 | Fix | PASS | `bridge-apply.ps1`: the factory now returns with a unary comma. `Write-Output -NoEnumerate` was tried and rejected, because in PowerShell 7 it wraps the object in a `List`, so `Subject` is not found. |
+| 4 | Offline regression | PASS | `test-d58-step15a3.ps1` passed 13 of 13. Two new checks use the real Interop COM objects: the factory returns a non-null recipient collection, and the real setter builds Subject and one group recipient (ID 104) and calls `UpdateWorkflowAdmin` once on a fake vault. |
+| 5 | Gate | PASS | `run-gate.ps1 -Package d58-step15a` completed. |
+| 6 | Rollback dry run | PASS | `ok: true`. It would remove workflow 113 (states 131 and 132 go with it), then group 104. `W_COUNTS_DIFFER workflows +1` is expected before removal. |
+
+#### Reflection results
+
+Confirmed against `Interop.MFilesAPI.dll`: `ActionSendNotificationClass` has `Subject`, `Message`, `Recipients` and `RecipientsEx`; `UserOrUserGroupIDClass` has `UserOrGroupType` and `UserOrGroupID`; `UserOrUserGroupIDsClass` is `IEnumerable`.
+
+#### Changes made
+
+- `scripts/bridge-apply.ps1`: the COM factory returns with a unary comma.
+- `scripts/spikes/test-d58-step15a3.ps1`: two real-COM regression checks were added.
+- `local/run-step15a3-rollback.ps1` was added (git-ignored helper).
+
+#### Not verified
+
+Whether the M-Files server accepts the notification action is still not verified, because the failure happened before the write. Rollback and the final counts are not verified until Harry approves the rollback.
+
+#### Next
+
+After the rollback reaches baseline `18/7/95/7/0`, rerun `& .\local\run-step15a3-live.ps1` for a new plan and approval.
+
+Update 21:30: The rollback of `5fa58242` returned `ok: true`. It removed workflow 113 (states 131 and 132 went with it) and group 104. The counts check matched the journal. Metadata version is 545. Discovery `c92a038b`: workflows 0, userGroups 3, unresolved 0, unavailable 0. The baseline is back to `18/7/95/7/0`. Next: a fresh live cycle with `local\run-step15a3-live.ps1`.
+
+### Report: Step 15a3 live cycle, apply PASS, 2026-11-19 21:35 -05:00
+
+#### Harry action needed
+
+Step 15a3 rollback: optional first, inspect `ZZ_SPIKE_Ready` > Actions > Send notification in M-Files Admin. Then run `& .\local\run-step15a3-rollback.ps1` (now set to plan `ba95832e`) and type `testVault` at the rollback prompt.
+
+#### Results
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Check | PASS | `ok: true`, no errors. |
+| 2 | Plan | PASS | `ba95832e-778d-4ee6-adc7-d12aea0e9e79`, `ok: True`, 5 creates, metadata version 545. |
+| 3 | Apply | PASS | `ok: true`, no errors or warnings. Created group 105, workflow 114, Draft 133, Ready 134 and transition 29. Workflows went from 0 to 1. Metadata version went from 545 to 550. |
+| 4 | Server acceptance of the notification | PASS | Confirmed: `UpdateWorkflowAdmin` accepted the send-notification definition. Ready readback is `match`, so the action is enabled and the subject, message and group recipient (105) equal the journal. |
+| 5 | Separate readback | PASS | All 5 items `match`. The journal status is `complete`. |
+| 6 | Discovery after apply | PASS | `7c8ce0b1`: counts 11/7/95/7, workflows 1, userGroups 4, unresolved 0, unavailable 0. Nodes went from 127 to 132 and links from 196 to 201. |
+| 7 | Rollback and final discovery | NOT RUN | Waiting for Harry. |
+
+#### Not verified
+
+Notification delivery is not verified. It was not a required result, and the group has no members. The rollback order and the final baseline for this plan are also not verified.
+
+#### Needs approval
+
+The rollback approval for plan `ba95832e`.
+
+### Report: Config control Phase 1, NVS read-only probe (P1-1), 2026-11-19 21:27 -05:00
+
+Step: `docs/programmatic_Config_controlScoping.md` Phase 1, step 1 (P1-1, storage probe). Read-only. No vault write. Harry confirmed M-Files Admin online before the run (Hard rule 13).
+
+#### Harry action needed
+
+NONE for this step. The next probe needs a choice (see Needs approval).
+
+#### Changes made
+
+- Ran `pwsh -File .\scripts\spikes\probe-config-nvs-readonly.ps1 -InteropDll .\IngestionPropertiesMfiles\Interop.MFilesAPI.dll` against `testVault` `{A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2}` (localhost:2266, logged-on Windows user).
+- Output: `local\discovery\config-nvs-20261119-212654\config-nvs-readonly.json`. It is git-ignored. 6518 bytes. SHA-256 `60A7719C3810105ACEF8580BF81CA3BD5E63D5ECB9B3ED8931867237979E345C`. Run time under 1 second (02:26:54Z to 02:26:55Z).
+- No repository file changed except this report. The script was not edited.
+
+#### Reflection results
+
+Checked offline against `Interop.MFilesAPI.dll` before the run. All present:
+
+| Member | Signature |
+|---|---|
+| `IVault.NamedValueStorageOperations` | property, `VaultNamedValueStorageOperations` |
+| `IVaultNamedValueStorageOperations.GetNamedValues` | `(MFNamedValueType, String) -> NamedValues` |
+| `INamedValues.Names` / `Value[String]` | `Strings` / `Object` |
+| `IMFilesServerApplication.ConnectAdministrative` | 9 args; arg 2 `MFAuthType` 1 = `MFAuthTypeLoggedOnWindowsUser` |
+| `IMFilesServerApplication.LogInToVaultAdministrative` | `(String) -> Vault` |
+| `MFNamedValueType` | 3 ConfigurationValue, 4 UserDefinedValue, 5 RegistryValue, 6 FolderConfiguration, 7 AdminConfiguration, 8 SystemAdminConfiguration, 9 PrivateUserDefinedValue |
+
+The live NVS operations object lists 4 methods: `GetNamedValues`, `RemoveNamedValues`, `SetNamedValues`, `SetNamedValuesIfUnmodified`. Only `GetNamedValues` was called.
+
+#### Results
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Target guard | PASS | GUID matched testVault; run proceeded. |
+| 2 | Enum read from DLL | PASS | 7 values. |
+| 3 | Candidate pairs (4 namespaces x 7 types) | PASS | 28 tried, 0 errors, 27 empty. |
+| 4 | Hits | 1 | Type 3 (`MFConfigurationValue`), namespace `M-Files.Configuration.Domains`: 2 keys, both 32-hex GUID-like names, value lengths 227 and 226 characters. |
+| 5 | Metadata Card Configuration located | NOT FOUND | None of the 4 namespaces probed (`Domains`, `SavedConfigurations`, `ConnectorDomains`, `ProviderDomains`) holds keys under any type except the one hit above. |
+
+#### Findings
+
+- `M-Files.Configuration.Domains` under type 3 is the only populated candidate. Two short entries (~226 chars) keyed by GUID fit a domain descriptor (a pointer to where a configuration domain is stored), not a configuration payload. This is an inference. The values were not read into the report.
+- `SavedConfigurations` is empty under all 7 types on testVault. Either no saved configuration exists in these namespaces, or the Metadata Card configuration is stored under a namespace not yet probed.
+- Scoping Open Question 3 (which namespace holds Metadata Card Configuration) remains open. Level 1 (location identified) is not yet achieved.
+
+#### Blockers
+
+None. The next probe needs the namespace names that the two `Domains` entries point to.
+
+#### Not verified
+
+- That the two `Domains` entries are domain descriptors, and what they reference.
+- Whether Metadata Card Configuration is stored in NVS at all on this M-Files version.
+- Read side effects (scoping Open Question 5): not measured. No metadata version was captured before or after.
+
+#### Needs approval
+
+A follow-up read-only probe that parses the two `M-Files.Configuration.Domains` values and records only their structure (JSON key names and any namespace or domain identifiers), then probes those namespaces with the same names-and-lengths rule. This reads value content in memory, which the current probe avoids. Harry decides whether that is acceptable.
+
+### Report: Step 15a3 live cycle complete, 2026-11-19 21:40 -05:00
+
+#### Harry action needed
+
+NONE. Optional: tick Step 15a3 in `docs/PHASES-CHECKLIST.md` and ask for a commit of the fix.
+
+#### Results
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Rollback of `ba95832e` | PASS | `ok: true`. It removed workflow 114 and then group 105. Transition 29 and states 133 and 134 went with the workflow (`journalChildren 3, stillFound 0`). The counts check matched the journal. Metadata version went from 550 to 551. |
+| 2 | Final discovery | PASS | `4eab9228`: valueLists 11, objectTypes 7, properties 95, classes 7, workflows 0, userGroups 3, namedACLs 4, unavailable 0, unresolved 0, nodes 127, links 196. These equal the pre-cycle discovery. The admin baseline `18/7/95/7/0` is restored. |
+
+#### Step 15a3 summary
+
+Live cycle PASS: check, plan, apply, notification acceptance and readback, discovery, rollback (workflow before group), and final discovery at baseline. Plan `5fa58242` found the COM-collection unrolling defect. It was fixed in `bridge-apply.ps1` and is covered by two real-COM checks in `test-d58-step15a3.ps1` (13/13), and the gate passes.
+
+#### Not verified
+
+Notification delivery to recipients is not verified (out of scope).
+
+#### Changes made
+
+None in this update. The earlier changes (the `bridge-apply.ps1` fix and the test additions) are uncommitted.
+
+### Report: Config control Phase 1, NVS Domains follow-up probe (P1-1), 2026-11-19 21:40 -05:00
+
+Step: `docs/programmatic_Config_controlScoping.md` Phase 1, step 1 (P1-1), follow-up named under "Needs approval" in the 21:27 report. Harry approved it ("go ahead") and confirmed M-Files Admin online before the run (Hard rule 13). Read-only. No vault write.
+
+#### Harry action needed
+
+NONE for this step. The next probe needs a choice (see Needs approval).
+
+#### Changes made
+
+- New script `scripts/spikes/probe-config-nvs-domains-readonly.ps1`. It reads every key under `M-Files.Configuration.Domains` (type `MFConfigurationValue`), parses each value as JSON in memory, records only key paths, value types and safe identifier strings (secret-like key names are never recorded), then probes each namespace-like string under all 7 `MFNamedValueType` values (key names and value lengths only). Only `GetNamedValues` is called. testVault GUID guard as in the first probe. `scripts/check-ascii.ps1`: OK.
+- Script fix during the step: the first run (21:36) recorded `Argument types do not match` for both entries. Cause: PowerShell fails on `$dict.member = @($genericList)`. Reproduced offline and replaced with `$list.ToArray()`. The second run (21:37) failed on the same pattern in the new error branch and left an empty folder. The third run (21:38) is the valid result.
+- Runs: `pwsh -File .\scripts\spikes\probe-config-nvs-domains-readonly.ps1 -InteropDll .\IngestionPropertiesMfiles\Interop.MFilesAPI.dll` against testVault `{A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2}`, localhost:2266.
+- Valid output: `local\discovery\config-nvs-domains-20261119-213801\config-nvs-domains-readonly.json`, git-ignored, 5500 bytes, SHA-256 `DB12E05FA1BE93886446B36EEF9894EE93CD69EA19794657940327814EA16DFD`, 02:38:01Z to 02:38:02Z. Superseded folders `config-nvs-domains-20261119-213616` (partial) and `config-nvs-domains-20261119-213719` (empty) remain.
+
+#### Reflection results
+
+Same members as the 21:27 probe (`NamedValueStorageOperations`, `GetNamedValues`, `INamedValues.Names`, `Value`, `MFNamedValueType.MFConfigurationValue`, `ConnectAdministrative`, `LogInToVaultAdministrative`). No new COM member used.
+
+#### Results
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Target guard | PASS | GUID matched testVault. |
+| 2 | Domains entries parsed | PASS | 2 of 2 parsed as JSON. |
+| 3 | Entry `83a85258...` shape | Descriptor | `sourceType` = `VaultExtensionMethod`; `source.read.method` = `ConsultingPropertyCalculator.MFEventHandlerVaultExtensionMethod`; `source.read.params` = [`AdminConfigurationRequest`, own key, `GetDomain`]. |
+| 4 | Entry `cfe27549...` shape | Descriptor | Same shape; method `Docned.SQL.VaultApplication.MFEventHandlerVaultExtensionMethod`. |
+| 5 | Derived namespaces probed (2 x 7 types) | 0 hits | 14 pairs, 0 errors, 0 keys. |
+| 6 | Metadata Card Configuration located | NOT FOUND | Neither domain refers to Metadata Card. |
+
+#### Findings
+
+- `M-Files.Configuration.Domains` is a registry of configuration domains served by vault applications. Each entry tells the Admin tool to call a vault extension method (`AdminConfigurationRequest` / `GetDomain`) on the owning application. The two entries belong to the ConsultingPropertyCalculator and Docned.SQL vault applications. They are not NVS namespaces, so the 0-hit result for the derived names is expected (Confirmed by run).
+- Metadata Card Configuration is not one of these domains on testVault. It is a built-in server configuration, not a vault-application domain. Inference, not verified.
+- Scoping Open Question 3 is still open. Level 1 (location identified) is not achieved.
+
+#### Blockers
+
+No NVS call lists namespaces, so the Metadata Card namespace cannot be found by enumeration. It must come from a name source.
+
+#### Not verified
+
+- Where the built-in Metadata Card Configuration is stored, and whether it is in NVS at all.
+- Read side effects (scoping Open Question 5): not measured.
+- The F1 vault-application pattern (type 8, `{App}.VaultApplication`, key `configuration`) was not probed for these two applications. It is out of Phase 1 scope (not Metadata Card).
+
+#### Needs approval
+
+Choose the next name source for the Metadata Card namespace (read-only in all cases):
+1. Recommended: offline reflection of the M-Files server and Admin assemblies installed on this machine (for example `MFServer` / `MFAdmin` .NET DLLs) for strings containing `MetadataCard` or `M-Files.Configuration.`. No vault connection.
+2. Harry reads the Admin UI Metadata Card configuration node and reports any namespace or domain name it shows.
+3. Probe a short list of guessed namespaces with the same names-and-lengths rule. Not recommended: CLAUDE.md forbids guessing names, and a miss proves nothing.
+
+### Report: Step 15a3 close-out, Admin visual check, 2026-11-19 21:41 -05:00
+
+#### Harry action needed
+
+Step 15a3: confirm the proposed Level 4 for "State action: send notification" in the `docs/stepsTodemo.md` coverage tracker, and tick Step 15a3 in `docs/PHASES-CHECKLIST.md` if it is listed there. Do not rerun the step15a3 live command: the cycle is complete and a rerun would create the workflow and group again and need a new rollback.
+
+#### Results
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Notification visible in M-Files Admin | PASS, reported by Harry | Harry reports the notification shows on the state properties of `ZZ_SPIKE_Ready` (plan `ba95832e`, before the rollback). This agrees with the readback `match` in the 21:35 report. |
+| 2 | Live cycle | PASS | 21:35 and 21:40 reports: apply 5 of 5, readback 5 of 5, rollback workflow before group, final discovery `4eab9228` at baseline 18/7/95/7/0. |
+| 3 | Tracker | Updated | Notifications split from "Assignments, parallel review" into its own row, Level 4 proposed, Harry to confirm. |
+
+#### Changes made
+
+- `docs/stepsTodemo.md`: coverage tracker row for the state notification action added; "Assignments, parallel review" row kept at 0.
+- No script, blueprint, journal, PRD or architecture file changed. No vault connection. No commit, push or staging.
+
+#### Reflection results
+
+No COM member used in this update.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+- Notification delivery to recipients (the group has no members; out of scope).
+- The Admin visual check was performed by Harry, not by the assistant.
+- `docs/ACME-FEATURES-DESIGN.md` Notifications row (line 846) still says "No live test". Not changed in this update.
+
+#### Needs approval
+
+Harry confirms Level 4 for the state notification action.
+
+### Report: Step 15a3 close-out (tests, tracker, commit), 2026-11-19 21:45 -05:00
+
+#### Harry action needed
+
+NONE. Optional: decide whether to test notification delivery (see Needs approval).
+
+#### Results
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | D58 offline tests | PASS | Confirmed: 13b3 10, 14c 4, 15a 26, 15a3 13, 16a 51 and 16b2 15 checks, all exit 0. |
+| 2 | Full regression gate | PASS | Confirmed: `run-gate.ps1 -Package d58-step16b2` exit 0. Checker 22/22 and planner 20/20 are identical to baseline, with 0 differences. |
+| 3 | ASCII check | PASS | `check-ascii.ps1` OK. |
+| 4 | Capability table | Confirmed | Notification Configuration Level 4 is supported by plan `ba95832e` (apply, server acceptance, readback 5/5, rollback, final discovery at baseline) on M-Files 26.10 and testVault. Scope: one action on one state, one group recipient. Notification Delivery Not Tested is correct: no object entered the state, the group had no members, and server e-mail was not checked. |
+| 5 | Tracker `docs/stepsTodemo.md` | Updated | The row added by another editor during this step ("State action: send notification...") is now set to Level 4, confirmed by Harry's table. A new row records "Notification delivery: Not tested". The demo-scope row "AP workflow: notifications" is updated. The old combined row is now "Assignments, parallel review". |
+
+#### Not verified
+
+Notification delivery is not verified. Testing it needs: a class bound to the workflow, a test object moved into `ZZ_SPIKE_Ready`, a recipient user with a mailbox in the group, and SMTP configured on the M-Files server. Object creation is content, not structure, and no PRD step covers it.
+
+#### Needs approval
+
+Whether to test delivery: (a) manual check by Harry in testVault, or (b) a scoped spike that needs a PRD D52 extension.
