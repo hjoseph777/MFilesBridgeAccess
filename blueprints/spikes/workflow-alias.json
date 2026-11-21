@@ -4,9 +4,9 @@
     "vaultName": "testVault"
   },
   "approval": {
-    "design": false,
-    "approvedBy": null,
-    "date": null
+    "design": true,
+    "approvedBy": "Harry",
+    "date": "2026-11-21"
   },
   "valueLists": [],
   "objectTypes": [],

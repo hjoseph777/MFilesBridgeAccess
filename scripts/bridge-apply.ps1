@@ -635,8 +635,8 @@ function Test-ImplicitClassScope($Plan, $Blueprint) {
 # send-notification action. Automatic transitions, criteria and triggers remain outside scope.
 function Test-WorkflowScope($Plan, $Blueprint) {
     $allowed = @{
-        workflow = @('name', 'mode', 'states', 'transitions', 'entryTransition', 'source', 'evidence')
-        state = @('id', 'name', 'mode', 'x', 'y', 'source', 'evidence', 'actions')
+        workflow = @('name', 'alias', 'mode', 'states', 'transitions', 'entryTransition', 'source', 'evidence')
+        state = @('id', 'name', 'alias', 'mode', 'x', 'y', 'source', 'evidence', 'actions')
         transition = @('from', 'to', 'name', 'mode', 'source', 'evidence', 'automatic')
     }
     foreach ($workflow in @($Blueprint.workflows)) {

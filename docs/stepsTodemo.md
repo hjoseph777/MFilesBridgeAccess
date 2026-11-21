@@ -1149,3 +1149,11 @@ Status check at this entry: `PROGRESS.md` has no report newer than the Step 13b3
 - SQL Query Vault Application: Plan, Apply, Readback, Rollback and delayed Readback passed on testVault. The rollback restored `{}` byte for byte. The add-in status went from Undefined to Error with the disabled, unbound entry, and back to Undefined after the rollback.
 - Metadata Card group `ZZ_SPIKE_SQL_PG` (with header Title): same full cycle passed.
 - Harry decides the capability level. Open: workflow binding needs workflow and state aliases in the bridge.
+
+## Status update (Claude, 2026-11-21 14:11, read from the clock): workflow and state aliases proven; SQL entry bound by alias
+
+- Bridge workflow and state aliases: Plan, Apply, Readback, Rollback and delayed Readback passed on testVault (plan `1338e2fc-...`). Aliases `WF.ZZ_SPIKE_WF_SQL`, `WFS.ZZ_SPIKE_WF_SQL.Draft` and `WFS.ZZ_SPIKE_WF_SQL.Done` were set at creation, read back, and resolved through the vault alias lookups. Transition aliases are not in scope.
+- SQL Query Vault Application (D64): an entry bound by alias to that workflow and state passed Plan, Apply, Readback, Rollback and delayed Readback (`sqlapp-20261121-140143`). The 13:07 open point (binding needs aliases) is closed.
+- Still open: the add-in reports status `Error` while an entry exists, with or without the binding. The cause is not verified; the Admin error text was not captured.
+- testVault is back to the start state: workflows 0, SQL add-in configuration `{}`, status `Undefined`.
+- Harry decides the capability level (Master Prompt A11 not changed).

@@ -99,7 +99,11 @@ the current vault state. A successful verification does not approve the
 design or plan. A later apply command must refuse an unapproved design or
 plan, and a plan with refused items.
 
-Workflows, states, transitions, and values have no blueprint alias. Items in
+Workflows and states may have an optional `alias` (for example
+`WF.<Workflow>` and `WFS.<Workflow>.<State>`), so an add-in can bind to them
+by alias. A state alias must be unique across all workflows, and the plan
+refuses a new state whose alias already exists in the vault (`E_DUPLICATE`).
+Transitions and values have no blueprint alias. Items in
 `reuse` mode without an alias are matched by name only; other items are also
 checked for name-as-alias collisions where aliases exist.
 Names are matched after trimming and ignoring case; a case-only difference
@@ -281,12 +285,15 @@ any write:
 
 - `automatic: true` on a transition, and any other transition field
   (criteria, triggers, notifications, description, condition);
-- workflow or state fields beyond `name`, `mode`, `states`, `transitions`,
-  `id`, `x`, `y`, `source` and `evidence`;
+- workflow fields beyond `name`, `alias`, `mode`, `states`, `transitions`,
+  `entryTransition`, `source` and `evidence`;
+- state fields beyond `id`, `name`, `alias`, `mode`, `x`, `y`, `source`,
+  `evidence` and `actions`;
 - a state or transition create whose workflow is not created in the same plan.
 
 State `x` and `y` are accepted but not written (layout is out of scope).
-Workflows, states and transitions get no alias.
+A workflow or state `alias` is written at creation and checked by readback.
+Transitions get no alias.
 
 ## Class apply scope (step 8d)
 

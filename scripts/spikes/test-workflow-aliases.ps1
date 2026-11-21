@@ -33,7 +33,7 @@ $planPath = Join-Path $repoRoot 'scripts\bridge-plan.ps1'
 $applyPath = Join-Path $repoRoot 'scripts\bridge-apply.ps1'
 $functions = @(Import-ProductionFunctions $planPath @('Get-WorkflowDetail', 'Get-VaultStateAliases', 'Test-StateAliasConflict')) +
     @(Import-ProductionFunctions $applyPath @('New-BridgeError', 'Get-Aliases', 'Get-EntryAlias', 'Get-StateNotificationSnapshot',
-        'Get-WorkflowSnapshot', 'Invoke-Create', 'Test-AliasReadback', 'Test-WorkflowReadback'))
+        'Get-WorkflowSnapshot', 'Invoke-Create', 'Test-AliasReadback', 'Test-WorkflowReadback', 'Test-WorkflowScope'))
 foreach ($f in $functions) { . $f }
 
 $script:result = [ordered]@{ errors = [System.Collections.Generic.List[object]]::new() }
@@ -108,6 +108,21 @@ Assert-Test 'planner does not apply the create-only check to reuse' ($d3.item.ac
 $d4 = New-Decision 'create' ''
 Test-StateAliasConflict $d4 $vaultStates
 Assert-Test 'planner ignores a state without alias' ($d4.item.action -ceq 'create' -and $script:result.errors.Count -eq 1)
+
+# ---------- Apply: 8c scope guard accepts alias on workflow and state ----------
+$scopeBlueprint = ConvertFrom-Json $fixtureRaw -AsHashtable
+$scopePlan = [pscustomobject]@{ items = @(
+    [pscustomobject]@{ kind = 'workflow'; key = 'ZZ_SPIKE_WF_SQL'; action = 'create' },
+    [pscustomobject]@{ kind = 'state'; key = 'ZZ_SPIKE_WF_SQL/ZZ_SPIKE_Draft'; action = 'create' },
+    [pscustomobject]@{ kind = 'state'; key = 'ZZ_SPIKE_WF_SQL/ZZ_SPIKE_Done'; action = 'create' }) }
+$script:result.errors.Clear()
+Test-WorkflowScope $scopePlan $scopeBlueprint
+Assert-Test 'apply scope guard accepts alias on workflow and states' ($script:result.errors.Count -eq 0)
+$scopeBlueprint.workflows[0].states[0].unknownField = 'x'
+$script:result.errors.Clear()
+Test-WorkflowScope $scopePlan $scopeBlueprint
+Assert-Test 'apply scope guard still refuses an unknown state field (E_UNSUPPORTED)' (@($script:result.errors | Where-Object { $_.code -ceq 'E_UNSUPPORTED' }).Count -eq 1)
+$script:result.errors.Clear()
 
 # ---------- Apply: alias set at creation (real COM admin objects, fake vault) ----------
 $script:captured = @{}

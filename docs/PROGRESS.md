@@ -20101,3 +20101,378 @@ pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback '<NEW-PLAN-ID>' -Appl
 #### Needs approval
 
 - The live cycle above (plan, apply and rollback approvals).
+
+### Report: Bridge workflow and state aliases, live check and plan (Claude), 2026-11-21 13:52 -05:00
+
+Step: live cycle for `blueprints/spikes/workflow-alias.json`, Check and Plan only (dry run). Harry confirmed M-Files Admin online (Hard rule 13). No vault write.
+
+#### Harry action needed
+
+Step 1: approve the design of `blueprints/spikes/workflow-alias.json` (workflow `ZZ_SPIKE_WF_SQL`, alias `WF.ZZ_SPIKE_WF_SQL`; states `ZZ_SPIKE_Draft` and `ZZ_SPIKE_Done`, aliases `WFS.ZZ_SPIKE_WF_SQL.Draft` and `WFS.ZZ_SPIKE_WF_SQL.Done`; no transitions). Answer in chat: yes or no. On yes, Claude sets `approval.design` to true (approvedBy Harry, 2026-11-21), runs a new plan and sends the approve and apply commands.
+
+#### Results (Confirmed)
+
+| Check | Result |
+|---|---|
+| `bridge-check` | `ok: true`; 3 items; no errors; warning `W_DESIGN_NOT_APPROVED` |
+| `bridge-plan` | `ok: true`; plan `190a52a4-1be0-443f-9ce8-5e77408a1a31`; create 3, reuse 0, conflict 0 |
+| Workflow `ZZ_SPIKE_WF_SQL` | create; no name or alias match in testVault |
+| States `ZZ_SPIKE_Draft`, `ZZ_SPIKE_Done` | create; no name or alias match in testVault |
+
+#### Blockers
+
+- The blueprint has `approval.design = false`. `bridge-approve.ps1` (line 106) and `bridge-apply.ps1` (line 545) refuse such a plan (`E_NOT_APPROVED`). Plan `190a52a4-...` cannot be approved and will be superseded by a new plan once the design flag is set.
+
+#### Not verified
+
+- Live alias behaviour on `UpdateWorkflowAdmin` and the `WF.` / `WFS.` alias forms (needs Apply and Readback).
+
+#### Needs approval
+
+- Design approval of `workflow-alias.json` (Step 1 above).
+
+### Report: Bridge workflow and state aliases, design approved and new plan (Claude), 2026-11-21 13:53 -05:00
+
+Step: live cycle for `blueprints/spikes/workflow-alias.json`. Harry approved the design in chat ("Yes, design approved"). Admin online confirmed by Harry. Dry run only; no vault write.
+
+#### Harry action needed
+
+Step 1: in your own PowerShell 7 window at the repository root, approve the plan (type `testVault` at the prompt):
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId '1338e2fc-bfbe-4fb7-b7d0-38e41ca3b2f5'
+```
+
+Step 2: apply (type `testVault` at the prompt):
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId '1338e2fc-bfbe-4fb7-b7d0-38e41ca3b2f5' -Apply -ApprovalFile '.\local\approvals\1338e2fc-bfbe-4fb7-b7d0-38e41ca3b2f5.apply.json' -Json
+```
+
+Step 3: paste back the apply summary line (ok, errors). Claude then runs the Readback.
+
+#### Changes made
+
+- `blueprints/spikes/workflow-alias.json`: `approval` set to `design: true`, `approvedBy: "Harry"`, `date: "2026-11-21"`. No other change.
+
+#### Results (Confirmed)
+
+| Check | Result |
+|---|---|
+| `bridge-check` | `ok: true`; 3 items; no errors; no warnings |
+| `bridge-plan` | `ok: true`; plan `1338e2fc-bfbe-4fb7-b7d0-38e41ca3b2f5`; create 3, reuse 0, conflict 0; fingerprint unchanged from plan `190a52a4-...` |
+| Superseded plan | `190a52a4-1be0-443f-9ce8-5e77408a1a31` (design not approved; do not use) |
+
+#### Not verified
+
+- Live alias behaviour on `UpdateWorkflowAdmin` and the `WF.` / `WFS.` alias forms (Apply and Readback pending).
+
+#### Needs approval
+
+- Plan approval and Apply of `1338e2fc-bfbe-4fb7-b7d0-38e41ca3b2f5` (Steps 1 and 2).
+
+### Report: Bridge workflow and state aliases, apply refused and scope guard fix (Claude), 2026-11-21 14:05 -05:00
+
+Step: live cycle for `blueprints/spikes/workflow-alias.json`, plan `1338e2fc-bfbe-4fb7-b7d0-38e41ca3b2f5`. Harry ran approve and apply at 13:54. Nothing was written to the vault.
+
+#### Harry action needed
+
+Step 1: approve again. Type `testVault` exactly (the previous run received `testValue` and was refused; no approval file was written):
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId '1338e2fc-bfbe-4fb7-b7d0-38e41ca3b2f5'
+```
+
+Step 2: apply within 15 minutes of Step 1 (type `testVault` at the prompt):
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId '1338e2fc-bfbe-4fb7-b7d0-38e41ca3b2f5' -Apply -ApprovalFile '.\local\approvals\1338e2fc-bfbe-4fb7-b7d0-38e41ca3b2f5.apply.json' -Json
+```
+
+Step 3: paste back the apply output. Claude then runs the Readback.
+
+Note: a PSReadLine rendering exception appeared in the console before the approve run (narrow console buffer, width 53). It is a console display bug, not a bridge error. Widening the window avoids it.
+
+#### Harry's 13:54 run (Confirmed from pasted output)
+
+| Command | Result |
+|---|---|
+| `bridge-approve.ps1` | Refused `E_NOT_APPROVED`: typed text did not match `testVault`. No approval file written. Plan still matched the vault (metadata version 573, workflows 0). |
+| `bridge-apply.ps1 -Apply` | Refused before any write (`W_NOTHING_WRITTEN`). Three `E_UNSUPPORTED` errors: field `alias` on the workflow and on both states is outside the 8c scope. |
+
+#### Cause
+
+- `Test-WorkflowScope` in `scripts/bridge-apply.ps1` holds an allow-list of blueprint fields per workflow, state and transition. The 13:33 offline build added `alias` to the schema, checker, planner, `Invoke-Create` and readback, but not to this allow-list. The offline test did not call `Test-WorkflowScope`, so the gap was not caught. The guard ran before the approval-file check, which is why apply refused with scope errors rather than a missing approval.
+
+#### Changes made
+
+- `scripts/bridge-apply.ps1`, `Test-WorkflowScope`: `alias` added to the allowed fields for `workflow` and `state`. Transitions unchanged.
+- `scripts/spikes/test-workflow-aliases.ps1`: imports `Test-WorkflowScope`; two new checks (guard accepts alias on workflow and states; guard still refuses an unknown state field with `E_UNSUPPORTED`).
+
+#### Test results (Confirmed)
+
+| Check | Result |
+|---|---|
+| `test-workflow-aliases.ps1` | 24 checks, 0 failed |
+| `test-d58-step15a.ps1`, `test-d58-step15a3.ps1`, `test-entry-transition.ps1` | pass |
+| `test-apply.ps1` | 15 fail, 4 pass; identical at HEAD `e560981` (run in a temporary worktree): pre-existing, as recorded at 13:33 |
+| `check-ascii.ps1` | OK |
+
+#### Not verified
+
+- Live alias behaviour on `UpdateWorkflowAdmin` and the `WF.` / `WFS.` alias forms (Apply and Readback pending).
+
+#### Needs approval
+
+- Plan approval and Apply of `1338e2fc-bfbe-4fb7-b7d0-38e41ca3b2f5` (Steps 1 and 2). The plan itself is unchanged and needs no new dry run.
+
+### Report: Bridge workflow and state aliases, Apply and Readback (Claude), 2026-11-21 14:02 -05:00
+
+Step: live cycle for `blueprints/spikes/workflow-alias.json`, plan `1338e2fc-bfbe-4fb7-b7d0-38e41ca3b2f5`. Harry approved (typed `testVault`) and ran Apply at 18:59 UTC. Claude ran the Readback and an independent read-only alias read. Admin online confirmed by Harry for this cycle.
+
+#### Harry action needed
+
+Step 1: choose the next part of the cycle: (a) the bound SQL entry under D64 (`blueprints/spikes/config-sqlapp-change-bound.json`: Plan, Apply, Readback, Rollback), then roll back this workflow; or (b) roll back this workflow now. Rollback commands (after the choice):
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId '1338e2fc-bfbe-4fb7-b7d0-38e41ca3b2f5' -Rollback
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback '1338e2fc-bfbe-4fb7-b7d0-38e41ca3b2f5' -Apply -ApprovalFile '.\local\approvals\1338e2fc-bfbe-4fb7-b7d0-38e41ca3b2f5.rollback.json' -Json
+```
+
+#### Results (Confirmed)
+
+| Check | Result |
+|---|---|
+| Apply | `ok: true`; no errors, no warnings; journal `local\applied\1338e2fc-...json` |
+| Created | workflow `ZZ_SPIKE_WF_SQL` (ID 115); states `ZZ_SPIKE_Draft` (135), `ZZ_SPIKE_Done` (136) |
+| Apply readback | 3 of 3 match |
+| Shell observation | 0 states and 0 transitions added automatically by the server |
+| Counts | workflows 0 -> 1; metadata version 573 -> 576; other counts unchanged |
+| Readback 18:59:34 UTC | `ok: true`; 3 of 3 match; journal status complete |
+
+Independent alias read (read-only scratch script, `WorkflowOperations.GetWorkflowsAdmin`, `GetWorkflowIDByAlias`, `GetWorkflowStateIDByAlias`; members confirmed by reflection on `Interop.MFilesAPI.dll`):
+
+| Item | ID | Alias read | Lookup by alias |
+|---|---|---|---|
+| Workflow `ZZ_SPIKE_WF_SQL` | 115 | `WF.ZZ_SPIKE_WF_SQL` | 115 |
+| State `ZZ_SPIKE_Draft` | 135 | `WFS.ZZ_SPIKE_WF_SQL.Draft` | 135 |
+| State `ZZ_SPIKE_Done` | 136 | `WFS.ZZ_SPIKE_WF_SQL.Done` | 136 |
+
+#### Findings
+
+- `UpdateWorkflowAdmin` keeps a state alias set on a new `StateAdmin`. The server accepts the `WF.` and `WFS.` alias forms. Both resolve through the vault alias lookups (closes the two Not verified items of the 13:33 report).
+- An add-in entry can now bind to a bridge-created workflow and state by alias (hard rule 11).
+
+#### Not verified
+
+- Rollback of this plan (pending).
+- Whether the SQL Query Vault Application resolves `MF_WF_SQL` and `State` by these aliases and clears its `Error` status (needs option (a)).
+
+#### Needs approval
+
+- Harry's choice (a) or (b), then the rollback approval.
+
+### Report: D64 bound SQL entry, dry run (Claude), 2026-11-21 14:02 -05:00
+
+Step: D64 SQL Query Vault Application entry bound by alias to the bridge workflow created by plan `1338e2fc-...` (Harry chose option (a)). Dry-run Plan only. Admin online confirmed by Harry for this cycle. No vault write.
+
+#### Harry action needed
+
+Step 1: approve the Apply in chat (D64 per-run approval).
+Step 2: run in your own PowerShell 7 window at the repository root. Keep the Admin Other Applications node closed during the write. Type `testVault` at the prompt.
+
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\spike-config-sqlapp-save.ps1 -Mode Apply -JournalDir .\local\config-journal\sqlapp-20261121-140143
+```
+
+Step 3: paste the console summary (no configuration text). Claude then runs the Readback and `GetStatus`.
+Step 4: in M-Files Admin, open Other Applications > SQL Query Vault Application > Configuration and report any error text for `ZZ_SPIKE_SQL` (field name and message only).
+
+#### Results (Confirmed)
+
+| Check | Result |
+|---|---|
+| Change file | `blueprints/spikes/config-sqlapp-change-bound.json`: entry `ZZ_SPIKE_SQL`, Enabled "2" (False), `MF_WF_SQL` = `WF.ZZ_SPIKE_WF_SQL`, `State` = `WFS.ZZ_SPIKE_WF_SQL.Draft`, one call with Integrated Security and placeholder server and database |
+| Before-image | 2 bytes (`{}`), same as after the 13:07 rollback |
+| Candidate | 728 bytes |
+| WorkflowConfigurations | 0 -> 1 (`ZZ_SPIKE_SQL`) |
+| Add-in Validate | called; returned 2 bytes, not a list (same as the 12:56 plan) |
+| Client check | PASS |
+| Journal | `local\config-journal\sqlapp-20261121-140143` |
+
+#### Not verified
+
+- Whether the add-in resolves the two aliases and reports a status other than `Error` (Apply and `GetStatus` pending).
+
+#### Needs approval
+
+- Apply of `sqlapp-20261121-140143` (D64). Then a separate approval for its Rollback, and after that the workflow Rollback of `1338e2fc-...`.
+
+### Report: D64 bound SQL entry, Apply and Readback (Claude), 2026-11-21 14:08 -05:00
+
+Step: D64 Apply of `sqlapp-20261121-140143` (SQL entry bound by alias to `WF.ZZ_SPIKE_WF_SQL` / `WFS.ZZ_SPIKE_WF_SQL.Draft`). Harry approved in chat and ran Apply at 19:04 UTC with typed `testVault`. Claude ran the Readback and a read-only status read. Admin online confirmed by Harry for this cycle.
+
+#### Harry action needed
+
+Step 1: in M-Files Admin, open Other Applications > SQL Query Vault Application > Configuration. Report the error text shown (field name and message only), or "no error shown".
+Step 2: approve the SQL rollback in chat, then run (type `testVault`):
+
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\spike-config-sqlapp-save.ps1 -Mode Rollback -JournalDir .\local\config-journal\sqlapp-20261121-140143
+```
+
+The workflow rollback of `1338e2fc-...` comes after this, with its own approval.
+
+#### Results (Confirmed)
+
+| Check | Result |
+|---|---|
+| Apply | saveError none; saved 728 bytes (sha256 6AED7EE5...) |
+| Apply readback vs candidate | content-equal (add-in re-serializes; live 350 bytes) |
+| Readback 19:04:44 UTC | vsCandidate content-equal; vsBefore contains-expected (before-image is `{}`) |
+| NVS | no keys before or after (as at 13:00) |
+| `GetStatus` 19:05 UTC | `Error`, label `Error`, description null |
+| `GetDashboard` | version 3.4.4; no error text; task ExecuteSQL Stopped, runs on demand |
+| SaveConfiguration response | 2153 bytes, same size as the unbound 12:58 apply; statusSummary `Error` |
+
+Status read: read-only scratch script (`NamedValueStorageOperations.GetNamedValues`, `ExtensionMethodOperations.ExecuteVaultExtensionMethod` with `GetStatus` and `GetDashboard`; both members already used by `probe-addin-domains-readonly.ps1`).
+
+#### Findings
+
+- The add-in accepts an entry bound by alias to a bridge-created workflow and state, and reads it back with the same content.
+- The `Error` status remains with the binding in place. The 13:00 hypothesis (missing `MF_WF_SQL` and `State`) is not the cause, or not the only cause. Other candidates (Not verified): the placeholder server `ZZ_SPIKE_SERVER` and database `ZZ_SPIKE_DB`, or an add-in rule that reports `Error` for any entry that is not fully valid. The Admin error text is needed.
+
+#### Not verified
+
+- The cause of status `Error` (Step 1).
+- Whether the add-in resolves the aliases at run time (the entry is disabled; no query runs).
+
+#### Needs approval
+
+- Rollback of `sqlapp-20261121-140143`, then Rollback of workflow plan `1338e2fc-bfbe-4fb7-b7d0-38e41ca3b2f5`.
+
+### Report: D64 bound SQL entry, Rollback (Claude), 2026-11-21 14:09 -05:00
+
+Step: D64 Rollback of `sqlapp-20261121-140143`. Harry approved by running the rollback with typed `testVault` at 19:07:55 UTC. Claude ran the delayed Readback and a read-only status read. Admin online confirmed by Harry for this cycle.
+
+#### Harry action needed
+
+Step 1: approve the workflow rollback (plan `1338e2fc-bfbe-4fb7-b7d0-38e41ca3b2f5`), then run these two in order and type `testVault` at each prompt:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId '1338e2fc-bfbe-4fb7-b7d0-38e41ca3b2f5' -Rollback
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback '1338e2fc-bfbe-4fb7-b7d0-38e41ca3b2f5' -Apply -ApprovalFile '.\local\approvals\1338e2fc-bfbe-4fb7-b7d0-38e41ca3b2f5.rollback.json' -Json
+```
+
+Step 2: paste back the rollback output. Claude then runs the delayed Readback.
+
+#### Results (Confirmed)
+
+| Check | Result |
+|---|---|
+| Rollback | saveError none; saved 2 bytes (`{}`); readback bytes-equal |
+| Delayed Readback 19:08:12 UTC | vsBefore bytes-equal; vsCandidate different |
+| NVS | no keys before or after |
+| `GetStatus` | `Undefined` (back to the pre-save value) |
+
+#### Findings
+
+- Second full D64 cycle (Plan, Apply, Readback, Rollback, delayed Readback), this time with the entry bound by alias to a bridge-created workflow and state. SQL Query Vault Application configuration is back to `{}`.
+
+#### Not verified
+
+- The Admin error text for `ZZ_SPIKE_SQL` while it existed (not reported before the rollback). The cause of status `Error` stays open.
+
+#### Needs approval
+
+- Rollback of workflow plan `1338e2fc-bfbe-4fb7-b7d0-38e41ca3b2f5` (Step 1).
+
+### Report: Bridge workflow and state aliases, Rollback and cycle close (Claude), 2026-11-21 14:11 -05:00
+
+Step: Rollback of workflow plan `1338e2fc-bfbe-4fb7-b7d0-38e41ca3b2f5`. Harry approved and ran approve and rollback at 19:10 UTC with typed `testVault`. Claude ran the delayed Readback and a read-only alias lookup. Admin online confirmed by Harry for this cycle.
+
+#### Harry action needed
+
+NONE. Optional: commit the changes of this cycle (Hard rule 8: only on Harry's request).
+
+#### Results (Confirmed)
+
+| Check | Result |
+|---|---|
+| Rollback | `ok: true`; workflow 115 removed; states 135 and 136 removed with their workflow; nothing remaining |
+| Counts check | matches journal countsBefore (workflows 1 -> 0); metadata version 576 -> 577 |
+| Delayed Readback 19:10:35 UTC | `ok: true`; 3 of 3 "not present after rollback"; journal status `rolledBack` |
+| Alias lookups | `WF.ZZ_SPIKE_WF_SQL`, `WFS.ZZ_SPIKE_WF_SQL.Draft`, `WFS.ZZ_SPIKE_WF_SQL.Done` all return -1 (no item) |
+
+#### Cycle summary
+
+- Workflow and state aliases: Plan, Apply, Readback, Rollback, delayed Readback proven on testVault. Aliases persist through `UpdateWorkflowAdmin` and resolve through the vault lookups.
+- D64 SQL entry bound by alias: Plan, Apply, Readback, Rollback, delayed Readback proven.
+- testVault is back to the start state: workflows 0; SQL Query Vault Application configuration `{}`; add-in status `Undefined`.
+- Uncommitted files: `scripts/bridge-apply.ps1` (scope guard), `scripts/spikes/test-workflow-aliases.ps1` (two checks), `blueprints/spikes/workflow-alias.json` (design approval), `docs/PROGRESS.md`.
+
+#### Not verified
+
+- The cause of the SQL add-in status `Error` while an entry exists (Admin error text not captured).
+- Transition aliases (not in scope).
+
+#### Needs approval
+
+None. Proposed next steps (Harry decides): (1) a pre-rollback object-count guard for class rollback (from the 13:07 report); (2) find the cause of the SQL add-in `Error` status with Admin open on a disabled entry.
+
+### Report: Docs check against the 2026-11-21 alias and D64 results (Claude), 2026-11-21 14:20 -05:00
+
+Step: read-only review of the docs against what was proven today (workflow and state aliases, report 14:11; D64 SQL entry bound by alias, reports 14:08 and 14:09). No vault call. No doc edited.
+
+#### Harry action needed
+
+Step 1: decide whether Claude fixes items 1 to 3 below (BLUEPRINT.md and stepsTodemo.md). Items 4 and 5 change the stated capability level, which Harry decides.
+
+#### Findings
+
+| # | File and line | Statement | Today's result | Verdict |
+|---|---|---|---|---|
+| 1 | `docs/BLUEPRINT.md:102` | "Workflows, states, transitions, and values have no blueprint alias." | Workflows and states take an optional `alias` (schema, check, plan, apply, readback); proven live, plan `1338e2fc-...` | Stale. Transitions and values still have none. |
+| 2 | `docs/BLUEPRINT.md:284-289` (step 8c scope) | Allowed workflow and state fields: `name`, `mode`, `states`, `transitions`, `id`, `x`, `y`, `source`, `evidence`; "Workflows, states and transitions get no alias." | `Test-WorkflowScope` now also allows `alias` on workflow and state. It already allowed `entryTransition` (workflow) and `actions` (state) before today. | Stale (alias); incomplete before today (`entryTransition`, `actions`). |
+| 3 | `docs/stepsTodemo.md`, last status update (13:07) | "Open: workflow binding needs workflow and state aliases in the bridge." | Closed: binding by alias proven (14:02 to 14:11). Add-in status `Error` remains with the binding; cause open. | Stale; needs a new status update. |
+| 4 | `docs/Master_Prompt_v3.5.md` A9.16 (line 203) and A11 (line 220) | Blueprint field rules list `alias` only for value lists, object types, properties, classes. A11: "workflows with states and manual transitions (name, from, to)". | Workflow and state aliases: readback and rollback proven. | Out of date for workflow and state aliases. Maturity is Harry's decision (A9.19). |
+| 5 | `docs/Master_Prompt_v3.5.md` A11 (line 224), A1.12 (line 71) | "add-in configuration" and metadata card are "Requires scoping"; reading and writing them "not supported yet". | D64 (SQL add-in) and D63 (Metadata Card) full cycles proven, but through spike scripts (`spike-config-*-save.ps1`), not through the bridge MCP tools. | Still correct for the bridge tools the AI can call. No change unless Harry raises the level. |
+| 6 | `docs/Master_Prompt_v3.5.md:87` | "Give every state an alias. Add-ins find states by alias." | Now expressible in a blueprint. | Consistent; no change. |
+| 7 | `docs/PRD.md:794` (step 2.2) | "Workflow and state aliases; transition evaluation order" | Workflow and state aliases done; transition evaluation order and transition aliases not done. | Consistent. PRD not edited (Hard rule 9). Checklist 2.2 is Harry's tick. |
+
+#### Not verified
+
+- Other Master Prompt versions (v3.2 to v3.4) and `HANDOVER-NEXT-CHAT.md`: not reviewed line by line. A search found no workflow or state alias claim in `HANDOVER-NEXT-CHAT.md` or the config-control docs.
+
+#### Needs approval
+
+- Edits to `docs/BLUEPRINT.md` (items 1, 2) and a status update in `docs/stepsTodemo.md` (item 3).
+- Harry's decision on the maturity level for items 4 and 5 (Master Prompt A11).
+
+### Report: Docs fixed, items 1 to 3 of the 14:20 docs check (Claude), 2026-11-21 14:25 -05:00
+
+Step: doc fixes approved by Harry ("Yes, fix items 1-3"). No vault call.
+
+#### Harry action needed
+
+NONE.
+
+#### Changes made
+
+- `docs/BLUEPRINT.md`, alias rules (item 1): workflows and states may have an optional `alias` (`WF.<Workflow>`, `WFS.<Workflow>.<State>`); a state alias is unique across workflows and the plan refuses one that already exists in the vault (`E_DUPLICATE`); transitions and values have no alias.
+- `docs/BLUEPRINT.md`, step 8c scope (item 2): allowed workflow fields now `name`, `alias`, `mode`, `states`, `transitions`, `entryTransition`, `source`, `evidence`; allowed state fields `id`, `name`, `alias`, `mode`, `x`, `y`, `source`, `evidence`, `actions` (matches `Test-WorkflowScope` in `scripts/bridge-apply.ps1`). Alias written at creation and checked by readback; transitions get no alias.
+- `docs/stepsTodemo.md` (item 3): new status update 14:11 closing the alias open point, recording the bound D64 cycle and the open `Error` status.
+
+#### Not verified
+
+- None for these edits (text only; field lists checked against `Test-WorkflowScope`).
+
+#### Needs approval
+
+- Items 4 and 5 of the 14:20 check (Master Prompt A11 level): Harry's decision.
