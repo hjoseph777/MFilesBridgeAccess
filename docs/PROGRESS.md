@@ -20026,3 +20026,78 @@ NONE.
 #### Needs approval
 
 None. Proposed next steps (Harry decides): (1) workflow and state aliases in the bridge, so a SQL entry can bind to a `ZZ_SPIKE_` workflow; (2) a pre-rollback object-count guard for class rollback.
+
+### Report: Bridge workflow and state aliases, offline build (Claude), 2026-11-21 13:33 -05:00
+
+Step: optional `alias` on bridge-created workflows and states, so an add-in entry (SQL Query Vault Application `MF_WF_SQL`, `State`) can bind by alias (hard rule 11). Offline only. No vault call.
+
+#### Harry action needed
+
+Step 1: decide whether to run the live cycle below (bridge plan, apply, readback, rollback of `blueprints\spikes\workflow-alias.json`). Each vault-bound command needs Admin online first; apply and rollback need typed approvals.
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-check.ps1 -BlueprintPath .\blueprints\spikes\workflow-alias.json
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath .\blueprints\spikes\workflow-alias.json -Json
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId '<NEW-PLAN-ID>'
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId '<NEW-PLAN-ID>' -Apply -ApprovalFile '.\local\approvals\<NEW-PLAN-ID>.apply.json' -Json
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback '<NEW-PLAN-ID>' -Json
+```
+
+Then, optionally, the bound SQL entry under D64 (Plan, Apply, Readback, Rollback with `blueprints\spikes\config-sqlapp-change-bound.json`), then:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId '<NEW-PLAN-ID>' -Rollback
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback '<NEW-PLAN-ID>' -Apply -ApprovalFile '.\local\approvals\<NEW-PLAN-ID>.rollback.json' -Json
+```
+
+#### Changes made
+
+- `schema/blueprint-1.0.schema.json`: optional `alias` on `workflow` and `state` (two lines). Existing blueprints without aliases stay valid.
+- `scripts/bridge-check.ps1`: no change. Its existing alias registry already refuses a duplicate workflow alias and a state alias used twice across workflows.
+- `scripts/bridge-plan.ps1`: new `Get-VaultStateAliases` and `Test-StateAliasConflict`. A state to create is refused (`E_DUPLICATE`) when any existing state in the vault has the same alias (case-insensitive). Workflow aliases already went through the existing name-or-alias match.
+- `scripts/bridge-apply.ps1`: `Invoke-Create` sets `SemanticAliases.Value` on `WorkflowAdmin` and `StateAdmin` when the blueprint declares an alias. `Test-WorkflowReadback` checks the alias with the existing `Test-AliasReadback` helper, only when the blueprint declares an alias (Harry, 2026-11-21: reuse the existing helper, do not change existing ones). Workflow snapshot and `test-d58-step15a.ps1` left as they were.
+- New `blueprints/spikes/workflow-alias.json`: `ZZ_SPIKE_WF_SQL` (`WF.ZZ_SPIKE_WF_SQL`) with states `ZZ_SPIKE_Draft` (`WFS.ZZ_SPIKE_WF_SQL.Draft`) and `ZZ_SPIKE_Done` (`WFS.ZZ_SPIKE_WF_SQL.Done`), no transitions.
+- New `blueprints/spikes/config-sqlapp-change-bound.json`: the D64 entry bound to that workflow and state by alias.
+- New `scripts/spikes/test-workflow-aliases.ps1`: 22 checks (schema, checker, planner conflict, apply with real COM admin objects and a fake vault, readback).
+
+#### Reflection results (Confirmed)
+
+| Member | Result |
+|---|---|
+| `IWorkflowAdmin.SemanticAliases` | get/set `SemanticAliases` |
+| `IStateAdmin.SemanticAliases` | get/set `SemanticAliases` |
+| `IStateTransition.SemanticAliases` | get/set (not used in this step) |
+| `ISemanticAliases.Value` | get/set String |
+
+#### Test results (Confirmed)
+
+| Check | Result |
+|---|---|
+| `test-workflow-aliases.ps1` | 22 passed |
+| `test-d58-step15a.ps1`, `test-d58-step15a3.ps1`, `test-entry-transition.ps1` | pass |
+| `check-ascii.ps1` | OK |
+| Full offline suite (48 tests) | 43 pass; 5 fail and also fail at commit 2cca2e6 (pre-existing): `test-apply`, `test-d58-step1`, `test-d58-step2`, `test-d58-step3`, `test-user-groups` |
+
+#### Not verified
+
+- Live: whether `UpdateWorkflowAdmin` keeps a state alias set on a new `StateAdmin`, and whether the server accepts the `WF.` and `WFS.` alias forms. The offline test uses real COM objects but a fake vault.
+- Transition aliases (not in scope).
+
+#### Needs approval
+
+- The live cycle above (plan, apply and rollback approvals).

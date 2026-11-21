@@ -33,7 +33,7 @@ $planPath = Join-Path $repoRoot 'scripts\bridge-plan.ps1'
 $applyPath = Join-Path $repoRoot 'scripts\bridge-apply.ps1'
 $functions = @(Import-ProductionFunctions $planPath @('Get-WorkflowDetail', 'Get-VaultStateAliases', 'Test-StateAliasConflict')) +
     @(Import-ProductionFunctions $applyPath @('New-BridgeError', 'Get-Aliases', 'Get-EntryAlias', 'Get-StateNotificationSnapshot',
-        'Get-WorkflowSnapshot', 'Invoke-Create', 'Test-WorkflowAliasReadback', 'Test-WorkflowReadback'))
+        'Get-WorkflowSnapshot', 'Invoke-Create', 'Test-AliasReadback', 'Test-WorkflowReadback'))
 foreach ($f in $functions) { . $f }
 
 $script:result = [ordered]@{ errors = [System.Collections.Generic.List[object]]::new() }
@@ -141,15 +141,16 @@ $script:wfAdmin.SemanticAliases.Value = 'WF.ZZ_SPIKE_WF_SQL'
 $wfEntry = [ordered]@{ kind = 'workflow'; key = 'ZZ_SPIKE_WF_SQL'; name = 'ZZ_SPIKE_WF_SQL'; vaultId = 501 }
 Assert-Test 'readback: workflow alias matches' ((Test-WorkflowReadback $applyVault $wfEntry $wfWork $null) -ceq '')
 $script:wfAdmin.SemanticAliases.Value = 'WF.Wrong'
-Assert-Test 'readback: workflow alias mismatch is reported' ((Test-WorkflowReadback $applyVault $wfEntry $wfWork $null) -like "alias 'WF.ZZ_SPIKE_WF_SQL' not found*")
+Assert-Test 'readback: workflow alias mismatch is reported' ((Test-WorkflowReadback $applyVault $wfEntry $wfWork $null) -ceq "alias 'WF.ZZ_SPIKE_WF_SQL' not read back")
 $script:wfAdmin.SemanticAliases.Value = 'WF.ZZ_SPIKE_WF_SQL'
 
 $stEntry = [ordered]@{ kind = 'state'; key = 'ZZ_SPIKE_WF_SQL/ZZ_SPIKE_Draft'; name = 'ZZ_SPIKE_Draft'; vaultId = $newState; workflowId = 501 }
 Assert-Test 'readback: state alias matches' ((Test-WorkflowReadback $applyVault $stEntry $stateWork $null) -ceq '')
 $liveState[0].SemanticAliases.Value = ''
-Assert-Test 'readback: missing state alias is reported' ((Test-WorkflowReadback $applyVault $stEntry $stateWork $null) -like "alias 'WFS.ZZ_SPIKE_WF_SQL.Draft' not found*")
-Assert-Test 'readback: no blueprint alias means no alias check' ((Test-WorkflowAliasReadback @() ([pscustomobject]@{ entry = $noAliasEntry })) -ceq '')
-Assert-Test 'readback: no work item means no alias check' ((Test-WorkflowAliasReadback @('x') $null) -ceq '')
+Assert-Test 'readback: missing state alias is reported' ((Test-WorkflowReadback $applyVault $stEntry $stateWork $null) -ceq "alias 'WFS.ZZ_SPIKE_WF_SQL.Draft' not read back")
+$plainEntry = [ordered]@{ kind = 'state'; key = 'ZZ_SPIKE_WF_SQL/ZZ_SPIKE_Plain'; name = 'ZZ_SPIKE_Plain'; vaultId = $plainId; workflowId = 501 }
+Assert-Test 'readback: no blueprint alias means no alias check' ((Test-WorkflowReadback $applyVault $plainEntry ([pscustomobject]@{ entry = $noAliasEntry }) $null) -ceq '')
+Assert-Test 'readback: no work item means no alias check (unchanged behaviour)' ((Test-WorkflowReadback $applyVault $wfEntry $null $null) -ceq '')
 
 Write-Output ("RESULT: {0} checks, {1} failed" -f $script:checks, $script:failures)
 if ($script:failures) { exit 1 }
