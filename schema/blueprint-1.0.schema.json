@@ -52,7 +52,19 @@
       "properties": {
         "group": { "$ref": "#/definitions/nonempty" },
         "members": { "type": "array", "items": { "$ref": "#/definitions/nonempty" } },
+        "mode": { "const": "reuse" },
         "membersComplete": { "type": "boolean" }
+      }
+    },
+    "groupPermission": {
+      "type": "object", "additionalProperties": false,
+      "required": ["group", "read", "edit", "delete", "changePermissions"],
+      "properties": {
+        "group": { "$ref": "#/definitions/nonempty" },
+        "read": { "enum": ["Allow", "Deny", "NotSet"] },
+        "edit": { "enum": ["Allow", "Deny", "NotSet"] },
+        "delete": { "enum": ["Allow", "Deny", "NotSet"] },
+        "changePermissions": { "enum": ["Allow", "Deny", "NotSet"] }
       }
     },
     "mode": { "enum": ["reuse", "create", "reuse-or-create"], "default": "reuse-or-create" },
@@ -152,6 +164,7 @@
         "x": { "type": "number" },
         "y": { "type": "number" },
         "description": { "type": "string" },
+        "permissions": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/groupPermission" } },
         "actions": {
           "type": "array", "maxItems": 1,
           "items": { "$ref": "#/definitions/notificationAction" }
@@ -184,6 +197,7 @@
         "mode": { "$ref": "#/definitions/mode" },
         "description": { "type": "string" },
         "automatic": { "type": "boolean" },
+        "permissions": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/groupPermission" } },
         "condition": {
           "type": "object", "additionalProperties": false,
           "properties": {

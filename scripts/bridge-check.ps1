@@ -322,6 +322,10 @@ if ($blueprint.Contains('usersAndGroups')) {
             if ($declaration.Contains('membersComplete') -and $declaration.membersComplete -isnot [bool]) {
                 Add-Error 'E_SCHEMA' 'membersComplete must be a Boolean when supplied.' 'usersAndGroups.membersComplete'
             }
+            if ($declaration.Contains('mode') -and $declaration.mode -ceq 'reuse' -and
+                ($declaration.members.Count -ne 0 -or $declaration.Contains('membersComplete'))) {
+                Add-Error 'E_UNSUPPORTED' 'A reuse-only group cannot declare or reconcile members.' 'usersAndGroups'
+            }
             $groupName = Normalize-BridgeName ([string]$declaration['group'])
             $groupKey = Get-BridgeNameKey $groupName
             $where = "usersAndGroups.$groupName"
@@ -350,6 +354,44 @@ if ($blueprint.Contains('usersAndGroups')) {
                     kind = 'userGroupMember'; key = "$groupName/$memberName"; name = $memberName
                     action = 'none'; reason = "offline check; group=$groupName"
                 })
+            }
+        }
+    }
+}
+
+$permissionGroups = @{}
+$hasWorkflowPermissions = $false
+foreach ($group in @($blueprint['usersAndGroups'])) {
+    if ($group -is [System.Collections.IDictionary] -and $group['mode'] -ceq 'reuse') {
+        $permissionGroups[(Get-BridgeNameKey ([string]$group['group']))] = $true
+    }
+}
+foreach ($workflow in $blueprint['workflows']) {
+    foreach ($child in @($workflow['states']) + @($workflow['transitions'])) {
+        if ($child -isnot [System.Collections.IDictionary] -or -not $child.Contains('permissions')) { continue }
+        $hasWorkflowPermissions = $true
+        $seenPermissionGroups = @{}
+        foreach ($permission in $child['permissions']) {
+            $groupName = Normalize-BridgeName ([string]$permission['group'])
+            $groupKey = Get-BridgeNameKey $groupName
+            if ($seenPermissionGroups.ContainsKey($groupKey)) {
+                Add-Error 'E_DUPLICATE' "Duplicate permission group '$groupName'." "workflows.$($workflow['name']).$($child['name']).permissions"
+            }
+            $seenPermissionGroups[$groupKey] = $true
+            if (-not $permissionGroups.ContainsKey($groupKey)) {
+                Add-Error 'E_MISSING_DEPENDENCY' "Permission group '$groupName' must be declared reuse-only." "workflows.$($workflow['name']).$($child['name']).permissions"
+            }
+        }
+    }
+}
+if ($hasWorkflowPermissions) {
+    foreach ($workflow in $blueprint['workflows']) {
+        if ($workflow.Contains('entryTransition')) {
+            Add-Error 'E_UNSUPPORTED' 'Permission spikes cannot contain entry transitions.' "workflows.$($workflow['name'])"
+        }
+        foreach ($transition in $workflow['transitions']) {
+            if ($transition.Contains('automatic') -and $transition['automatic']) {
+                Add-Error 'E_UNSUPPORTED' 'Permission spikes cannot contain automatic transitions.' "workflows.$($workflow['name']).transitions.$($transition['name'])"
             }
         }
     }

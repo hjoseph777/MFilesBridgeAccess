@@ -312,7 +312,7 @@ Levels: 0 discovered only; 1 blueprint and bridge_check; 2 plan builder (offline
 | Green | Metadata | Classes: associations, required flags, forced workflow | 4 | Same run; readback 56 of 56 | Admin visual check of class pages | Harry |
 | Green | Workflow | Workflow shells, states, manual transitions | 4 | Same run (2 workflows) | None | |
 | Yellow | Metadata | Properties on an object type's implicit class | 4 (confirmed by Harry, 2026-11-19 22:24). Live proof: step 13b3, plan 5f2a8c31, rollback by journal, readback ok | Offline history: WP2 done 2026-11-15 20:26: schema field `objectTypes[].implicitClassProperties[]`, check, plan, apply, journal, readback, rollback in code; offline tests pass; baseline 22 of 22 and 20 of 20 identical | Regression plan on the Acme blueprint, then approved ZZ_SPIKE_ run (`blueprints\spikes\implicit-class-properties.json`) | Harry |
-| Yellow | Workflow | Entry transition from (no state) | 2 (offline fixtures only; live plan unverified) | WP3 done 2026-11-15 23:23: optional workflow field `entryTransition { name, to }`; check and plan in code; `from: null` stays `E_SCHEMA` (Harry's decision); apply refuses with `E_ENTRY_TRANSITION_GUARD_CLOSED`; the "no state" value 0 is unproven | Read-only look at an existing workflow to learn the real value, then approved spike; apply write still to be enabled | Harry, then Copilot |
+| Yellow | Workflow | Entry transition from (no state) | 2 (offline fixtures only; live plan unverified) | WP3 done 2026-11-15 23:23: optional workflow field `entryTransition { name, to }`; check and plan in code; `from: null` stays `E_SCHEMA` (Harry's decision); apply refuses with `E_ENTRY_TRANSITION_GUARD_CLOSED`; the "no state" value 0 is unproven<br>Step 18a done offline; readiness review complete; level unchanged at 2. | Read-only look at an existing workflow to learn the real value, then approved spike; apply write still to be enabled | Harry, then Copilot |
 | Yellow | Organization | User provisioning chain, link 3: user groups and memberships (members that already exist) | 4 (confirmed by Harry, 2026-11-17 17:09; validated for the implemented scenarios). Plan 22d33e2c, 2026-11-17, M-Files 26.10: apply 4 objects, readback 5 of 5, second plan Skip and Retain, rollback (membership removed, empty group kept, accounts disabled), readback 3 of 3, final state equals start state except the disabled test objects and the empty kept group | WP4 done 2026-11-15 23:36: `usersAndGroups` in schema, check and plan with SECURITY CHANGES section, `E_MEMBER_NOT_FOUND`, `E_USER_GROUP_AMBIGUOUS`. D58 step 4 adds injected-mock apply/journal; step 5 adds injected-mock readback/rollback, membership before-state IDs, ownership-only reversal, and `E_IN_USE` dependency protection. D58 step 6 adds the Stop B live-pass design. D58 step 7 adds a first-pass harness with no group or membership. This step adds no evidence for link 3. Production guards remain closed. No live behavior is verified. Maturity stays Level 2. | Harry must approve Stop B before implementation. A live group or membership pass remains separate and subject to approval and a disposable spike. | Harry, then Copilot |
 | Yellow | Workflow | EUR 50,000 rule: condition plus group permission on manual transitions | 0 | Platform question open; fails closed | Not in the current build block; spike design | Later |
 | Yellow | Workflow | State icons | 0 | Icon is byte data on the value-list item; cleanup unverified | Not in the current build block | Later |
@@ -328,7 +328,7 @@ Levels: 0 discovered only; 1 blueprint and bridge_check; 2 plan builder (offline
 | Yellow | Configuration | Add-in configuration write: SQL Query Vault Application (PRD D64), entry bound by workflow and state alias | Proven live 2026-11-21 by spike script: Plan, Apply, Readback, Rollback, delayed Readback. Not a bridge tool. Level: Harry to confirm | Add-in status `Error` while an entry exists; cause not verified. | Capture the Admin error text | Harry |
 | Yellow | Organization | Assignments, parallel review | 0 | Not scheduled (medium priority) | After the demo | |
 | Yellow | Workflow | Automatic transitions, expiry, other state actions, named ACL use | 0 | Not scheduled | After the demo | |
-| Yellow | Workflow | PDF conversion and lock at the two signing milestones (1.3.6 NDA signed internally; 1.3.7 Service Agreement signed by customer) | Required; PDF conversion manual by Harry; excluded from automation scope (Harry, 2026-11-19 23:14) | `ActionConvertToPDF` is not configured by the bridge and stays untested on purpose. The edit lock (`CheckInOutPermissions` at state) is open: Claude proposes to try it with the permission work. | Runbook gets a manual PDF step at each of the two milestones | Harry |
+| Yellow | Workflow | PDF conversion and lock at the two signing milestones (1.3.6 NDA signed internally; 1.3.7 Service Agreement signed by customer) | Required; PDF conversion manual by Harry; excluded from automation scope (Harry, 2026-11-19 23:14) | `ActionConvertToPDF` is not configured by the bridge and stays untested on purpose. Edit lock: confirmed by Harry, 2026-11-21 16:36 as a state permission built by the bridge (Step 17b, with the signing rule; `CheckInOutPermissions` and state ACL, runtime Not verified). Not built. | Runbook gets a manual PDF step at each of the two milestones | Harry |
 | Yellow | Workflow | Required fields at the signing milestones: Effective Date (1.3.6, 1.3.7) and Expiration Date (1.3.7) | 0 | State precondition; built next to the EUR 50,000 rule | Same spike as the permission rule | Copilot |
 | Yellow | User experience | Views, metadata card sections, tooltips, Word templates | 0 | Not scheduled (lower priority) | After the demo | |
 | Red | Security | Authentication, password policy, identity providers, vault creation | Out of scope | PRD D55 excludes them | None | |
@@ -1116,7 +1116,7 @@ Status check at this entry: `PROGRESS.md` has no report newer than the Step 13b3
 |---|---|
 | Scope | Required by Acme at two milestones only: NDA signed internally (1.3.6) and Service Agreement marked signed by customer (1.3.7). Not a general feature. There is no "PDF menu" requirement; that label is withdrawn. |
 | PDF conversion | Manual by Harry. Excluded from automation scope. Shown in the runbook as a manual step at each milestone. |
-| Edit lock | Open. Claude proposes to test it with the permission work; not decided. |
+| Edit lock | Decided (Harry, 2026-11-21 16:36): a state permission built by the bridge. Not built. |
 | Required fields at milestones | Added as a tracker row (state precondition). |
 | Mapping labels | Entry transition, automatic values and lookup filters, and named ACL are bridge mechanisms that support Acme requirements (owner and date defaults, predefined ACLs, process behavior). They are not Acme items of their own. |
 | Estimate | The 18 to 25 working day figure included PDF and lock. It is not re-estimated. |
@@ -1172,3 +1172,46 @@ Status check at this entry: `PROGRESS.md` has no report newer than the Step 13b3
 | Manual by Harry | Word template; PDF conversion at the two signing milestones. Card layout belongs to the other agent |
 | Open question | Does a manual transition dialog in Admin have a condition tab? Harry has not answered. It decides whether 17a missed an API member |
 | Docs updated today | `Master_Prompt_v3.5.md` (A3.10, A3.12, A9.16, A11), `skills.md` (section 13 fix, new section 15), `PRD_MFiles_Workflow_Bridge_v2.2.md` (archive banner only), this file. `docs/PRD.md` and `docs/ARCHITECTURE.md` not edited |
+
+## Decisions from Harry, 2026-11-21 16:36: discard, edit lock, recipients
+
+| # | Question (ACME-REQUIREMENTS 1.3.9, 1.3.8, 1.3.6) | Decision |
+|---|---|---|
+| 1 | Discard boundary | A Service Agreement can be discarded from any state up to and including "signed internally". It cannot be discarded after the customer has signed. An NDA can be discarded before it is signed. A discarded contract can return to Draft. All are manual (solid) transitions. |
+| 2 | Edit lock | The bridge builds the edit lock as a state permission, with the signing rule in Step 17b. At expiry the Contract Owner gets edit rights back through a state permission (1.3.8). PDF conversion stays manual by Harry. |
+| 3 | Recipients and permissions from a property | The demo uses fixed groups first (the proven pattern). Taking the person from a property (the NDA employee, the Signer) is checked by reflection in the next permission step. If the API cannot do it, it is recorded as a limit and shown by hand. Every use of a fixed group where the requirement says "the Signer" or "the employee who is the subject" is labelled as a deviation. |
+| 4 | "Paragraph 3.3.6" in 1.3.3 | Read as 1.3.6. |
+
+## Design candidates (Claude, 2026-11-21 17:05 -05:00): not decisions
+
+Both candidates come from the Step 17 reflection and from pasted course comments, which are suggestions. Harry has not decided either. Runtime behaviour is Not verified for both.
+
+| # | Candidate | What it needs | Status |
+|---|---|---|---|
+| 1 | **EUR 50,000 signing rule by routing (1.3.6).** After review, automatic (dashed) transitions with metadata criteria route the Service Agreement by Contract Value: over 50,000 to "awaiting executive signature", up to 50,000 to "awaiting manager signature". Each of those states has one manual (solid) "sign" transition permitted for one fixed group (Executive Management, or Contract Managers). Both lead to the one "signed internally" state. | Automatic transitions with criteria (bridge refuses them today; same `TriggerCriteria` as the date trigger); fixed-group transition permissions (Step 17d); a Number or Floating comparison, because the DLL has no Currency type. | Candidate. It could replace the two-target-state experiment in the Step 17a report. Needs a design step and a live check. The Admin check (does a manual transition dialog have a condition tab?) is still open. |
+| 2 | **Entry transition permissions (1.3.3).** The permissions on the entry transition from "(no state)" decide who can start the workflow. A fixed group (Contract Managers) could be set there. | Entry transition live evidence (Step 18a probe, Step 18b); then transition permissions on the entry transition. | Not verified. Add to the Step 18b design as a note, not as scope. |
+
+## Proven scope register: do not repeat (Claude, 2026-11-21 17:30 -05:00)
+
+Harry's rule: do not redo a scope or a test that already passed. Every prompt and every step reads this register first. Plan IDs are from PROGRESS.md reports; a short ID is the first eight characters.
+
+| Proven scope | Evidence | Do not repeat | Allowed |
+|---|---|---|---|
+| Metadata pipeline (value lists, object types, properties, classes), check, plan, approve, apply, readback, rollback | Acme blueprint cycles 2026-11-12 to 2026-11-16 (plan `9578a9da`) | A full live cycle of the same capability | The offline gates (checker 22 of 22, planner 20 of 20, identical to `wp0-run-2`) |
+| Workflows, states, manual transitions; two-workflow spike | Plan `b9385b77`, 2026-11-18 | Live cycle of the same shapes | New transitions only through a new step |
+| Properties on an implicit class | Plan `5f2a8c31`, step 13b3, 2026-11-19 | Live cycle; the offline fixture tests | None |
+| State action: send notification (configuration and readback) | Plan `ba95832e`, step 15a3, 2026-11-19 | Live cycle; the fixed-recipient code path | Only a new recipient kind (property-based) as a new branch |
+| Login, vault user, group, membership; D62 delete-first rollback | Plans `9c50fe6f`, `22d33e2c`, `c41e7857`, 2026-11-17 to 2026-11-19 | Live cycles | None |
+| Workflow and state aliases | Plan `1338e2fc`, 2026-11-21 | Live cycle | Transition aliases are not in scope |
+| Metadata Card write (D63): W2, W3, W4, card group | 2026-11-19 to 2026-11-21 | The live cycles of those changes | A new card change needs its own decision |
+| SQL add-in write (D64), also bound by alias | `sqlapp-20261121-140143` | The live cycle | The open `Error` status cause (read only) |
+| D50 cleanup of test classes and objects | 2026-11-21 | The cleanup | None |
+| PowerShell traps, 17a2 scan: partial. The three bridge scripts were reviewed and gave two confirmed medium findings. Library and spike scripts were not fully reviewed. Not a clean bill of health | 17a2 and its continuation (both incomplete) | Do not extend the scan to spike scripts that already ran live and passed, and do not repeat the bridge review | The two confirmed fixes in Step 17d. New code paths get their own trap tests (docs\skills.md 15.1) |
+| DLL reflection of state, transition, ACL, notification, trigger and identity members | Steps 17a and 17c | The same reflection | Reflect only on a member not yet checked |
+| Entry transition readiness review | Step 18a and its close-out | The review | The read probe by Harry, then Step 18b |
+
+Rules for every step:
+1. Before you write code or tests, read this register. A passed live cycle is not repeated.
+2. Reuse the proven helpers unchanged. If a change touches a proven path, say which path and why. Re-run only that path's offline tests and the gates. A live repeat needs Harry's decision.
+3. New branches (for example a new principal kind) get new tests. They do not copy or re-test the old branch.
+4. If this register is wrong or out of date, report it. Do not repeat work to check it.

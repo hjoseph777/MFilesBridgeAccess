@@ -98,7 +98,7 @@ Each stage is entered only when Harry approves it. Within a stage, read comes be
 | Stage | Content | State |
 |---|---|---|
 | A (now) | Structure and workflow skeleton: create, read back, roll back | Level 4 |
-| B (in progress) | Implicit-class properties, entry transition, groups with existing members | Offline build; level 2 at most until spikes |
+| B (in progress) | Implicit-class properties, entry transition, groups with existing members | Updated 2026-11-21: implicit-class properties and groups with members reached level 4 (live 2026-11-17 to 2026-11-19, Harry confirmed). Entry transition is still level 2 (offline only). |
 | C | Transition conditions and permissions, state icons, named ACLs, user and login provisioning (D55) | Designed or design only |
 | D | Automatic values, assignments, notifications, automatic transitions, views | Not scheduled |
 | E | Metadata card and application configuration (PRD Phase 9) | Per the PRD |

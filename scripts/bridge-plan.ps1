@@ -28,6 +28,20 @@ function Add-Warning([string]$Code, [string]$Message, [string]$Where) {
     $result.warnings.Add([ordered]@{ code = $Code; message = $Message; where = $Where })
 }
 
+function Assert-FailedCheckerErrors($Check) {
+    if (-not $Check.Contains('errors') -or $Check.errors -isnot [array] -or $Check.errors.Count -eq 0) {
+        throw 'Blueprint checker failed without a valid error list.'
+    }
+    foreach ($item in $Check.errors) {
+        if ($item -isnot [System.Collections.IDictionary] -or
+            $item.code -isnot [string] -or [string]::IsNullOrWhiteSpace($item.code) -or
+            $item.message -isnot [string] -or [string]::IsNullOrWhiteSpace($item.message) -or
+            $item.where -isnot [string]) {
+            throw 'Blueprint checker returned an invalid error.'
+        }
+    }
+}
+
 function Get-SecurityChangeDisplayLines($SecurityChanges, [bool]$IncludeTemporaryValues) {
     $lines = [System.Collections.Generic.List[string]]::new()
     $people = @($SecurityChanges.items | Where-Object { $_.kind -ceq 'personProvisioning' })
@@ -136,6 +150,10 @@ function Finish-Result {
             $rollback = if ($item.Contains('rollback')) { "; Rollback: $($item.rollback)" } else { '' }
             Write-Output ("item: kind={0}; key={1}; name={2}; alias={3}; action={4}; reason={5}; vaultId={6}{7}" -f
                 $item.kind, $item.key, $item.name, $item.alias, $item.action, $item.reason, $id, $rollback)
+            foreach ($permission in @($item.permissions | Where-Object { $null -ne $_ })) {
+                Write-Output ("permission: item={0}; group={1}; read={2}; edit={3}; delete={4}; changePermissions={5}" -f
+                    $item.key, $permission.group, $permission.read, $permission.edit, $permission.delete, $permission.changePermissions)
+            }
             foreach ($notification in @($item.notificationActions | Where-Object { $null -ne $_ })) {
                 $recipients = @($notification.recipients | ForEach-Object { $_.name }) -join ', '
                 Write-Output ("notification: state={0}; subject={1}; message={2}; recipients={3}" -f
@@ -936,6 +954,11 @@ function Add-SecurityChanges($Declarations, $Inventory, $PeopleByName = @{}) {
             Add-Error 'E_SCHEMA' 'membersComplete must be a Boolean when supplied.' 'usersAndGroups.membersComplete'
             continue
         }
+        if ($declaration.Contains('mode') -and ($declaration.mode -cne 'reuse' -or
+            $declaration.members.Count -ne 0 -or $declaration.Contains('membersComplete'))) {
+            Add-Error 'E_UNSUPPORTED' 'A reuse-only group cannot declare or reconcile members.' 'usersAndGroups'
+            continue
+        }
         $groupName = Normalize-BridgeName ([string]$declaration.group)
         $groupCandidates = @($Inventory.userGroup | Where-Object {
             Test-BridgeNameEqual ([string]$_.name) $groupName -IgnoreCase
@@ -958,8 +981,14 @@ function Add-SecurityChanges($Declarations, $Inventory, $PeopleByName = @{}) {
                 $groupReason = 'Exact group name match.'
             }
         } else {
-            $groupAction = 'create'
-            $groupReason = 'No existing group name match.'
+            if ($declaration.Contains('mode') -and $declaration.mode -ceq 'reuse') {
+                $groupAction = 'refuse'
+                $groupReason = "Reuse-only group '$groupName' does not exist."
+                Add-Error 'E_MISSING_DEPENDENCY' $groupReason "usersAndGroups.$groupName"
+            } else {
+                $groupAction = 'create'
+                $groupReason = 'No existing group name match.'
+            }
         }
         $groupItem = [ordered]@{
             kind = 'userGroup'; key = $groupName; name = $groupName
@@ -1104,6 +1133,43 @@ function Add-SecurityChanges($Declarations, $Inventory, $PeopleByName = @{}) {
     }
 }
 
+function Add-WorkflowPermissionPlans($Blueprint, $SecurityChanges, $Decisions) {
+    foreach ($workflow in $Blueprint.workflows) {
+        foreach ($kind in @('state', 'transition')) {
+            $children = if ($kind -ceq 'state') { $workflow.states } else { $workflow.transitions }
+            foreach ($child in $children) {
+                if (-not $child.Contains('permissions')) { continue }
+                $key = "$($workflow.name)/$($child.name)"
+                $decisionsForChild = @($Decisions | Where-Object { $_.item.kind -ceq $kind -and $_.item.key -ceq $key })
+                if ($decisionsForChild.Count -ne 1 -or $decisionsForChild[0].item.action -cne 'create') {
+                    Add-Error 'E_UNSUPPORTED' 'Permissions require a child created by this plan.' "$kind.$key"
+                    continue
+                }
+                $planned = [System.Collections.Generic.List[object]]::new()
+                foreach ($permission in $child.permissions) {
+                    $groupName = Normalize-BridgeName ([string]$permission.group)
+                    $groups = @($SecurityChanges.items | Where-Object {
+                        $_.kind -ceq 'userGroup' -and $_.action -ceq 'skip' -and
+                        (Test-BridgeNameEqual ([string]$_.name) $groupName)
+                    })
+                    if ($groups.Count -ne 1 -or -not $groups[0].Contains('vaultId') -or [int]$groups[0].vaultId -le 0) {
+                        Add-Error 'E_MISSING_DEPENDENCY' "Permission group '$groupName' did not resolve exactly once." "$kind.$key.permissions"
+                        continue
+                    }
+                    $planned.Add([ordered]@{
+                        group = $groupName; vaultId = [int]$groups[0].vaultId
+                        read = [string]$permission.read; edit = [string]$permission.edit
+                        delete = [string]$permission.delete; changePermissions = [string]$permission.changePermissions
+                    })
+                }
+                if ($planned.Count -eq $child.permissions.Count) {
+                    $decisionsForChild[0].item.permissions = @($planned)
+                }
+            }
+        }
+    }
+}
+
 function Add-WorkflowNotificationPlans($Blueprint, $Inventory, $SecurityChanges, $PeopleByName, $Decisions) {
     foreach ($workflow in @($Blueprint.workflows)) {
         foreach ($state in @($workflow.states)) {
@@ -1206,7 +1272,7 @@ try {
     if ($checkerExit -ne 0 -and $check.ok) { throw 'Blueprint checker failed despite reporting success.' }
     foreach ($warning in $check.warnings) { $result.warnings.Add($warning) }
     if (-not $check.ok) {
-        if (@($check.errors).Count -eq 0) { throw 'Blueprint checker failed without an error.' }
+        Assert-FailedCheckerErrors $check
         foreach ($errorItem in $check.errors) { $result.errors.Add($errorItem) }
         Finish-Result
     }
@@ -1310,15 +1376,16 @@ try {
                 'E_MEMBER_NOT_FOUND', 'E_USER_GROUP_AMBIGUOUS', 'E_LOGIN_NOT_FOUND',
                 'E_LOGIN_AMBIGUOUS', 'E_LOGIN_NAME_CONFLICT', 'E_LOGIN_IDENTIFIER_INVALID',
                 'E_PERSON_INITIALS_COLLISION', 'E_VAULT_USER_AMBIGUOUS',
-                'E_USER_UPDATE_DEFERRED', 'E_USER_LOGIN_CONFLICT', 'E_VAULT_USER_NAME_CONFLICT', 'E_DIFFERS', 'E_API'
+                'E_USER_UPDATE_DEFERRED', 'E_USER_LOGIN_CONFLICT', 'E_VAULT_USER_NAME_CONFLICT', 'E_DIFFERS', 'E_API', 'E_MISSING_DEPENDENCY'
             )
         }).Count -gt 0) {
             Finish-Result
         }
     }
+    Add-WorkflowPermissionPlans $blueprint $securityChanges $decisions
     Add-WorkflowNotificationPlans $blueprint $inventory $securityChanges $peopleByName $decisions
     if (@($result.errors | Where-Object {
-        $_.code -in @('E_NOTIFICATION_RECIPIENT', 'E_NOTIFICATION_RECIPIENT_NOT_FOUND', 'E_UNSUPPORTED')
+        $_.code -in @('E_NOTIFICATION_RECIPIENT', 'E_NOTIFICATION_RECIPIENT_NOT_FOUND', 'E_UNSUPPORTED', 'E_MISSING_DEPENDENCY')
     }).Count -gt 0) {
         Finish-Result
     }

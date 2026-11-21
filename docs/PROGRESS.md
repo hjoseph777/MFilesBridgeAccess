@@ -20497,3 +20497,748 @@ Step: doc update requested by Harry ("read report, update skills, progress.md, s
 
 - Maturity levels (above). Whether to rename or remove the old PRD v2.2 copy.
 - Step 15b recipient account name; Step 17 decision (two-target-state experiment); the Admin transition-dialog check.
+
+### Report: Review of the two demo documents and other docs (Claude), 2026-11-21 16:15 -05:00 (corrected 16:31: first stamped 16:30 from an estimate, not the clock)
+
+Step: review and update of `docs/maturity-label-demo.md` and `docs/ai-assisted-vault-provisioning.md`, requested by Harry. No vault call. No level was set by Claude.
+
+#### Changes made
+
+- `docs/maturity-label-demo.md`: A6 implicit-class properties 2 to 4 (Harry-confirmed 2026-11-19 22:24); new A8 aliases, B8 signing rule and state precondition (level 0), C8 deletion of bridge-created accounts (4, Harry-confirmed), E7 class-rollback gap; D1 to D3 updated for W2 to W4 and the D63 card group; F1 and F2 updated (PDF conversion manual, no "PDF menu"); H7 updated for the D64 exception; gaps list and sources updated.
+- `docs/ai-assisted-vault-provisioning.md`: rows for workflows, metadata card, add-ins, users, approval gate, snapshot and rollback, audit record; section 4.1 bullets; gate G5 progress; three new risks; sources.
+- `docs/VISION-FULL-COVERAGE.md` (one row) and `docs/roadmap_setup_afterDemo.md` (D62 live proof).
+
+#### Not verified
+
+- Levels labelled "proven live (level: Harry to decide)": A8, D2, H7. D1 stays "3 (proposed)".
+- Gap statements about the MCP server rest on `mcp/server.py` (7 tools, last changed 2026-11-15). Not re-run.
+- `docs/REHEARSAL-LOG.md` rows were still blank when read.
+
+#### Needs approval
+
+- Harry sets the levels above.
+
+### Report: Step 18a, 2026-11-21 16:28:49 -05:00
+
+# Step 18a: Entry transition readiness review and design
+
+#### Harry action needed
+
+Step 18a stopped on an unexpected report-time discrepancy. The host clock read 2026-11-21 16:28:25 -05:00, while the existing report immediately above is dated 2026-11-21 16:30 -05:00; its file modification time was 16:14:58 -05:00. Harry: review the discrepancy and authorize resumption. No command or vault connection is requested now. The later commands below are a draft, not an instruction to run them now.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Offline boundary | PASS | Source, documentation, filenames and DLL metadata were inspected; no vault connection or vault MCP tool was used. |
+| 2 | Recorded inventory run | NOT VERIFIED | The latest inventory report says not run; no later run report was found in the searched documentation. This does not prove that nobody ran it. |
+| 3 | DLL reflection | PASS | Local interop assembly metadata inspected without opening a COM object. |
+| 4 | Live marker and entry write | NOT RUN | Source marker remains unproven; guard remains closed. |
+| 5 | Time discrepancy | STOP | Existing report timestamp is later than the host clock; origin not established. |
+| 6 | Step completion | NOT COMPLETE | Stop and wait on the unexpected result. No implementation or live cycle was started. |
+
+#### Changes made
+
+Only this report is added. No script, schema, blueprint, test, PRD, checklist or vault object was changed. No `local\` file content was read into this report. Existing worktree changes were preserved.
+
+**Inventory history.** Confirmed by searching repository filenames, including hidden paths: the names matching entry-transition or entry-source terms were the blueprint, the reader and its offline test; no matching output file was found. The reader writes to the console and declares no output file, so an absence of named files cannot prove it was never run. The 2026-11-16 06:47 and 06:57 reports say the reader was not run; the step 4a status in `stepsTodemo.md` also says not yet run. The `HANDOVER-NEXT-CHAT.md` wording about Harry running it occurs under a future plan, not a run report. No later run report was found by the name/status search. **Not verified:** whether an unrecorded live invocation or differently named capture exists, or whether inaccessible locations contain evidence.
+
+**Current reader and commands for a later read-only probe.** Confirmed by source inspection: the script is hard-coded to `testVault` and checks its name and GUID; it cannot select a reference vault or one workflow. D52 also says no Conformity vault is touched. It inventories all workflows, so do not edit it or claim a reference-vault command exists. Harry must first identify, by name and Admin visual inspection, an existing `testVault` workflow with an entry transition. No suitable workflow is established. Do not create or alter one for this read under the present authorization. If none exists, stop and request a separately authorized safe way to obtain evidence.
+
+After Harry confirms M-Files Admin is online, and only after the stop above is resolved and an existing qualifying workflow is identified, Harry may run from the repository root:
+
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\read-entry-transitions.ps1
+```
+
+It prints the total workflow count; each workflow name and ID; state count and each state name and ID; transition count and each transition name, source ID, target ID, numeric trigger mode and source status. With no workflows it prints `ENTRY_SOURCE_STATUS=NOT_OBSERVABLE_NO_WORKFLOWS`; with no transitions for a workflow it prints `ENTRY_SOURCE_STATUS=NO_TRANSITIONS_TO_INSPECT`. Sources in the workflow are `FROM_STATE_OK`; others are `SOURCE_NOT_IN_WORKFLOW_UNCLASSIFIED`, not automatically entry transitions. Harry should correlate the specific transition with the Admin view and report only the necessary structural lines, no secrets or personal data. A workflow with ordinary transitions alone cannot prove an entry marker.
+
+#### Reflection results
+
+Confirmed by offline reflection of `IngestionPropertiesMfiles\Interop.MFilesAPI.dll`:
+
+| Interface and member | Resolved | Reflected signature or property |
+|---|---|---|
+| `IStateTransition.FromState`, `ToState` | yes | `System.Int32`, get/set |
+| `IStateTransition.ID`, `Name`, `TriggerMode` | yes | `Int32`, `String`, `MFAutoStateTransitionMode`, respectively, all get/set |
+| `IStateTransitions.Add`, `Remove`, `Count`, `Item` | yes | `Add(Int32, StateTransition): Void`; `Remove(Int32): Void`; count and indexed item are get-only |
+| `IWorkflowAdmin.Workflow`, `States`, `StateTransitions` | yes | `Workflow`, `StatesAdmin`, `StateTransitions`; get/set |
+| `IVaultWorkflowOperations.GetWorkflowsAdmin`, `GetWorkflowAdmin` | yes | returns `WorkflowsAdmin`; takes `Int32` and returns `WorkflowAdmin` |
+| `IVaultWorkflowOperations.AddWorkflowAdmin`, `UpdateWorkflowAdmin`, `RemoveWorkflowAdmin` | yes | add/update take and return `WorkflowAdmin`; remove takes `Int32`, returns `Void` |
+| `IStateAdmin.ID`, `Name`; `IWorkflow.ID`, `Name` | yes | `Int32`, `String`; get/set |
+
+The reflected trigger enumeration includes `MFASTModeNone=0`; this is a trigger mode, not a no-state sentinel. The enum-name scan for no-state/undefined/invalid patterns found `MFTaskStateNone`, an unrelated task state, not an entry source. This bounded scan does not prove that the DLL cannot encode a sentinel elsewhere. The DLL establishes types and accessors, not the semantic sentinel, server acceptance, successful entry behavior, or rollback. The repository's `EntryTransitionNoStateIdUnverified = 0` is **unproven** until correlated live evidence; any different value requires corresponding design and tests. The planner also compares existing entries to this unproven value, so do not rely on a purported existing-entry match before evidence.
+
+**Apply and readback design, based on source inspection; implementation and runtime Not verified:**
+
+| Path | Current behavior | Required change or check in 18b |
+|---|---|---|
+| Guard | `Invoke-ApplyPlan` calls `Assert-EntryTransitionApplyGuard` before connected apply; `Invoke-Create` independently throws the same closed-guard error. | Preserve both denial points outside the explicitly authorized spike; use the same validated scope at both, not a blanket guard removal or a caller-bypassable inner guard. Keep approval, target GUID, fresh plan, fingerprint and typed confirmation gates. |
+| Scope | The notification scope checks blueprint shape and exact plan items. | Add an equally strict entry-spike predicate: exactly one new `ZZ_SPIKE_` workflow, two declared `ZZ_SPIKE_` states, one `ZZ_SPIKE_` entry, no ordinary transitions or actions, and no other blueprint or plan items, security, reuse, implicit, conflict or unsupported actions. Match each plan kind, key, name, action and parent to the blueprint; require one matching target and a created parent. Reject extras and malformed, absent or null input safely. |
+| Work and creation | `Get-WorkList` resolves the target name to a state reference, marks the work as entry and currently injects unproven 0. The apply loop resolves the target's created state ID. The normal transition path snapshots child IDs, adds an object and updates its parent, then finds the new child by name and ID difference. | Use only the independently observed source representation, with the evidence recorded before enabling any write; remove or replace every unsafe 0 assumption, including planner comparison. Set source, target and name, preserve manual trigger behavior only if verified, update the newly created parent and require exactly one correct new transition. Fail closed if observation is missing or ambiguous. |
+| Journal and snapshot | Snapshot already captures transition ID, name, source, target and trigger. Transition journal already records parent, endpoint references and IDs but not an explicit entry discriminator. | Store an explicit entry discriminator and the observed source plus target reference/ID; persist ownership. Verify ambiguous write outcomes: a server update may succeed before the new child is journaled. Do not silently classify an unknown child as owned; stop for recovery and preserve the foreign-child guard. Test partial failure and recovery. |
+| Readback | It compares name, source, target and manual trigger, then resolves *both* endpoint references as journaled states. The no-state source therefore cannot pass ordinary endpoint resolution. | Branch on the explicit journal/work discriminator. Compare the observed source against the proven marker, verify target resolves to the unique journal-owned state, compare name and actual trigger, require the matching blueprint entry, and retain the existing two-state checks for ordinary transitions. Test mismatches, missing or tampered journal/work and backward compatibility. |
+| Rollback | The code checks workflow use and foreign children, removes the journal-owned workflow as a whole, then checks journaled children are gone, marks them removed with parent and has an individual-child fallback. | Journal the entry as an owned transition under the owned workflow; keep the use, name and foreign-child guards and post-removal checks. No independent entry deletion is required on the normal whole-workflow path. Confirmed in code only; actual server removal of the entry with its workflow is **Not verified**. |
+
+**Blueprint, schema and checker, offline review only.** The fixture contains one `create` workflow, two states, an empty ordinary-transition array, one entry with a target equal to the first state's name, and no other declared structure. Its names have the spike prefix. The schema requires a single entry object with exactly nonempty `name` and `to`; the checker also enforces that shape, a unique target by state name, and an entry name unique against ordinary and entry transitions across the blueprint. Ordinary transition endpoints use state IDs and `from: null` remains a schema error. The fixture has `approval.design: false` and null approver/date: it is deliberately not ready for apply; Harry must approve the design and a future authorized step must record that approval before a new check and plan. The checker is not a spike-scope or live-marker proof and does not establish actual vault absence, creation, readback or rollback. Runtime schema/check execution was not performed in this review.
+
+**PowerShell collection traps for 18b.** For every row test absent, null, empty and one item where applicable, plus duplicates and unexpected extras; malformed required fields must fail closed rather than be silently treated as valid:
+
+| Place | Checks needed |
+|---|---|
+| Spike-scope blueprint collections, including optional users/groups and state actions | Do not count `@($null)` as an item; distinguish absent optional fields and empty arrays from explicit null or malformed required fields; reject unauthorized nonempty collections. |
+| Workflow states, ordinary transitions and entry object | Require correct collection/object types and exact cardinality; no null element may stand for a real state or transition; reject absent/null entry for an entry plan. |
+| Plan items and matches | Filter nulls before counting, validate every item, match exact one-to-one set; reject empty, singleton missing a required child, duplicates and extra kinds/actions. |
+| Target-state matches and journal-owned parent/child matches | Filter nulls before cardinality checks; require exactly one valid target and parent; test zero and one plus ambiguous matches. |
+| Snapshot transitions and before/after differences | Normalize null collections without manufacturing one item; test no children and one child, null members and ambiguous differences; never infer ownership from a null. |
+| COM collection returned by any new helper | Return the collection itself with unary comma (`return ,$collection`) when preserving the COM object is intended; test empty and single-item collections at the caller, including null/error behavior. Do not substitute `Write-Output -NoEnumerate` for this in PowerShell 7. |
+| Readback and rollback journal traversal | Check absent/null/empty/one entries and explicit entry flag; verify the target and parent exist exactly once and that post-removal empty collections mean truly absent, not a null placeholder. |
+
+**Draft continuation, not authorized or executed here.** Before 18b, resolve the timestamp stop, obtain Harry's narrow D52 authorization and independently establish the entry-source marker with a read-only live observation. In 18b implement only the agreed spike, add focused offline positive/negative, scope-escape, source/target, ordinary-transition regression, failure-recovery, rollback and collection tests, and run:
+
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package wp3
+```
+
+The required comparison is checker 22/22 and planner 20/20 byte-identical to `wp0-run-2`, plus the package and focused tests, ASCII and parser checks. Every 18b expected count is **Not verified** for the future run. If that package does not cover the new focused tests, run those explicitly as well. A change to a `.ps1` also requires `pwsh -NoProfile -File .\scripts\check-ascii.ps1` immediately after the edit.
+
+For 18c, after 18b passes and Harry explicitly starts it, Claude should work alone and decide small points; ask Harry only for a real choice, with the recommended option first; never ask what the repository can answer. Its report starts `Harry action needed` with NONE or exact commands, typed responses and what to paste back; its chat reply is one line: `Done. Harry action needed: <none | see PROGRESS.md>.` Do not run any live command below until each entry condition is met. Before **each** vault-connected command or tool, ask Harry to confirm M-Files Admin is online and wait; if not, stop. Obtain baseline discovery before apply and compare actual structure and counts after rollback, excluding metadata version. Stop on any unexpected result or conflict; use the journal and a separately approved rollback for partial writes, never blindly retry.
+
+1. Harry approves the design; the authorized AI records approver and date in the fixture, then checks it offline:
+
+   ```powershell
+   pwsh -NoProfile -File .\scripts\bridge-check.ps1 -BlueprintPath .\blueprints\spikes\entry-transition.json
+   ```
+
+2. With Admin confirmed online, capture baseline and have Claude make the read-only plan:
+
+   ```powershell
+   pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+   ```
+
+   Claude calls `bridge_plan(blueprint_path="blueprints\\spikes\\entry-transition.json")` and presents the literal returned plan ID and all items, conflicts and warnings. Expected **Not verified**: 4 creates (1 workflow, 2 states, 1 entry transition), 0 reuse, 0 implicit, 0 conflict. Plan is vault-bound; if stale, replan and reapprove.
+
+3. Harry reviews and approves the exact plan in an interactive console, replacing `<PLAN_ID>` everywhere with the returned GUID:
+
+   ```powershell
+   pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId '<PLAN_ID>'
+   ```
+
+   Type `testVault` when prompted. The approval is single-use and time-limited. With Admin reconfirmed, Harry runs:
+
+   ```powershell
+   pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId '<PLAN_ID>' -Apply -ApprovalFile '.\local\approvals\<PLAN_ID>.apply.json' -Json
+   ```
+
+   Type `testVault` at the write confirmation. Expected **Not verified**: 4 created journal items, plus any separately reported automatic items; workflow count baseline + 1 and other structure counts unchanged.
+
+4. With Admin reconfirmed before each command, read back and discover:
+
+   ```powershell
+   pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback '<PLAN_ID>' -Json
+   pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+   ```
+
+   Expected **Not verified**: 4 owned items match, including entry source, target and trigger, with any automatic entries separately accounted for; discovery shows the one added workflow, its two states and entry transition. Discovery interpretation of a no-state link is not assumed.
+
+5. With Admin reconfirmed for each vault-connected operation, preview rollback, then obtain a separate approval and perform it:
+
+   ```powershell
+   pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback '<PLAN_ID>' -Json
+   pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId '<PLAN_ID>' -Rollback
+   pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback '<PLAN_ID>' -Apply -ApprovalFile '.\local\approvals\<PLAN_ID>.rollback.json' -Json
+   ```
+
+   Harry types `testVault` for approval and again at the actual rollback prompt. Expected **Not verified**: 4 owned items absent; 3 children go with the workflow. Stop if preview includes foreign items or differs.
+
+6. With Admin reconfirmed before each command, run final readback and discovery:
+
+   ```powershell
+   pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback '<PLAN_ID>' -Json
+   pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+   ```
+
+   Expected **Not verified**: all 4 owned items absent, no remaining spike workflow or children, and final structure and counts equal the captured start, not a hard-coded historical baseline. Metadata version need not return. Counts, automatic items, discovery link behavior and Level 4 are not live verified. Harry decides the maturity level after reviewing the evidence.
+
+**Proposed D52 extension, for Harry's decision only; not an amendment:**
+
+> Narrow extension proposed for demo Steps 18b and 18c: after Harry approves this extension and an existing entry transition has been read on testVault with its source representation independently correlated to the Admin view, 18b may implement and test offline only a guarded entry transition for one newly created `ZZ_SPIKE_` workflow with two `ZZ_SPIKE_` states and one `ZZ_SPIKE_` entry transition. The complete plan contains no other items, ordinary transitions, state actions, users, groups, permissions, add-ins or configuration. The observed marker is not assumed from the DLL or fixture. Step 18c may run the approved blueprint through check, vault-bound plan, approval, apply, readback, read-only discovery, separately approved rollback, readback and discovery on testVault only, looked up by name and checked by the recorded GUID. Dry run remains default; each live write requires its own single-use approval and typed testVault confirmation. Journal and rollback own only the new workflow and its children; foreign changes are never removed without Harry's approval. M-Files Admin must be confirmed online before each vault-connected operation. Stop on any mismatch; prove final structure equals the starting state. This extension changes no other phase gate.
+
+#### Blockers
+
+- The existing future-dated report and host-clock discrepancy requires Harry's review before resumption; its cause is unknown.
+- Current D52 does not authorize this entry-transition implementation and live cycle; the extension above is a proposal only.
+- No confirmed qualifying existing entry transition on `testVault`, and no live source observation; no safe command for a reference vault exists in this reader.
+
+#### Not verified
+
+- Whether the reader was ever invoked without a searchable report or capture; all live values and behavior; current Admin status; current vault baseline; whether whole-workflow removal actually removes the entry; future test and cycle counts.
+- Exact final implementation and any extra tests discovered during 18b; no schema validation, baseline gate or live command was run in 18a.
+
+#### Needs approval
+
+- Harry to review the timestamp discrepancy and say whether to resume Step 18a.
+- For later steps, Harry to decide on the proposed narrow D52 extension and approve the fixture design; do not edit the PRD on the basis of this draft.
+- Harry to identify an existing `testVault` workflow with a known entry transition, or authorize a separate evidence-acquisition step if none exists. Confirm Admin online before each later vault-bound operation. Commands and typed responses are listed above; none is to be run now.
+
+### Report: Step 18a close-out, 2026-11-21 16:34:24 -05:00
+
+# Step 18a: Timestamp resolution and readiness close-out
+
+#### Harry action needed
+
+See Blockers and Needs approval. No vault command is run in this close-out.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Timestamp correction | PASS | Corrected heading and current file mtime inspected. |
+| 2 | Offline readiness review | PASS | Step 18a closed; capability remains level 2. |
+| 3 | Live evidence and approvals | NOT RUN | Remain future actions and decisions. |
+
+#### Changes made
+
+- Confirmed: the earlier report heading now says 16:15 and records that 16:30 was estimated, corrected at 16:31; current `PROGRESS.md` mtime was 16:31:30 -05:00 (file-wide, not a per-report mtime). Harry attributes the discrepancy to the estimated timestamp; the original writing time and cause were not independently verified.
+- Added the Step 18a offline completion status to the entry-transition tracker row; its level remains 2.
+- Appended this close-out; the 16:28:49 report remains intact. No vault connection or script, schema, blueprint, test or PRD change.
+
+#### Blockers
+
+- Entry-transition source evidence on `testVault` remains unavailable. Harry intends to create a throw-away workflow with an entry transition by hand in Admin, run the read-only reader, then delete that workflow; this is a future human action, not performed here.
+- The narrow D52 extension for Steps 18b and 18c remains a proposal awaiting Harry's decision.
+- Design approval for `blueprints\spikes\entry-transition.json` has not been given.
+
+#### Not verified
+
+The actual entry-source value, the planned manual workflow cycle, Admin online status and live apply, readback and rollback. Value 0 remains unproven. No next step was started.
+
+#### Needs approval
+
+Harry decides on the D52 proposal and fixture design. For the later reader run, Harry must first confirm M-Files Admin is online; if not, stop. After creating the throw-away workflow and identifying its entry transition, run from the repository root:
+
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\read-entry-transitions.ps1
+```
+
+Paste back the relevant workflow, state and transition structural lines, correlated with the Admin entry transition; do not paste secrets or personal data. Harry then deletes the throw-away workflow he created and verifies cleanup. The commands and cycle for 18b and 18c remain conditional on their prerequisites and separate authorization. Harry starts the next step.
+
+### Report: Decisions on discard, edit lock and recipients (Claude), 2026-11-21 16:38 -05:00
+
+Step: record Harry's reply "yes to all three" (2026-11-21 16:36). Documents only. No vault call.
+
+#### Changes made
+
+- `docs/stepsTodemo.md`: decision block (discard boundary, edit lock as state permission, fixed groups first for recipients and permissions, "3.3.6" read as 1.3.6); PDF row and decision table updated (edit lock decided, not built).
+- `docs/maturity-label-demo.md`, `docs/ACME-REQUIREMENTS-MAP.md`: F2 and the 1.3.6 rows updated to match.
+- Step 18a close-out (16:34:24) read and checked: heading correction confirmed, level unchanged at 2, blockers as listed there.
+
+#### Not verified
+
+- Whether the API can take a recipient or a permission from a property (reflection in Step 17).
+- Whether the state ACL and `CheckInOutPermissions` enforce the edit lock at runtime.
+
+#### Needs approval
+
+- Narrow D52 extension for Steps 18b and 18c (draft in the 18a report). Fixture design approval for `entry-transition.json`.
+- Recipient account name for Step 15b.
+
+### Report: Step 17a2, 2026-11-21 16:43:34 -05:00
+
+# Step 17a2: PowerShell collection-trap scan
+
+#### Harry action needed
+
+Step 17a2: the exhaustive scan is incomplete. Do not start fixes or a live cycle on the basis of this partial report. Harry to authorize continuation of the scan in bounded batches; no command is required of Harry now.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Offline boundary | PASS | No vault connection, vault MCP tool, or vault COM object. |
+| 2 | Requested scan | INCOMPLETE | Requested scope is 91 top-level scripts: 3 bridge, 11 library, 77 spike scripts. Broad pattern search found 636, 463 and 1,786 candidate lines respectively; those are not proven defects and not all were individually reviewed. |
+| 3 | Isolated PowerShell behavior | PASS | Null array wrapping, filtering and empty function returns checked in memory. |
+| 4 | Complete per-hit risk inventory | NOT DONE | Spike and library reviews could not establish exhaustive coverage or consumer behavior. |
+| 5 | Gate | NOT RUN | `run-gate.ps1` is reserved for 17a3 after its authorization. |
+
+#### Changes made
+
+Only this report was appended. No script, blueprint, schema, test, PRD or vault was changed; no `local\` contents were copied. The scan is partial and is not a clean bill of health.
+
+Confirmed in isolated PowerShell expressions: `@($null).Count` is 1; filtering nulls gives 0; a normal function return of an empty array produces null on assignment, while a unary-comma return preserves an empty array. A caller that intentionally consumes a stream with `@(...)` can correctly handle zero outputs; blindly adding a comma changes its contract.
+
+**Reviewed bridge candidates.** Risk refers to the described input and is not proof of a live failure. File and line refer to the current source.
+
+| File:line | Function | Trap and absent/null/empty feasibility | Risk / disposition |
+|---|---|---|---|
+| `scripts\bridge-plan.ps1:1209-1211,106-107` | main / `Finish-Result` | T1, T4: a malformed checker response with `ok=false` and absent or null `errors` makes the array count 1; an empty array counts 0. | Medium: the intended error guard can be bypassed and a null error loop adds nothing, so finish can report success. The null-array logic was reproduced in isolation; production checker normally emits an errors array, and actual malformed-output reachability is Not verified. |
+| `scripts\bridge-apply.ps1:102-116` | `Test-NotificationGroupPlanScope` | T1, T3, T4: null can count as one; absent or null optional security collection is possible, required blueprint arrays are schema-validated before normal planning. | Low for reviewed cases: empty required lists are expected; null workflow/group fails later name checks and null members fail the zero-count check. Do not reuse counts alone as shape validation. |
+| `scripts\bridge-apply.ps1:123-132` | `Test-NotificationGroupPlanScope` | T1, T4: optional actions can be absent, empty or null; recipient data can be malformed. | Low in inspected path: absent actions are skipped, present non-array actions refused; null recipient fails the name comparison. Upstream schema also validates recipients. |
+| `scripts\bridge-apply.ps1:209-212` | `Test-NotificationGroupJournalScope` | T1, T4: journal recipient may be missing, null, empty or one item if journal malformed. | Low in inspected path: type, identity and name checks follow the count; real journal corruption and downstream recovery Not verified. |
+| `scripts\bridge-apply.ps1:720-723` | `Get-WorkList` | T1: optional `usersAndGroups` may be absent, null, empty or populated. | Safe for the null-element loop at this site: non-dictionary declarations are skipped; malformed blueprint acceptance is governed by the checker, not this loop alone. |
+| `scripts\bridge-apply.ps1:854-857,1486-1490` | `Get-ResolvedWorkflowNotification`, `Test-WorkflowReadback` | T1, T4: actions may be absent, null, empty or one item. | Safe for null counting: both paths filter null elements before counting; semantic and schema validation still apply. |
+| `scripts\bridge-apply.ps1:784-789,1316-1329,1359-1388,1391-1399` | `New-WorkflowNotificationComObject`, `Get-JournalAssociationList`, `Get-ClassAdminAssociationTarget`, `New-AssociatedPropertyDefsFromPairs` | T2: empty returned collection or array can unroll. | Safe for return shape by source inspection: unary comma is present; journal association helper also validates the array and entries. No live behavior tested. |
+| `scripts\bridge-apply.ps1:1305-1313,1428-1443` | `Test-ClassAssociationListsEqual`, `Test-ClassReadback` | T1, T3, T4: null or missing association inputs can appear as one item; an empty array and one item are also possible. | Medium candidate for malformed or incomplete journal/fake snapshot: null items may be compared as property zero or dereferenced. Normal producer and checker invariants constrain inputs; real reachability Not verified. |
+| `scripts\bridge-apply.ps1:1585-1605` | `Add-AutomaticWorkflowItems` | T1, T4: null child input could be counted or journaled as an item; empty and one item are possible. | Low conditional on the snapshot's arrays being constructed correctly; unexpected null element behavior and actual server results Not verified. Do not treat this as proof of safety under malformed snapshots. |
+| `scripts\bridge-plan.ps1:289-293,1252` | `Get-ValueCandidates` | T2: no candidates can produce an empty array. | Safe for the intended array return: unary comma explicitly preserves it. |
+| `scripts\bridge-plan.ps1:628-635,1107-1123,1166` | `Get-GeneratedNames`, `Add-WorkflowNotificationPlans` | T1, T3, T4: absent/null inputs could break counts or name access, and empty arrays are allowed. | Low in normal path: required arrays and notification shape pass checker before these calls; direct malformed helper inputs are Not verified. |
+| `scripts\bridge-check.ps1:359-375` | top-level checker | T1: optional group/person arrays can be absent, null, empty or populated. | Safe for these loops: each null is rejected by a dictionary guard or skipped; present invalid collections are checked separately. |
+
+**Additional library candidates from the bounded source review.** These are adapter-boundary hypotheses, not established bugs. The downstream call contracts were not checked; a unary comma must not be added without verifying whether callers intentionally expect streamed items.
+
+| File:line | Function | Trap / input | Risk | Smallest proposed fix and offline regression |
+|---|---|---|---|---|
+| `scripts\lib\provisioning-real-adapter.ps1:11-13` | `New-ProvisioningMFilesAdapter` / `ReadServerLogins` | T2: returned collection may be empty or have one item; null behavior Not verified. | Medium candidate | First check every caller's stream/collection contract; preserve the collection with unary comma only if identity is required, otherwise normalize at the consumer. Fake adapter: absent/null, empty, one and two entries must produce correct lookup results. |
+| `scripts\lib\provisioning-real-adapter.ps1:20-21` | `New-ProvisioningMFilesAdapter` / `ReadUserGroups` | T2: empty or one-item collection; null behavior Not verified. | Medium candidate | Check callers first; preserve or normalize as their contract requires. Fake adapter: absent/null, empty, one and two groups; assert no phantom group and correct name matching. |
+| `scripts\lib\provisioning-real-adapter.ps1:27-29` | `New-ProvisioningMFilesAdapter` / `ReadGroupMembers` | T2/T1: empty and one member possible; null/absent behavior Not verified. | Medium candidate | Validate unavailable versus empty explicitly and preserve collection identity only where required. Fake adapter: absent/null, empty, one and two members; require correct comparison or explicit error. |
+| `scripts\lib\discovery.ps1:20-26` | `Get-DiscoveryCollection` | T2: empty collection can unroll. | Safe by source review: unary-comma return. |
+| `scripts\lib\provisioning-recovery.ps1:1-18` | `Get-RecoveryField` | T2/T3: empty/default and null values. | Safe for reviewed return and object checks; other callers and all possible values Not verified. |
+
+**Smallest proposed bridge fixes and offline checks:**
+
+| Candidate | Proposed fix | Focused regression |
+|---|---|---|
+| Planner malformed checker errors | Require `errors` to be an array containing at least one valid error object before forwarding a failed check; otherwise explicitly fail with an error. Do not convert checker failure into success. | Fake checker output: `ok=false` with absent, null, empty and one valid error; first three fail explicitly, last forwards the error; none reports success. |
+| Class association comparison/readback | Validate association arrays and each element before count, comparison or dereference; reject malformed journal/snapshot explicitly rather than treating null as an association. | Fake adapter and journal: absent, null, empty and one valid association; invalid required shapes fail, valid empty and matching singleton behave correctly. |
+
+**Spike scan limitation:** the 77 spike scripts were included in the broad pattern search, but the spike review did not produce the requested complete file/line/function inventory or classify real-input feasibility. For example, the collection-return helper in `probe-addin-domains-readonly.ps1` is a candidate requiring caller review; its exact line and risk were not established in this step. No claim is made that other spike hits are safe or absent.
+
+#### Reflection results
+
+No COM API member is named or used in this report; no DLL reflection or COM object creation was performed. Previous reflection reports were read but are not new checks. Adapter names above are PowerShell scriptblock names, not claims about COM signatures.
+
+#### Blockers
+
+The requested every-hit scan and individual risk/feasibility assessment are incomplete. The broad search is a candidate generator, not a proof of exhaustive detection; the partial delegated reviews did not establish all callers or all spike lines. The 17a3 fix scope cannot yet be responsibly finalized.
+
+#### Not verified
+
+Actual live null or collection shapes, adapter callers, runtime impact, and all unreviewed candidates. No fake-adapter regression suite or baseline comparison was run; the isolated checker simulation did not execute the production planner. No vault or gate was run.
+
+#### Needs approval
+
+Harry to authorize completion of the scan in bounded batches. Proposed D52 text for consideration **after** the complete inventory, not an approved change:
+
+> Narrow extension proposed for demo Step 17a3: permit offline-only correction of the specifically identified and independently reproduced PowerShell null-count and collection-unrolling defects in the bridge and directly affected spike helpers, with focused fake-adapter regressions. Preserve existing approval, write, target and rollback guards; no vault or server connection, no live write, no new capability and no other phase-gate change. Run the existing offline gates in 17a3 and require checker 22/22 and planner 20/20 byte-identical to `wp0-run-2`. Any broader change requires a separate decision.
+
+No PRD edit is proposed in this step. The precise gate command and affected files must be selected from the completed inventory before implementation. Harry starts the next step.
+
+### Report: Step 17c, 2026-11-21 16:45:20 -05:00
+
+# Step 17c: Edit lock, property-based identities and date trigger
+
+#### Harry action needed
+
+Step 17c stopped: provide the correct location or heading for the requested 2026-11-21 16:36 decisions, and direct resumption. No command or vault connection is requested.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Requested decisions heading | STOP | An exact text search of `docs\stepsTodemo.md` for `Decisions from Harry, 2026-11-21 16:36` returned no match. This does not prove that the decisions are absent under another heading. |
+| 2 | Offline reflection | PARTIAL | Local interop assembly metadata inspected; no COM object or vault connection. |
+| 3 | Documentation, property identity, trigger semantics and complete design | NOT DONE | Stopped on the unexpected search result. |
+
+#### Changes made
+
+Only this report was appended. No script, blueprint, schema, test, PRD or vault was changed; no `local\` content was copied.
+
+#### Reflection results
+
+Confirmed by offline reflection of `IngestionPropertiesMfiles\Interop.MFilesAPI.dll`; all runtime behavior is Not verified.
+
+| Interface and member | Reflected type and access |
+|---|---|
+| `IStateAdmin.StateACL`, `InOutPermissions` | `AccessControlList`, get/set |
+| `IStateAdmin.RestrictTransitions`, `CheckInOutPermissions` | `Boolean`, get/set |
+| `IAccessControlList.CustomComponent`, `AutomaticComponents` | `AccessControlListComponent` get/set; `AccessControlListComponentContainer` get only |
+| `IAccessControlEntry.ReadPermission`, `EditPermission`, `ChangePermissionsPermission` | `MFPermission`, get/set; no delete permission appeared on this interface |
+| `IAccessControlListComponent.AccessControlEntries`, `HasPseudoUsers` | `AccessControlEntryContainer` get/set; `Boolean` get only |
+| `IAccessControlEntryData.ReadPermission`, `EditPermission`, `DeletePermission`, `ChangePermissionsPermission` | `MFPermission`, get/set |
+| `IAccessControlEntryKey.IsPseudoUser`, `PseudoUserID` | `Boolean` get only; `IndirectPropertyID` get/set |
+| `IActionSendNotification.Recipients`, `RecipientsEx` | `UserOrUserGroupIDs`, `UserOrUserGroupIDExs`, get/set |
+| `IStateTransition.TriggerMode`, `TriggerInDays`, `TriggerCriteria` | `MFAutoStateTransitionMode`, `Int32`, `SearchConditions`, get/set |
+| `IDataFunctionCall.SetDataDaysTo()` | `Void` method; `MFDataFunctionDaysTo=6` is present |
+| `IExpression.SetPropertyValueExpression` | Takes `Int32`, `MFParentChildBehavior`, `DataFunctionCall`; returns `Void` |
+
+These signatures do not establish which ACL representation the server applies, how property-based recipients or transition permissions work, how date thresholds fire, or any effective permissions.
+
+#### Blockers
+
+The requested decision-heading search returned no match. Per the stop-on-unexpected-result rule, the decision wording was not guessed and the step was not completed.
+
+#### Not verified
+
+State ACL interaction with object ACL, property-based notification and transition permission capability, date trigger semantics, all server behavior, and the complete bridge design, trap review and spike proposals. No online documentation was consulted.
+
+#### Needs approval
+
+Harry to provide the correct decision reference and start or direct the continuation. A D52 extension and any later implementation or live cycle remain unapproved; no commands are ready.
+
+### Report: Step 17a2 continuation, 2026-11-21 16:49:47 -05:00
+
+# Step 17a2 continuation: Bounded collection-trap scan
+
+#### Harry action needed
+
+Step 17a2 continuation stopped. No command is requested; Harry may direct a further continuation.
+
+#### Changes made
+
+Only this report was appended. No script, blueprint, schema, test, PRD or vault was changed; no `local\` content was copied. No vault connection or COM object was opened.
+
+The prior partial report and collection-trap guidance were read, and the 11 library filenames were listed. A search intended to identify the three adapter candidates' callers inadvertently included `scripts\spikes\`, outside the authorized scan scope, and also supplied a nonexistent `tests` path, which the search reported as skipped. The unintended search returned matching spike lines; their contents are not reproduced here. The search did not establish all callers because adapter scriptblocks may be passed under different names. Work stopped at this unexpected result and scope error.
+
+#### Reflection results
+
+No COM reflection or COM access was performed; no COM member is named in this report.
+
+#### Blockers
+
+The eight remaining library files were not reviewed, the three adapter caller contracts were not traced, and the two isolated null-count reproductions were not run in this continuation. Future-reuse spike scripts were not identified. The requested final fix list cannot be established from this incomplete work.
+
+#### Not verified
+
+All in-scope findings, their risks and reachability, caller stream-versus-collection contracts, and the proposed fixes and offline regressions. No fake-adapter tests or gate were run; `run-gate.ps1` remains for 17a3, subject to authorization.
+
+#### Needs approval
+
+No D52 extension is approved by this report. Harry may direct continuation of the narrowed offline review; no live cycle is authorized by this report.
+
+**Final fix list for 17a3:** Not established. File, function, fix and regression remain pending the requested review and reproductions.
+
+**D52 extension text:** Not finalized. The earlier proposal cannot be narrowed to a verified final fix list until the outstanding work is complete; no PRD change was made.
+
+### Report: Step 17c continuation, 2026-11-21 16:53:43 -05:00
+
+# Step 17c continuation: State permissions, property-based identities and date triggers
+
+#### Harry action needed
+
+No command is requested now. Harry decides whether to approve the proposed narrow D52 extension and spike designs before their respective future steps. Before every later vault-bound command, Harry must confirm that M-Files Admin is online. No live command or approval is ready in this step.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Corrected decisions reference | Confirmed | Read the corrected heading and decision table in `docs\stepsTodemo.md`. |
+| 2 | Additional identity reflection | Confirmed | Inspected interop assembly metadata without instantiating COM objects or connecting to a vault. |
+| 3 | Source and user-guide review | Confirmed | Read the relevant bridge, schema and legacy source and the cited official transition-trigger and transition-permission pages. |
+| 4 | Server behavior | Not verified | No server, vault, object or user-permission test was run. |
+| 5 | Implementation and gates | Not done | Report only; no implementation, fixture, fake-adapter test, gate or live cycle. |
+
+#### Changes made
+
+Only this report was appended. No script, blueprint, schema, test, PRD, architecture file, vault or server was changed; no `local\` content was copied. The report uses synthetic examples, not a customer blueprint.
+
+The official user-guide pages retrieved are the pages already cited in `docs\ACME-FEATURES-DESIGN.md`; no other online documentation was consulted. The metadata probe also repeated `IAccessControlEntryKey` and `IAccessControlEntryData` reflection despite the instruction not to repeat previously checked members. Their earlier results are used below; the repeat was unnecessary.
+
+#### Reflection results
+
+**New metadata checks.** Confirmed by offline reflection of `IngestionPropertiesMfiles\Interop.MFilesAPI.dll`. RO and RW indicate reflected access only, not server acceptance.
+
+| Interface or enum | Member, type and access |
+|---|---|
+| `IUserOrUserGroupIDEx` | `UserOrGroupType: MFUserOrUserGroupType`, `UserOrGroupID: Int32`, `WorkflowState: Int32`, `IndirectProperty: IndirectPropertyID`, all RO. |
+| `IUserOrUserGroupIDEx` | `SetUserAccount(Int32)`, `SetUserGroup(Int32)`, `SetWorkflowStatePseudoUser(Int32)`, `SetIndirectPropertyPseudoUser(IndirectPropertyID)`: methods returning `Void`. |
+| `IUserOrUserGroupIDExs` | `Count: Int32`, `Item: UserOrUserGroupIDEx`, RO; `Add(Int32, UserOrUserGroupIDEx)` and `Remove(Int32)` return `Void`. |
+| `IIndirectPropertyID` | `Count: Int32`, `Item: IndirectPropertyIDLevel`, RO; `Add(Int32, IndirectPropertyIDLevel)` and `Remove(Int32)` return `Void`. |
+| `IIndirectPropertyIDLevel` | `LevelType: MFIndirectPropertyIDLevelType`, `ID: Int32`, RW. |
+| `MFIndirectPropertyIDLevelType` | `PropertyDef=0`, `ObjectType=1`, `StateChanger=2`, using the full enum names with the `MFIndirectPropertyIDLevelType` prefix. |
+| `MFUserOrUserGroupType` | `Unknown=0`, `UserAccount=1`, `UserGroup=2`, `PseudoUser=3`, `PropertyBasedPseudoUser=4`, using the full enum names with the `MFUserOrUserGroupType` prefix. |
+| `IAccessControlEntryContainer` | `IsEmpty: Boolean` RO; `GetKeys()` returns `AccessControlEntryKeys`; `At(AccessControlEntryKey)` returns `AccessControlEntryData`; `Add(AccessControlEntryKey, AccessControlEntryData)` and `Remove(AccessControlEntryKey)` return `Void`; `GetKeysWithPseudoUserDefinitions()` returns `AccessControlEntryKeys`. |
+
+Prior Step 17a and Step 17c reports contain the checked state, transition, ACL, notification and date-expression signatures; they are not re-listed as new findings. A property-based identity is a pseudo-user identified by an `IndirectPropertyID` path, rather than a fixed user or group. Property definitions must be resolved by alias or name, not supplied as IDs in the blueprint. The allowed path shape, property type and resolution of null or multi-valued properties are Not verified.
+
+**Edit lock.** Design candidate, not an enforcement claim: configure the signed state's `StateACL` with entries that retain the intended read rights but do not grant editing; specify delete and change-permissions deliberately rather than inheriting an assumed default. An expiry state's ACL can instead include an edit-allow entry keyed by the owner-property pseudo-user, or initially by a fixed owner group. The reflected entry-data fields represent read, edit, delete and change-permissions; the older entry interface does not expose delete. Do not use a blanket deny overlapping the intended owner allow without proving precedence. The precise state ACL enablement, whether it replaces or combines with object permissions, administrator and group overlap behavior, and whether an owner actually gains edit access are Not verified. The cited pages reviewed here do not establish state-ACL/object-ACL combination. A state ACL alone is not evidence that the object is locked.
+
+**Property-based identities.**
+
+| Use | DLL / documented evidence | Conclusion and limit |
+|---|---|---|
+| Notification recipient | Previously reflected `RecipientsEx` accepts `UserOrUserGroupIDExs`; the new metadata exposes an extended recipient setter for an indirect-property pseudo-user. | The API exposes a representation for a property-based recipient. Acceptance by this notification action, property constraints, persistence and delivery are Not verified. Existing bridge code writes and reads fixed recipients through `Recipients`, not `RecipientsEx`. |
+| Transition permission | The previously reflected transition `AccessControlList` and ACL component/key types expose pseudo-user keys. The cited official [transition permissions guide](https://userguide.m-files.com/user-guide/latest/eng/State_transition_permissions.html) explicitly says users from metadata can be used as pseudo-users in state transitions. | Documented as supported in the product and representable by the reflected types; exact COM construction, persistence and enforcement on this server remain Not verified. |
+
+Harry's decision is fixed groups first, property-based only where the API allows it. Every fixed group substituted for a requirement naming the Signer or the employee who is the subject must be labelled **deviation** in the design, plan and demonstration; it is not equivalent to a per-object identity. A fixed owner group is also not proof of per-object owner resolution and must be described as such. If property-based configuration cannot be established, report the limit and use Harry's manual fallback rather than silently claiming equivalence.
+
+**Date trigger.** The cited [transition-trigger guide](https://userguide.m-files.com/user-guide/latest/eng/workflow_state_transition_trigger.html) distinguishes an elapsed-days trigger from a trigger based on object criteria. It says evaluation occurs every 60 minutes and on object changes, so an exact-time transition is not guaranteed; automatic transitions run on the server and ignore user transition permissions. The guide's cited page does not explicitly identify the starting event for the elapsed-days counter. Therefore state entry as its origin is Not verified from the permitted documentation, and `TriggerInDays` must not be assumed to count from a date property.
+
+The legacy source comment and construction at `scripts\create-workflow-from-spec.ps1:255-268` describe `daysTo` as days from today to a date property, an integer comparison, with criteria-fulfilled mode and a property-value expression. The PRD F9 records a legacy days-to write path; the current bridge apply guard still refuses automatic transitions. Candidate criteria, not runtime-proven:
+
+| Intent | Candidate configuration | Limits |
+|---|---|---|
+| Approaching a date | `TriggerMode` criteria fulfilled; `TriggerCriteria` contains `daysTo(ZZ_SPIKE_Date) <= 30`, with `SetDataDaysTo()` and an integer threshold. | Based on the legacy source interpretation; 30 is not `TriggerInDays`. Missing dates, negative values, rounding, inclusivity and evaluation timing are Not verified. A late object may satisfy this criterion as well. |
+| At or after a date | Criteria fulfilled; `daysTo(ZZ_SPIKE_Date) <= 0`. | Candidate catch-up behavior rather than an exact-time guarantee; comparison semantics and timing are Not verified. For parallel routes, ordering and overdue handling need an explicit design and tests. |
+
+These are not elapsed-days triggers. The actual date property is the candidate reference point, rather than a demonstrated state-entry counter. A transition at the date and an edit grant in the resulting state are separate configurations; if edit rights are also needed in an earlier warning state, that state needs its own ACL design and verification.
+
+**Bridge design by topic.** All proposed fields are design-only, currently unsupported where stated, and their names are not an approved schema.
+
+| Topic | Blueprint and check | Plan and apply | Readback and rollback |
+|---|---|---|---|
+| State edit permissions | Add optional `states[].permissions` with explicit principal kind and read/edit/delete/change-permissions values. Check arrays and entries, supported permission values, unique principals, state ownership, known name/alias references and authorized spike scope. Refuse ambiguous identities and unsupported ACL modes. | Show each state's intended entries, full effective-rights uncertainty and dependencies. Bind approved plan to vault state. Extend only the owned-state creation/update path to build the checked component and entries; journal the intended configuration and ownership before an update can be recovered. Never overwrite an unowned state. | Snapshot component, keys and every requested permission, compare canonical principal paths and bits against blueprint and journal, fail on missing/extra/unreadable entries. Roll back journal-owned workflow and verify state and ACL absence; retain reused principals. Cascade and effective rights Not verified. |
+| Property identities in notification and transition permissions | Extend notification recipient variants and transition permission principal variants with a property reference/path; keep fixed-name strings unchanged. Reject absent, null, wrong type, unresolved, ambiguous or unsupported paths. Label fixed-group substitutions. | Plan resolved identities and property dependencies without exposing IDs as author input; explicitly distinguish group and property principals. Add a separate extended-recipient branch and a transition ACL builder behind a closed narrow guard; keep existing fixed notification behavior untouched. Journal exact planned paths and kinds. | Extend snapshots and comparisons to include extended recipient kind/path and transition ACL entries, not just fixed IDs. Workflow rollback removes owned configuration and readback verifies absence; retain pre-existing properties and groups. Delivery and transition authorization require separate functional proof. |
+| Date trigger | Existing schema already permits `condition.function = daysTo`, `property`, `operator`, `value` and `automatic`; strengthen semantic checks for one resolved date property, integer threshold, supported operators, nonempty conditions and safe date paths. No new blueprint field is inherently required for this narrow case. | Plan the exact function, comparison, value, source/target and property dependency; compare full criteria on reuse or refuse. Change the automatic-transition scope guard only for the approved spike and set criteria in the existing transition creation path. Record requested criteria in the journal. | Snapshot and compare mode, function, property, operator and typed value, not just manual/automatic. Remove the owned workflow before any owned date property; verify both absent. Server timing and cascade remain Not verified. |
+
+Confirmed by reading source: `Test-WorkflowScope` currently rejects extra state/transition fields and automatic transitions; `Invoke-Create` creates basic states and transitions; `Get-WorkflowSnapshot` and `Test-WorkflowReadback` do not capture these ACLs or date criteria. The existing fixed-recipient notification constructor/resolver, state action machinery, name/alias handling, basic workflow lifecycle, approval/ownership guards and D62 paths are reusable **unchanged for their already supported cases**. New branches must not duplicate or modify those passed paths to claim new behavior. The legacy days-to implementation is reference material only, not a drop-in replacement for the approval-controlled bridge. Existing source removes the owned workflow before the property; disappearance of the attached new configuration is runtime Not verified.
+
+**Collection traps and offline regression design.**
+
+| New collection | Trap and check |
+|---|---|
+| ACL components, entry keys and entry data | `@($null)` can count a phantom ACE; validate required container and each key/data pair before iteration. Test absent, explicit null, empty and one valid entry, plus null element and duplicate principal. Distinguish intentionally empty from unreadable; fail explicitly on malformed data. Preserve returned COM collection identity with unary comma only where the caller requires the collection object; test empty and singleton fake enumerables. |
+| Indirect-property path levels | Null can look like one level; require a nonempty validated path with resolved level types and no null elements. Test absent, null, empty, singleton and invalid or duplicate levels as appropriate. Preserve an actual returned collection through helper boundaries when identity is needed; do not wrap an intentionally streamed sequence blindly. |
+| Search conditions | Null can look like one valid condition, and an empty collection can unroll on return. Refuse absent, null, empty and null-element criteria for an automatic trigger; accept one valid date criterion. Preserve a required collection object with unary comma and test empty and singleton fake enumerables. |
+| Extended notification recipients | Do not count `@($null)` as a recipient; validate container, each discriminator and referenced path. Test absent, null, empty, one fixed and one property-based recipient, null elements and mismatched readback. Preserve COM collection identity when returning it; distinguish an empty stream from an unavailable collection. |
+
+**Illustrative fragments only:** not valid current blueprints, not files to run, not approved field names. They are separate minimal additions to otherwise valid owned `ZZ_SPIKE_` workflows. All outcomes are Not verified.
+
+```json
+// State-permission spike: reusable fixed group; no group or membership change.
+{ "state": "ZZ_SPIKE_Locked",
+  "permissions": [{ "principal": { "kind": "group", "name": "ZZ_SPIKE_Readers" },
+                    "read": "allow", "edit": "notSet", "delete": "notSet",
+                    "changePermissions": "notSet" }] }
+
+// Property-identity spike: choose one use per test; property must resolve to a supported user identity.
+{ "state": "ZZ_SPIKE_Notice",
+  "notificationRecipient": { "kind": "property", "property": "ZZ_SPIKE_Person" } }
+{ "transition": "ZZ_SPIKE_Move",
+  "permissions": [{ "principal": { "kind": "property", "property": "ZZ_SPIKE_Person" } }] }
+
+// Date spike: existing condition vocabulary, on one automatic transition.
+{ "name": "ZZ_SPIKE_DateMove", "from": "start", "to": "finish",
+  "automatic": true,
+  "condition": { "property": "ZZ_SPIKE_Date", "function": "daysTo",
+                 "operator": "<=", "value": 30 }, "source": "designed" }
+```
+
+The permission example does not by itself prove a lock: other effective grants may exist. For a separate expiry-state test, add an explicitly scoped owner-property `edit: allow` entry and test it with a non-admin identity only under a separately approved functional plan. Substitute `value: 0` for the date threshold in a separate expiry test. The notification and transition permission fragments are conceptual, and the latter does not assert which permission bit authorizes a transition. A later offline step must settle those representations from evidence, not silently choose them.
+
+#### Blockers
+
+State ACL composition and enforcement, notification pseudo-user acceptance, transition permission construction and date-trigger timing are not established by reflection. Live functional proof needs suitable existing non-admin test identities, an appropriate test object and explicit authorization; none is created or changed by this step. The existing notification-group exception does not authorize the proposed ACL or automatic-trigger scope.
+
+#### Not verified
+
+All runtime behavior, live readback and rollback of new definitions, mail delivery, enforcement, condition boundaries and state-entry elapsed-time origin. No gate was run. The separate 17a2 continuation remains incomplete as recorded above; this report does not complete it.
+
+#### Needs approval
+
+Proposed D52 extension, **text only, not approved**:
+
+> Permit separate demo-track offline implementation and fake-adapter tests for (1) state ACLs using fixed groups first, (2) property-based notification recipients and transition ACL identities only where the reflected API and subsequent checks support them, and (3) date-property `daysTo` criteria. Each later live structural cycle is a separately approved, narrowly scoped `ZZ_SPIKE_` workflow on `testVault` only, with only the minimum named `ZZ_SPIKE_` date or person property and existing named test group needed for that cycle; no group membership, login, vault user, existing workflow, add-in or unrelated object is changed. Require existing name/GUID checks, dry run, a vault-state-bound plan, typed confirmation, single-use apply and rollback approvals, journal ownership, readback and removal of owned dependencies in safe order. Admin-online confirmation precedes every vault connection. Configuration readback is not proof of delivery or effective permissions; any functional test object, membership change or behavioral cycle requires a separate proposal and approval. Preserve existing fixed notification, workflow, alias and D62 paths and all other phase gates. Unsupported or uncertain behavior stays closed.
+
+The scope and safety of each actual spike, the use of existing test principals, and the later functional-test method need Harry's decision before execution. No PRD edit is proposed or made here.
+
+### Report: PRD D52 extension for Step 17d added (Claude), 2026-11-21 17:02 -05:00
+
+Step: Harry said "add it" (2026-11-21 17:01) for the draft D52 extension for Step 17d. Documents only. No vault call.
+
+#### Changes made
+
+- `docs/PRD.md`, row D52: appended the narrow extension "approved by Harry, 2026-11-21: demo Step 17d" (fixed-group state and transition permissions; reuse-only group mode; two confirmed collection fixes; offline only; live cycle needs its own decision; gates unchanged). Text as shown to Harry, unchanged.
+
+#### Not verified
+
+- The two ZZ_SPIKE_ groups that a later live cycle (17e) needs: existence on testVault not checked.
+
+#### Needs approval
+
+- Harry starts Step 17d with the VS Code AI prompt. The live cycle (17e) needs its own decision.
+
+### Report: Design candidates recorded (Claude), 2026-11-21 17:05 -05:00
+
+Step: Harry said "record" (2026-11-21 17:05). Documents only. No vault call.
+
+#### Changes made
+
+- `docs/stepsTodemo.md`: new section "Design candidates": (1) EUR 50,000 rule by automatic routing on Contract Value into two states with one fixed-group sign transition each; (2) entry transition permissions. Both labelled candidates, not decisions; runtime Not verified. Source: Step 17 reflection and pasted course comments (suggestions).
+
+#### Not verified
+
+- Criteria evaluation, group enforcement, entry transition permissions, and the Admin check on the manual transition dialog.
+
+#### Needs approval
+
+- Harry decides whether candidate 1 replaces the two-target-state experiment and when to run its design step.
+
+### Report: Step 17d, 2026-11-21 17:30:57 -05:00
+
+#### Harry action needed
+
+See Blockers and Needs approval. No live command should be run yet. Harry starts the next step.
+
+#### Changes made
+
+Step 17d: fixed-group state and transition permissions, plus two collection fixes. **Incomplete; not ready for a live cycle.** The D52 entry condition was checked and the Step 17d offline extension was present. No vault connection or vault COM object was used.
+
+| Area | Work performed |
+|---|---|
+| Failed checker | `scripts\bridge-plan.ps1` refuses absent, null, empty or malformed error lists when the checker fails. |
+| Class associations | `scripts\bridge-apply.ps1` validates association array and element shapes before comparison and readback. The three affected existing test harnesses import the new validator. |
+| Blueprint and checker | `schema\blueprint-1.0.schema.json` and `scripts\bridge-check.ps1` support fixed-group permission lists and reuse-only groups; unsupported fields, malformed entries and duplicate principals are refused by the focused tests. |
+| Planning | `scripts\bridge-plan.ps1` resolves reuse-only groups and attaches permission definitions and resolved group IDs to planned state and transition items. |
+| Apply and readback | `scripts\bridge-apply.ps1` contains the default-closed permission switch, scope check, ACL construction, journal data and ACL comparison. Runtime behavior remains Not verified. |
+| Fixture | `blueprints\spikes\state-permissions.json` declares one new spike workflow, two states, one manual transition and two reuse-only groups. Design approval is false; approver and date are null. |
+| Tests | Added `scripts\spikes\test-step17d-collections.ps1` and `scripts\spikes\test-step17d-permissions.ps1`. Tests are focused and do **not** establish a complete fake-adapter lifecycle. |
+
+No PRD, architecture, existing blueprint, or vault data was changed for this step. No gate baseline was overwritten. Generated gate output is in `scripts\spikes\baselines\wp3-gate-5` and `scripts\spikes\baselines\d58-step15a-gate-8`. Unrelated pre-existing worktree changes were retained. No commit, staging or push.
+
+**Validation commands and results** (all offline):
+
+| Command | Result |
+|---|---|
+| `pwsh -NoProfile -File .\scripts\check-ascii.ps1` | Confirmed `OK` after every PowerShell edit and in the final check. |
+| `pwsh -NoProfile -File .\scripts\spikes\test-step17d-collections.ps1` | Confirmed pass: checker-error list cases and association comparison/readback shapes. |
+| `pwsh -NoProfile -File .\scripts\spikes\test-step17d-permissions.ps1` | Confirmed pass: schema/checker cases, absent/missing/ambiguous groups, scope escapes, actual closed apply/create guard entry points, fake ACL comparisons and rollback target ordering. This does not exercise a complete apply/readback/rollback. |
+| `pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package wp3` | **Failed.** Checker 22/22 and planner 20/20 canonical comparisons passed, but legacy `test-apply.ps1` failed with `E_API` and subsequently could not find its expected journal. |
+| `pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step15a` | Confirmed pass, including ASCII, parsing, 22/22 checker and 20/20 planner canonical comparisons and the included existing regressions. |
+| `pwsh -NoProfile -File .\scripts\spikes\test-d58-step13b2.ps1` | Confirmed 10 checks passed. |
+| `pwsh -NoProfile -File .\scripts\spikes\test-d58-step13b3.ps1` | Confirmed 10 checks passed. |
+| `pwsh -NoProfile -File .\scripts\spikes\test-d58-step14c.ps1` | Confirmed 4 checks passed. |
+| `pwsh -NoProfile -File .\scripts\spikes\test-d58-step16a.ps1` | Confirmed 51 checks passed. |
+| `pwsh -NoProfile -File .\scripts\spikes\test-d58-step16b2.ps1` | Confirmed 15 checks passed. |
+| `git --no-pager diff --check` | Confirmed exit 0; Git reported line-ending conversion warnings. |
+
+The requested literal recursive comparisons also completed with exit 0 and no differences:
+
+```powershell
+& 'C:\Program Files\Git\usr\bin\diff.exe' -rq 'scripts\spikes\baselines\wp0-run-2\canonical' 'scripts\spikes\baselines\d58-step15a-gate-8\canonical'
+& 'C:\Program Files\Git\usr\bin\diff.exe' -rq 'scripts\spikes\baselines\wp0-run-2\plan-canonical' 'scripts\spikes\baselines\d58-step15a-gate-8\plan-canonical'
+```
+
+An in-memory adaptation of the existing offline fake-inventory planner harness produced a real stored plan with four creates and two group skips; the production permission scope accepted it. This was an exploratory probe, not a persistent full-lifecycle regression. A first in-memory harness adaptation failed to isolate its temporary output path; the corrected probe passed. No live command was run.
+
+#### Reflection results
+
+Existing Step 17a and Step 17c reflection was reused. The code uses the reflected state and transition ACL properties, ACL component/entry-data representation and fixed group keys; `MFPermission` values are Deny 0, Allow 1 and NotSet 2 in the prior reflection. No claim is made that server acceptance, inheritance, effective rights or automatic components are established by those signatures.
+
+#### Blockers
+
+1. The requested WP3 gate did not pass. An isolated execution of the first fake apply case showed that its `E_API` is `Get-ProvisioningPlanItems` not recognized: `test-apply.ps1` extracts apply functions but does not load `scripts\lib\provisioning-apply.ps1`. The relevant call already existed in the apply code before this step's diff. This diagnosis does not prove that loading the dependency would make the remainder of the suite pass. The later matching D58 package passed, but does not erase the WP3 failure.
+2. The complete production permission lifecycle has not been exercised end-to-end with a fake adapter. In particular, successful actual create-path integration, actual journal serialization, production readback including mismatches, production rollback including foreign-item guards and final state, and all requested collection edge cases are not all covered by the new tests. The rollback test checks target ordering only. Address these before any live cycle.
+3. This implementation must not be used live until the above gaps are resolved and reviewed. No live-cycle authorization was given by the offline D52 extension.
+
+#### Not verified
+
+- M-Files acceptance and effective semantics of the constructed state and transition ACLs, including automatic components and interaction with object permissions.
+- Workflow deletion removing its states, transitions and ACLs at runtime; preservation of foreign items in this new scenario.
+- Existence, uniqueness and membership of `ZZ_SPIKE_Permission_Readers` and `ZZ_SPIKE_Permission_Editors` on testVault.
+- Full permission lifecycle, successful live readback and rollback, final state equality, and every live count below.
+
+#### Needs approval
+
+- Harry must decide a separate D52 authorization for Step 17e only after Step 17d's blockers are resolved. The fixture's `approval.design` is false; design approval and the approved blueprint are also separate decisions. No group creation or membership change is authorized by this fixture.
+- Proposed Step 17e sequence, **not authorized and not to be run now**: before every vault-connecting command, Harry confirms M-Files Admin tools are online; if not, stop. A future approved blueprint must retain the narrow spike scope and identify the two already-existing groups by name. Claude makes the read-only plan and Harry reviews it. The exact commands below use placeholders Harry must replace with the approved blueprint path and returned plan ID; the approval file names are single-use:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-check.ps1 -BlueprintPath '{{APPROVED_BLUEPRINT_PATH}}'
+pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath '{{APPROVED_BLUEPRINT_PATH}}'
+$PlanId = '{{PLAN_ID_FROM_PLAN}}'
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId $PlanId
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId $PlanId -Apply -OpenPermissionGuard -ApprovalFile ".\local\approvals\$PlanId.apply.json"
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback $PlanId
+pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId $PlanId -Rollback
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback $PlanId -Apply -ApprovalFile ".\local\approvals\$PlanId.rollback.json"
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback $PlanId
+pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+```
+
+At each approval prompt Harry types `testVault`; any refusal, mismatch or unexpected result stops the cycle. Compare discovery evidence without copying `local\` contents into the report.
+
+| Expected 17e result | Status |
+|---|---|
+| Plan: 1 workflow, 2 states and 1 manual transition created; 2 existing groups skipped; 3 explicit permission lists | Not verified |
+| Apply: one additional workflow; two reused groups unchanged; all intended ACL entries read back matching | Not verified |
+| Rollback: owned workflow and its children removed; reused groups retained; final discovery equals start, allowing only any documented metadata-version change | Not verified |
+| Automatic workflow child counts and exact journal/readback counts | Not verified |
+
+### Report: Proven scope register added (Claude), 2026-11-21 17:30 -05:00
+
+Step: Harry asked to make sure proven scopes and tests are not redone (2026-11-21 17:29). Documents only. No vault call.
+
+#### Changes made
+
+- `docs/stepsTodemo.md`: new section "Proven scope register: do not repeat" (12 proven scopes with evidence, what not to repeat, what is allowed; four rules for every step).
+
+#### Not verified
+
+- Plan IDs and dates come from PROGRESS.md reports read earlier; not re-checked line by line today.
+
+#### Needs approval
+
+- Harry may ask for a line in CLAUDE.md that points to the register. Claude does not edit CLAUDE.md unasked.
+
+### Report: Step 17d register review, 2026-11-21 17:34:20 -05:00
+
+#### Harry action needed
+
+NONE. Harry starts the next step or directs a continuation.
+
+#### Changes made
+
+Read `docs\stepsTodemo.md`, section "Proven scope register: do not repeat", and the existing Step 17a2 reports. Only this report was written. No code, tests, vault data or register entry was changed; no test or gate was repeated.
+
+#### Reflection results
+
+No new COM reflection or vault connection.
+
+#### Blockers
+
+The register labels "PowerShell traps, 17a2 bridge scan (bridge scripts)" as a proven scope and cites both Step 17a2 reports. This may overstate the evidence: the original report explicitly calls the overall scan incomplete and its bridge table "reviewed bridge candidates", not an exhaustive finding; the continuation also stopped incomplete. This does not invalidate the individually reported findings or authorize repeating the scan. The register should not be read as a clean bill of health for all bridge collection-trap candidates.
+
+The Step 17d blockers in the preceding report remain; no further implementation or validation was performed in this review.
+
+#### Not verified
+
+The register's historical plan IDs, dates and live results were not independently rechecked. The unreviewed scan candidates and all Step 17d runtime behavior remain Not verified.
+
+#### Needs approval
+
+No command is required of Harry now. Continue to reuse proven helpers unchanged, avoid repeating registered scopes and tests, and run only offline gates and tests of proven paths actually touched, as Harry directed. Any live repeat needs Harry's decision.
+
+### Report: Step 17d2, 2026-11-21 17:50:07 -05:00
+
+#### Harry action needed
+
+NONE. Harry starts the next step. Do not run a live cycle under this offline authorization.
+
+#### Changes made
+
+Step 17d2: finish the Step 17d permission lifecycle tests. The Step 17d D52 extension was present, and the proven-scope register was read first. Added `scripts\spikes\test-step17d2-lifecycle.ps1`; no production script, older harness, blueprint, schema or PRD was changed in this step.
+
+The new test uses fake workflow, group and ACL objects and invokes the real Step 17d `Invoke-ApplyPlan`, `Invoke-Create`, journal save/load, readback and rollback paths. Plan verification and human approval are simulated; the plan and an approved synthetic blueprint are temporary test files, not a live approval. The production ACL container factory was also exercised with detached COM objects, not a vault. No vault or server connection was made.
+
+| Test or check run | Changed path covered | Result |
+|---|---|---|
+| `pwsh -NoProfile -File .\scripts\check-ascii.ps1` | New `test-step17d2-lifecycle.ps1` | Confirmed `OK` immediately after each PowerShell edit. |
+| `pwsh -NoProfile -File .\scripts\spikes\test-step17d2-lifecycle.ps1` | Step 17d permission branches in `bridge-apply.ps1`; new lifecycle harness | Confirmed 35 checks passed on the final version. Real create dispatch and journal serialization; production readback match and missing, extra, duplicate, wrong-value and wrong-principal mismatches; transition mismatch; production foreign-child refusal and owned rollback; post-rollback readback; collection edge cases and detached ACL factory return shape. |
+| `pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step15a` | Step 17d bridge changes and new script parsing; required existing offline gate | Confirmed pass; checker 22/22 and planner 20/20 byte-identical to `wp0-run-2`. The gate ran while the final test-only edge cases were added; the final script was independently parsed and executed successfully afterward. |
+| `git --no-pager diff --check` | Tracked worktree changes | Confirmed exit 0; Git printed line-ending conversion warnings. |
+
+The requested gate itself runs the existing D58 step 4, 5, 7, 8, 8b, 8b2, 9a through 9i, 10a through 10e, 11a, 11b, 12a, 13a, 13b, 15a and 15a3 tests. These are the gate's built-in shared-path regressions, not separately selected repeats; no older harness or proven production helper was changed. No standalone 13b2, 13b3, 14c, 16a, 16b2 or other older regression was run in this step.
+
+Confirmed literal `diff -rq`: both commands returned exit 0, no differences:
+
+```powershell
+& 'C:\Program Files\Git\usr\bin\diff.exe' -rq 'scripts\spikes\baselines\wp0-run-2\canonical' 'scripts\spikes\baselines\d58-step15a-gate-9\canonical'
+& 'C:\Program Files\Git\usr\bin\diff.exe' -rq 'scripts\spikes\baselines\wp0-run-2\plan-canonical' 'scripts\spikes\baselines\d58-step15a-gate-9\plan-canonical'
+```
+
+**Collection coverage.** Earlier Step 17d test files already cover absent, null, empty, singleton, duplicate and unsupported extra fields in blueprint permission lists, as applicable; missing and ambiguous reused groups; and permission mismatch. They were not rerun separately here. The new test adds the remaining null blueprint and planned permission elements, extra planned permission entry, absent/null/empty/one/extra/null-element/duplicate group declarations, malformed journal permission entries, absent/null ACL or components or entry containers, null keys collection and null key element. Empty and one-entry snapshots, duplicate and extra actual ACL entries, and wrong principal and permission values are tested at production readback. The fake lifecycle's final state comparison covers the modeled workflows and reused groups, not an entire real vault.
+
+#### Reflection results
+
+The previously reflected ACL members were reused; no new DLL reflection was needed. `Get-WorkflowPermissionSnapshot` returns its array with a unary comma. `New-WorkflowPermissionAcl` returns the ACL object with a unary comma; the existing shared factory returns created COM objects with a unary comma. The new test confirms empty and singleton snapshot arrays at their caller and the detached empty and singleton ACL entry container at the factory caller. No COM object was opened against a vault.
+
+#### Blockers
+
+| Step 17d report blocker | Status |
+|---|---|
+| WP3 gate failed | The gate requirement is closed using Harry's specified `d58-step15a` package, which passed. The historical WP3 failure is **not fixed**: the stale `test-apply.ps1` harness does not load `provisioning-apply.ps1`. It remains an open item; WP3 was not rerun and that harness was not edited. |
+| Missing fake permission lifecycle and collection checks | Closed for the requested offline fake lifecycle and listed cases. The fake adapter does not prove live M-Files behavior or actual human approval/plan verification. |
+| Do not use live without the gaps resolved, review and separate authorization | Not closed for live use. The offline checks above do not authorize a live command; separate human review and a later D52 decision remain necessary. |
+
+#### Not verified
+
+- Server acceptance and effective state or transition permissions, group overlaps and automatic ACL components.
+- Real workflow removal cascading to children and ACLs, real foreign-item protection, and final equality on testVault.
+- Existence or membership of the two named reuse-only spike groups.
+- Any live cycle, runtime counts, approval consumption or live plan verification.
+
+#### Needs approval
+
+No command is required of Harry for this offline step. A later Step 17e live cycle and the fixture's design approval require Harry's separate decisions; the proposed commands remain in the Step 17d report and must not be run yet. Harry confirms M-Files Admin is online before any future vault-connecting command.

@@ -1,0 +1,213 @@
+[
+  {
+    "source": "acme-demo-1.0.json",
+    "outcome": "not comparable offline",
+    "reason": "Valid blueprint; a full plan requires a vault inventory. Harry's regression plan needed."
+  },
+  {
+    "source": "fixture\\blueprint.json",
+    "outcome": "not comparable offline",
+    "reason": "Valid blueprint; a full plan requires a vault inventory. Harry's regression plan needed."
+  },
+  {
+    "source": "negative\\approval-invalid-date.json",
+    "outcome": "captured offline validation result",
+    "exitCode": 1,
+    "errorCodes": [
+      "E_SCHEMA"
+    ],
+    "rawFile": "plan-raw\\negative__approval-invalid-date.json",
+    "canonicalFile": "plan-canonical\\negative__approval-invalid-date.json"
+  },
+  {
+    "source": "negative\\approval-without-approver.json",
+    "outcome": "captured offline validation result",
+    "exitCode": 1,
+    "errorCodes": [
+      "E_SCHEMA"
+    ],
+    "rawFile": "plan-raw\\negative__approval-without-approver.json",
+    "canonicalFile": "plan-canonical\\negative__approval-without-approver.json"
+  },
+  {
+    "source": "negative\\class-workflow-missing.json",
+    "outcome": "captured offline validation result",
+    "exitCode": 1,
+    "errorCodes": [
+      "E_MISSING_DEPENDENCY"
+    ],
+    "rawFile": "plan-raw\\negative__class-workflow-missing.json",
+    "canonicalFile": "plan-canonical\\negative__class-workflow-missing.json"
+  },
+  {
+    "source": "negative\\create-no-alias.json",
+    "outcome": "captured offline validation result",
+    "exitCode": 1,
+    "errorCodes": [
+      "E_SCHEMA"
+    ],
+    "rawFile": "plan-raw\\negative__create-no-alias.json",
+    "canonicalFile": "plan-canonical\\negative__create-no-alias.json"
+  },
+  {
+    "source": "negative\\duplicate-alias.json",
+    "outcome": "captured offline validation result",
+    "exitCode": 1,
+    "errorCodes": [
+      "E_DUPLICATE"
+    ],
+    "rawFile": "plan-raw\\negative__duplicate-alias.json",
+    "canonicalFile": "plan-canonical\\negative__duplicate-alias.json"
+  },
+  {
+    "source": "negative\\duplicate-name.json",
+    "outcome": "captured offline validation result",
+    "exitCode": 1,
+    "errorCodes": [
+      "E_DUPLICATE"
+    ],
+    "rawFile": "plan-raw\\negative__duplicate-name.json",
+    "canonicalFile": "plan-canonical\\negative__duplicate-name.json"
+  },
+  {
+    "source": "negative\\extracted-no-evidence.json",
+    "outcome": "captured offline validation result",
+    "exitCode": 1,
+    "errorCodes": [
+      "E_SCHEMA"
+    ],
+    "rawFile": "plan-raw\\negative__extracted-no-evidence.json",
+    "canonicalFile": "plan-canonical\\negative__extracted-no-evidence.json"
+  },
+  {
+    "source": "negative\\implicit-duplicate-class.json",
+    "outcome": "captured offline validation result",
+    "exitCode": 1,
+    "errorCodes": [
+      "E_IMPLICIT_DUPLICATE"
+    ],
+    "rawFile": "plan-raw\\negative__implicit-duplicate-class.json",
+    "canonicalFile": "plan-canonical\\negative__implicit-duplicate-class.json"
+  },
+  {
+    "source": "negative\\implicit-duplicate-list-owner.json",
+    "outcome": "captured offline validation result",
+    "exitCode": 1,
+    "errorCodes": [
+      "E_IMPLICIT_DUPLICATE"
+    ],
+    "rawFile": "plan-raw\\negative__implicit-duplicate-list-owner.json",
+    "canonicalFile": "plan-canonical\\negative__implicit-duplicate-list-owner.json"
+  },
+  {
+    "source": "negative\\implicit-duplicate-property.json",
+    "outcome": "captured offline validation result",
+    "exitCode": 1,
+    "errorCodes": [
+      "E_IMPLICIT_DUPLICATE"
+    ],
+    "rawFile": "plan-raw\\negative__implicit-duplicate-property.json",
+    "canonicalFile": "plan-canonical\\negative__implicit-duplicate-property.json"
+  },
+  {
+    "source": "negative\\implicit-duplicate-type-owner.json",
+    "outcome": "captured offline validation result",
+    "exitCode": 1,
+    "errorCodes": [
+      "E_IMPLICIT_DUPLICATE"
+    ],
+    "rawFile": "plan-raw\\negative__implicit-duplicate-type-owner.json",
+    "canonicalFile": "plan-canonical\\negative__implicit-duplicate-type-owner.json"
+  },
+  {
+    "source": "negative\\lookup-no-target.json",
+    "outcome": "captured offline validation result",
+    "exitCode": 1,
+    "errorCodes": [
+      "E_SCHEMA"
+    ],
+    "rawFile": "plan-raw\\negative__lookup-no-target.json",
+    "canonicalFile": "plan-canonical\\negative__lookup-no-target.json"
+  },
+  {
+    "source": "negative\\lookup-target-missing.json",
+    "outcome": "captured offline validation result",
+    "exitCode": 1,
+    "errorCodes": [
+      "E_MISSING_DEPENDENCY"
+    ],
+    "rawFile": "plan-raw\\negative__lookup-target-missing.json",
+    "canonicalFile": "plan-canonical\\negative__lookup-target-missing.json"
+  },
+  {
+    "source": "negative\\missing-source.json",
+    "outcome": "captured offline validation result",
+    "exitCode": 1,
+    "errorCodes": [
+      "E_SCHEMA"
+    ],
+    "rawFile": "plan-raw\\negative__missing-source.json",
+    "canonicalFile": "plan-canonical\\negative__missing-source.json"
+  },
+  {
+    "source": "negative\\transition-null-from.json",
+    "outcome": "captured offline validation result",
+    "exitCode": 1,
+    "errorCodes": [
+      "E_SCHEMA"
+    ],
+    "rawFile": "plan-raw\\negative__transition-null-from.json",
+    "canonicalFile": "plan-canonical\\negative__transition-null-from.json"
+  },
+  {
+    "source": "negative\\transition-null-to.json",
+    "outcome": "captured offline validation result",
+    "exitCode": 1,
+    "errorCodes": [
+      "E_SCHEMA"
+    ],
+    "rawFile": "plan-raw\\negative__transition-null-to.json",
+    "canonicalFile": "plan-canonical\\negative__transition-null-to.json"
+  },
+  {
+    "source": "negative\\transition-null-with-property.json",
+    "outcome": "captured offline validation result",
+    "exitCode": 1,
+    "errorCodes": [
+      "E_SCHEMA"
+    ],
+    "rawFile": "plan-raw\\negative__transition-null-with-property.json",
+    "canonicalFile": "plan-canonical\\negative__transition-null-with-property.json"
+  },
+  {
+    "source": "negative\\unknown-item-field.json",
+    "outcome": "captured offline validation result",
+    "exitCode": 1,
+    "errorCodes": [
+      "E_SCHEMA"
+    ],
+    "rawFile": "plan-raw\\negative__unknown-item-field.json",
+    "canonicalFile": "plan-canonical\\negative__unknown-item-field.json"
+  },
+  {
+    "source": "negative\\unsupported-type.json",
+    "outcome": "captured offline validation result",
+    "exitCode": 1,
+    "errorCodes": [
+      "E_UNSUPPORTED",
+      "E_SCHEMA"
+    ],
+    "rawFile": "plan-raw\\negative__unsupported-type.json",
+    "canonicalFile": "plan-canonical\\negative__unsupported-type.json"
+  },
+  {
+    "source": "negative\\wrong-target.json",
+    "outcome": "captured offline validation result",
+    "exitCode": 1,
+    "errorCodes": [
+      "E_VAULT_NOT_ALLOWED"
+    ],
+    "rawFile": "plan-raw\\negative__wrong-target.json",
+    "canonicalFile": "plan-canonical\\negative__wrong-target.json"
+  }
+]

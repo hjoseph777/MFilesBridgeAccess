@@ -7,6 +7,7 @@ param(
     [string]$ApprovalFile,
     [switch]$Json,
     [switch]$OpenProvisioningGuard,
+    [switch]$OpenPermissionGuard,
     [ValidateSet('FirstPass', 'PersonGroup')][string]$ProvisioningProfile = 'FirstPass',
     [switch]$DeleteOwnedAccounts
 )
@@ -93,6 +94,131 @@ function Assert-UserGroupApplyGuard($Plan) {
     $scopeError = Test-ProvisioningFirstPassPlanShape $Plan $ProvisioningProfile
     if ($null -ne $scopeError) {
         throw (New-BridgeError $scopeError.code $scopeError.message)
+    }
+}
+
+function Test-PermissionPlanScope($Plan, $Blueprint) {
+    if ($Plan -isnot [System.Collections.IDictionary] -or $Blueprint -isnot [System.Collections.IDictionary] -or
+        $Plan.items -isnot [array] -or $Blueprint.workflows -isnot [array] -or $Blueprint.workflows.Count -ne 1 -or
+        $Blueprint.usersAndGroups -isnot [array] -or $Blueprint.usersAndGroups.Count -ne 2 -or
+        $Blueprint.Contains('peopleToProvision')) { return $false }
+    foreach ($field in @('valueLists', 'objectTypes', 'propertyDefs', 'classes')) {
+        if ($Blueprint[$field] -isnot [array] -or $Blueprint[$field].Count -ne 0) { return $false }
+    }
+    $wf = $Blueprint.workflows[0]
+    if ($wf -isnot [System.Collections.IDictionary] -or -not ([string]$wf.name).StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or
+        $wf.mode -cne 'create' -or $wf.states -isnot [array] -or $wf.states.Count -ne 2 -or
+        $wf.transitions -isnot [array] -or $wf.transitions.Count -ne 1 -or $wf.Contains('entryTransition')) { return $false }
+    foreach ($field in $wf.Keys) {
+        if ($field -cnotin @('name', 'mode', 'source', 'evidence', 'states', 'transitions')) { return $false }
+    }
+    $groups = @{}
+    foreach ($group in $Blueprint.usersAndGroups) {
+        if ($group -isnot [System.Collections.IDictionary] -or $group.Count -ne 3 -or
+            $group.mode -cne 'reuse' -or $group.members -isnot [array] -or $group.members.Count -ne 0 -or
+            $group.group -isnot [string] -or -not $group.group.StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal)) { return $false }
+        $key = Get-BridgeNameKey $group.group
+        if ($groups.ContainsKey($key)) { return $false }
+        $groups[$key] = $group.group
+    }
+    $expected = [System.Collections.Generic.List[object]]::new()
+    $expected.Add(@{ kind = 'workflow'; key = [string]$wf.name; name = [string]$wf.name; action = 'create' })
+    foreach ($groupName in $groups.Values) {
+        $expected.Add(@{ kind = 'userGroup'; key = [string]$groupName; name = [string]$groupName; action = 'skip' })
+    }
+    $stateIds = @{}
+    $stateNames = @{}
+    foreach ($state in $wf.states) {
+        if ($state -isnot [System.Collections.IDictionary] -or
+            -not ([string]$state.name).StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or
+            $state.id -isnot [string] -or [string]::IsNullOrWhiteSpace($state.id) -or
+            $stateIds.ContainsKey([string]$state.id) -or
+            $stateNames.ContainsKey((Get-BridgeNameKey ([string]$state.name))) -or $state.Contains('actions')) { return $false }
+        foreach ($field in $state.Keys) {
+            if ($field -cnotin @('id', 'name', 'x', 'y', 'source', 'evidence', 'mode', 'permissions')) { return $false }
+        }
+        if ($state.Contains('mode') -and $state.mode -cne 'create') { return $false }
+        $stateIds[[string]$state.id] = $true
+        $stateNames[(Get-BridgeNameKey ([string]$state.name))] = $true
+    }
+    $permissionCount = 0
+    foreach ($kind in @('state', 'transition')) {
+        $children = if ($kind -ceq 'state') { $wf.states } else { $wf.transitions }
+        foreach ($child in $children) {
+            if ($child -isnot [System.Collections.IDictionary] -or
+                -not ([string]$child.name).StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal)) { return $false }
+            if ($kind -ceq 'transition' -and
+                (($child.Contains('automatic') -and $child.automatic -cne $false) -or
+                 $child.Contains('condition') -or -not $stateIds.ContainsKey([string]$child.from) -or
+                 -not $stateIds.ContainsKey([string]$child.to))) { return $false }
+            if ($kind -ceq 'transition') {
+                foreach ($field in $child.Keys) {
+                    if ($field -cnotin @('name', 'from', 'to', 'automatic', 'source', 'evidence', 'mode', 'permissions')) { return $false }
+                }
+                if ($child.Contains('mode') -and $child.mode -cne 'create') { return $false }
+            }
+            $key = "$($wf.name)/$($child.name)"
+            $expected.Add(@{ kind = $kind; key = $key; name = [string]$child.name; action = 'create' })
+            $items = @($Plan.items | Where-Object { $_ -is [System.Collections.IDictionary] -and $_.kind -ceq $kind -and $_.key -ceq $key })
+            if ($items.Count -ne 1) { return $false }
+            if (-not $child.Contains('permissions')) {
+                if ($items[0].Contains('permissions')) { return $false }
+                continue
+            }
+            if ($child.permissions -isnot [array] -or $child.permissions.Count -eq 0) { return $false }
+            if ($items.Count -ne 1 -or $items[0].permissions -isnot [array] -or
+                $items[0].permissions.Count -ne $child.permissions.Count) { return $false }
+            $seen = @{}
+            foreach ($permission in $child.permissions) {
+                if ($permission -isnot [System.Collections.IDictionary] -or $permission.Count -ne 5 -or
+                    $permission.group -isnot [string]) { return $false }
+                $groupKey = Get-BridgeNameKey $permission.group
+                if (-not $groups.ContainsKey($groupKey) -or $seen.ContainsKey($groupKey)) { return $false }
+                $seen[$groupKey] = $true
+                $matching = @($items[0].permissions | Where-Object {
+                    $_ -is [System.Collections.IDictionary] -and (Test-BridgeNameEqual ([string]$_.group) $permission.group)
+                })
+                $plannedGroup = @($Plan.items | Where-Object {
+                    $_ -is [System.Collections.IDictionary] -and $_.kind -ceq 'userGroup' -and
+                    $_.action -ceq 'skip' -and (Test-BridgeNameEqual ([string]$_.name) $permission.group)
+                })
+                if ($matching.Count -ne 1 -or $matching[0].Count -ne 6 -or $plannedGroup.Count -ne 1 -or
+                    -not $plannedGroup[0].Contains('vaultId') -or -not $matching[0].Contains('vaultId') -or
+                    [int]$plannedGroup[0].vaultId -le 0 -or [int]$matching[0].vaultId -ne [int]$plannedGroup[0].vaultId) { return $false }
+                foreach ($field in @('read', 'edit', 'delete', 'changePermissions')) {
+                    if ($permission[$field] -cnotin @('Allow', 'Deny', 'NotSet') -or $matching[0][$field] -cne $permission[$field]) { return $false }
+                }
+                $permissionCount++
+            }
+        }
+    }
+    if ($permissionCount -eq 0 -or $Plan.items.Count -ne $expected.Count) { return $false }
+    foreach ($want in $expected) {
+        $matches = @($Plan.items | Where-Object {
+            $_ -is [System.Collections.IDictionary] -and $_.kind -ceq $want.kind -and
+            $_.key -ceq $want.key -and $_.name -ceq $want.name -and $_.action -ceq $want.action
+        })
+        if ($matches.Count -ne 1) { return $false }
+    }
+    $securityItems = @(Get-ProvisioningPlanItems $Plan)
+    if ($securityItems.Count -ne 2) { return $false }
+    foreach ($item in $securityItems) {
+        if ($item -isnot [System.Collections.IDictionary] -or $item.kind -cne 'userGroup' -or
+            $item.action -cne 'skip' -or -not $groups.ContainsKey((Get-BridgeNameKey ([string]$item.name)))) { return $false }
+    }
+    foreach ($groupName in $groups.Values) {
+        $matches = @($securityItems | Where-Object { (Test-BridgeNameEqual ([string]$_.name) ([string]$groupName)) })
+        $planMatches = @($Plan.items | Where-Object { $_.kind -ceq 'userGroup' -and $_.name -ceq $groupName })
+        if ($matches.Count -ne 1 -or $planMatches.Count -ne 1 -or
+            -not $matches[0].Contains('vaultId') -or -not $planMatches[0].Contains('vaultId') -or
+            [int]$matches[0].vaultId -ne [int]$planMatches[0].vaultId) { return $false }
+    }
+    return $true
+}
+
+function Assert-PermissionApplyGuard($Plan, $Blueprint) {
+    if (-not $OpenPermissionGuard -or -not (Test-PermissionPlanScope $Plan $Blueprint)) {
+        throw (New-BridgeError 'E_PERMISSION_GUARD_CLOSED' 'Permission apply requires the explicitly opened, exact spike scope.')
     }
 }
 
@@ -639,6 +765,18 @@ function Test-WorkflowScope($Plan, $Blueprint) {
         state = @('id', 'name', 'alias', 'mode', 'x', 'y', 'source', 'evidence', 'actions')
         transition = @('from', 'to', 'name', 'mode', 'source', 'evidence', 'automatic')
     }
+    $permissionChildren = @(
+        foreach ($workflow in @($Blueprint.workflows)) {
+            if ($workflow -isnot [System.Collections.IDictionary]) { continue }
+            foreach ($child in @($workflow.states) + @($workflow.transitions)) {
+                if ($child -is [System.Collections.IDictionary] -and $child.Contains('permissions')) { $child }
+            }
+        }
+    )
+    if ($permissionChildren.Count -gt 0 -and (Test-PermissionPlanScope $Plan $Blueprint)) {
+        $allowed.state += 'permissions'
+        $allowed.transition += 'permissions'
+    }
     foreach ($workflow in @($Blueprint.workflows)) {
         $wfName = [string]$workflow.name
         $wfItem = @($Plan.items | Where-Object { $_.kind -ceq 'workflow' -and $_.key -ceq $wfName -and $_.action -cne 'implicit' })
@@ -787,6 +925,80 @@ function New-WorkflowNotificationComObject([string]$TypeName) {
     # Unary comma: an empty COM collection (UserOrUserGroupIDsClass) would otherwise unroll to $null.
     # Write-Output -NoEnumerate is not used: in PowerShell 7 it wraps the object in a List.
     return , ([Activator]::CreateInstance($assembly.GetType("MFilesAPI.$TypeName", $true)))
+}
+
+function New-WorkflowPermissionAcl($Permissions) {
+    if ($Permissions -isnot [array] -or $Permissions.Count -eq 0) {
+        throw (New-BridgeError 'E_PERMISSION_GUARD_CLOSED' 'Permission entries are missing or malformed.')
+    }
+    $assemblyPath = Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\IngestionPropertyDeploy\Interop.MFilesAPI.dll')
+    $assembly = [Reflection.Assembly]::LoadFrom($assemblyPath.ProviderPath)
+    $enumType = $assembly.GetType('MFilesAPI.MFPermission', $true)
+    $acl = New-WorkflowNotificationComObject 'AccessControlListClass'
+    $component = New-WorkflowNotificationComObject 'AccessControlListComponentClass'
+    $entries = New-WorkflowNotificationComObject 'AccessControlEntryContainerClass'
+    foreach ($permission in $Permissions) {
+        $key = New-WorkflowNotificationComObject 'AccessControlEntryKeyClass'
+        $key.SetUserOrGroupID([int]$permission.vaultId, $true)
+        $data = New-WorkflowNotificationComObject 'AccessControlEntryDataClass'
+        $data.SetAllPermissions([Enum]::Parse($enumType, 'MFPermissionNotSet'))
+        $data.ReadPermission = [Enum]::Parse($enumType, "MFPermission$($permission.read)")
+        $data.EditPermission = [Enum]::Parse($enumType, "MFPermission$($permission.edit)")
+        $data.DeletePermission = [Enum]::Parse($enumType, "MFPermission$($permission.delete)")
+        $data.ChangePermissionsPermission = [Enum]::Parse($enumType, "MFPermission$($permission.changePermissions)")
+        $entries.Add($key, $data)
+    }
+    $component.AccessControlEntries = $entries
+    $acl.CustomComponent = $component
+    # Server acceptance and effective permissions are not verified.
+    return ,$acl
+}
+
+function Get-WorkflowPermissionSnapshot($Acl) {
+    if ($null -eq $Acl -or $null -eq $Acl.CustomComponent -or
+        $null -eq $Acl.CustomComponent.AccessControlEntries) {
+        throw (New-BridgeError 'E_READBACK' 'Permission ACL is unavailable.')
+    }
+    $entries = $Acl.CustomComponent.AccessControlEntries
+    $keys = $entries.GetKeys()
+    if ($null -eq $keys) { throw (New-BridgeError 'E_READBACK' 'Permission ACL keys are unavailable.') }
+    $resultEntries = [System.Collections.Generic.List[object]]::new()
+    foreach ($key in $keys) {
+        if ($null -eq $key -or $key.IsPseudoUser -or -not $key.IsGroup) {
+            throw (New-BridgeError 'E_READBACK' 'Permission ACL has an unsupported principal.')
+        }
+        $data = $entries.At($key)
+        if ($null -eq $data) { throw (New-BridgeError 'E_READBACK' 'Permission ACL entry is unavailable.') }
+        $resultEntries.Add([ordered]@{
+            vaultId = [int]$key.UserOrGroupID
+            read = [int]$data.ReadPermission; edit = [int]$data.EditPermission
+            delete = [int]$data.DeletePermission; changePermissions = [int]$data.ChangePermissionsPermission
+        })
+    }
+    return ,@($resultEntries)
+}
+
+function Test-WorkflowPermissionReadback($Acl, $Expected) {
+    if ($Expected -isnot [array] -or $Expected.Count -eq 0) { return 'journal permissions are malformed' }
+    $actual = Get-WorkflowPermissionSnapshot $Acl
+    if ($actual.Count -ne $Expected.Count) { return 'permission entry count differs' }
+    $values = @{ Deny = 0; Allow = 1; NotSet = 2 }
+    $seen = @{}
+    foreach ($entry in $Expected) {
+        if ($entry -isnot [System.Collections.IDictionary] -or -not $entry.Contains('vaultId')) {
+            return 'journal permission entry is malformed'
+        }
+        if ([int]$entry.vaultId -le 0 -or $seen.ContainsKey([int]$entry.vaultId)) { return 'journal permission principal is invalid or duplicated' }
+        $seen[[int]$entry.vaultId] = $true
+        $matches = @($actual | Where-Object { $_.vaultId -eq [int]$entry.vaultId })
+        if ($matches.Count -ne 1) { return 'permission principal differs' }
+        foreach ($field in @('read', 'edit', 'delete', 'changePermissions')) {
+            if (-not $values.ContainsKey([string]$entry[$field]) -or $matches[0][$field] -ne $values[[string]$entry[$field]]) {
+                return "permission $field differs"
+            }
+        }
+    }
+    return ''
 }
 
 function Get-StateNotificationSnapshot($State) {
@@ -1032,10 +1244,14 @@ function Invoke-Create($Vault, $Work, [int]$ParentId, [int]$TargetId, [int]$Seco
             return [int]$matches[0].id
         }
         'state' {
+            if ($entry.Contains('permissions')) { Assert-PermissionApplyGuard $script:permissionScopePlan $script:permissionScopeBlueprint }
             $admin = $Vault.WorkflowOperations.GetWorkflowAdmin($ParentId)
             $before = @($admin.States | ForEach-Object { [int]$_.ID })
             $state = New-Object -ComObject MFilesAPI.StateAdmin
             $state.Name = $name
+            if ($entry.Contains('permissions')) {
+                $state.StateACL = New-WorkflowPermissionAcl $Work.planItem.permissions
+            }
             if ($alias) { $state.SemanticAliases.Value = $alias }
             $admin.States.Add(-1, $state)
             [void]$Vault.WorkflowOperations.UpdateWorkflowAdmin($admin)
@@ -1044,12 +1260,16 @@ function Invoke-Create($Vault, $Work, [int]$ParentId, [int]$TargetId, [int]$Seco
             return [int]$new[0].id
         }
         'transition' {
+            if ($entry.Contains('permissions')) { Assert-PermissionApplyGuard $script:permissionScopePlan $script:permissionScopeBlueprint }
             if ($Work.entryTransition) {
                 throw (New-BridgeError 'E_ENTRY_TRANSITION_GUARD_CLOSED' 'Entry-transition apply is disabled until a separately approved live spike verifies the API marker.')
             }
             $admin = $Vault.WorkflowOperations.GetWorkflowAdmin($ParentId)
             $before = @($admin.StateTransitions | ForEach-Object { [int]$_.ID })
             $transition = New-Object -ComObject MFilesAPI.StateTransition
+            if ($entry.Contains('permissions')) {
+                $transition.AccessControlList = New-WorkflowPermissionAcl $Work.planItem.permissions
+            }
             $transition.FromState = $TargetId
             $transition.ToState = $SecondId
             $transition.Name = $name
@@ -1303,12 +1523,30 @@ function Get-ClassSnapshot($Vault, [int]$Id) {
 }
 
 function Test-ClassAssociationListsEqual($Actual, $Expected) {
+    if (-not (Test-ClassAssociationListShape $Actual $false) -or
+        -not (Test-ClassAssociationListShape $Expected $false)) { return $false }
     $actualList = @($Actual)
     $expectedList = @($Expected)
     if ($actualList.Count -ne $expectedList.Count) { return $false }
     foreach ($association in $expectedList) {
         $matches = @($actualList | Where-Object { [int]$_.propertyId -eq [int]$association.propertyId })
         if ($matches.Count -ne 1 -or [bool]$matches[0].required -ne [bool]$association.required) { return $false }
+    }
+    return $true
+}
+
+function Test-ClassAssociationListShape($List, [bool]$RequireName) {
+    if ($List -isnot [array]) { return $false }
+    foreach ($association in $List) {
+        if ($null -eq $association -or
+            ($association -isnot [System.Collections.IDictionary] -and $association -isnot [pscustomobject])) { return $false }
+        $fields = if ($association -is [System.Collections.IDictionary]) { @($association.Keys) } else { @($association.PSObject.Properties.Name) }
+        if ($fields -notcontains 'propertyId' -or $fields -notcontains 'required' -or
+            ($association.propertyId -isnot [int] -and $association.propertyId -isnot [long]) -or
+            $association.propertyId -lt 0 -or
+            $association.required -isnot [bool]) { return $false }
+        if ($RequireName -and ($fields -notcontains 'name' -or $association.name -isnot [string] -or
+            [string]::IsNullOrWhiteSpace($association.name))) { return $false }
     }
     return $true
 }
@@ -1430,8 +1668,19 @@ function Test-ClassReadback($Vault, $Entry, $Work) {
     if ($snapshot.workflow -ne [int]$Entry.workflowId) { return "workflow is $($snapshot.workflow), expected $($Entry.workflowId)" }
     if ($snapshot.forceWorkflow -ne [bool]$Entry.forceWorkflow) { return "ForceWorkflow is $($snapshot.forceWorkflow), expected $([bool]$Entry.forceWorkflow)" }
     if ($snapshot.namePropertyDef -ne [int]$Entry.namePropertyDef) { return "name property is $($snapshot.namePropertyDef), expected $($Entry.namePropertyDef)" }
-    $journalAssociations = @($Entry.associations)
-    $blueprintAssociations = @($Work.entry.properties)
+    if ($Entry -isnot [System.Collections.IDictionary] -or -not $Entry.Contains('associations') -or
+        -not (Test-ClassAssociationListShape $Entry.associations $true)) { return 'journal associations are malformed' }
+    if ($Work.entry -isnot [System.Collections.IDictionary] -or -not $Work.entry.Contains('properties') -or
+        $Work.entry.properties -isnot [array]) { return 'blueprint properties are malformed' }
+    foreach ($declared in $Work.entry.properties) {
+        if ($declared -isnot [System.Collections.IDictionary] -or
+            -not $declared.Contains('name') -or $declared.name -isnot [string] -or
+            [string]::IsNullOrWhiteSpace($declared.name) -or
+            ($declared.Contains('required') -and $declared.required -isnot [bool])) { return 'blueprint properties are malformed' }
+    }
+    if (-not (Test-ClassAssociationListShape $snapshot.associations $false)) { return 'class associations are malformed' }
+    $journalAssociations = $Entry.associations
+    $blueprintAssociations = $Work.entry.properties
     if ($blueprintAssociations.Count -ne $journalAssociations.Count) { return 'blueprint properties differ from the journal' }
     for ($i = 0; $i -lt $journalAssociations.Count; $i++) {
         $declared = $blueprintAssociations[$i]
@@ -1473,6 +1722,32 @@ function Test-WorkflowReadback($Vault, $Entry, $Work, $Journal) {
     if ($found.Count -ne 1) { return "not found in workflow $workflowId" }
     if ($Entry.kind -in @('automaticState', 'automaticTransition')) { return '' }
     if (-not (Test-BridgeNameEqual ([string]$found[0].name) ([string]$Entry.name))) { return "name is '$($found[0].name)'" }
+    $hasPermissions = $null -ne $Work -and $Work.entry -is [System.Collections.IDictionary] -and $Work.entry.Contains('permissions')
+    if ($hasPermissions -or $Entry.Contains('permissions')) {
+        if (-not $hasPermissions -or -not $Entry.Contains('permissions') -or
+            $Work.entry.permissions -isnot [array] -or $Entry.permissions -isnot [array] -or
+            $Work.entry.permissions.Count -eq 0 -or $Work.entry.permissions.Count -ne $Entry.permissions.Count) {
+            return 'blueprint and journal permissions differ'
+        }
+        foreach ($permission in $Work.entry.permissions) {
+            if ($permission -isnot [System.Collections.IDictionary]) { return 'blueprint permissions are malformed' }
+            $matches = @($Entry.permissions | Where-Object {
+                $_ -is [System.Collections.IDictionary] -and (Test-BridgeNameEqual ([string]$_.group) ([string]$permission.group))
+            })
+            if ($matches.Count -ne 1) { return 'blueprint and journal principals differ' }
+            foreach ($field in @('read', 'edit', 'delete', 'changePermissions')) {
+                if ($matches[0][$field] -cne $permission[$field]) { return 'blueprint and journal permissions differ' }
+            }
+        }
+        $admin = $Vault.WorkflowOperations.GetWorkflowAdmin($workflowId)
+        $objects = if ($isState) { @($admin.States | Where-Object { [int]$_.ID -eq $id }) } else {
+            @($admin.StateTransitions | Where-Object { [int]$_.ID -eq $id })
+        }
+        if ($objects.Count -ne 1) { return 'permission object not found exactly once' }
+        $acl = if ($isState) { $objects[0].StateACL } else { $objects[0].AccessControlList }
+        $permissionReason = Test-WorkflowPermissionReadback $acl $Entry.permissions
+        if ($permissionReason) { return $permissionReason }
+    }
     if ($Entry.kind -ceq 'state') {
         if ($null -ne $Work -and $Work.entry -is [System.Collections.IDictionary] -and $Work.entry.Contains('alias')) {
             $stateAdmin = @($Vault.WorkflowOperations.GetWorkflowAdmin($workflowId).States | Where-Object { [int]$_.ID -eq $id })
@@ -1834,11 +2109,28 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
     $securityItems = @(Get-ProvisioningPlanItems $plan)
     $blueprint = $null
     $notificationGroupPlan = $false
+    $permissionPlan = $false
+    $script:permissionScopePlan = $null
+    $script:permissionScopeBlueprint = $null
     if ($securityItems.Count -gt 0) {
         $blueprint = Get-PlanBlueprint $plan
         if ($null -eq $blueprint) { return }
         $notificationGroupPlan = Test-NotificationGroupPlanScope $plan $blueprint
-        if (-not $notificationGroupPlan) {
+        $permissionChildren = @(
+            foreach ($workflow in @($blueprint.workflows)) {
+                if ($workflow -isnot [System.Collections.IDictionary]) { continue }
+                foreach ($child in @($workflow.states) + @($workflow.transitions)) {
+                    if ($child -is [System.Collections.IDictionary] -and $child.Contains('permissions')) { $child }
+                }
+            }
+        )
+        if ($permissionChildren.Count -gt 0) { $permissionPlan = Test-PermissionPlanScope $plan $blueprint }
+        if ($permissionPlan -and $DoApply) { Assert-PermissionApplyGuard $plan $blueprint }
+        if ($permissionPlan) {
+            $script:permissionScopePlan = $plan
+            $script:permissionScopeBlueprint = $blueprint
+        }
+        if (-not $notificationGroupPlan -and -not $permissionPlan) {
             Assert-UserGroupApplyGuard $plan
             if (-not $DoApply) {
                 Add-Error 'E_PROVISIONING_APPLY_REQUIRED' 'The guarded first pass requires -Apply and a bridge-approve.ps1 approval.' 'apply'
@@ -1848,7 +2140,7 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
             return
         }
     }
-    if (-not $notificationGroupPlan) { Assert-UserGroupApplyGuard $plan }
+    if (-not $notificationGroupPlan -and -not $permissionPlan) { Assert-UserGroupApplyGuard $plan }
     if ($null -ne (Get-Journal $Id)) {
         Add-Error 'E_PLAN_STALE' 'This plan was already applied (journal exists); nothing written. Make a fresh plan.' 'journal'
         return
@@ -2004,9 +2296,14 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
                 'state' {
                     $stateExtra = @{ workflowId = $parentId; stateRef = [string]$w.entry.id }
                     if ($null -ne $notification) { $stateExtra.notification = $notification }
+                    if ($w.entry.Contains('permissions')) { $stateExtra.permissions = @($w.planItem.permissions) }
                     $stateExtra
                 }
-                'transition' { @{ workflowId = $parentId; fromRef = [string]$w.entry.from; toRef = [string]$w.entry.to; fromStateId = $targetId; toStateId = $secondId } }
+                'transition' {
+                    $transitionExtra = @{ workflowId = $parentId; fromRef = [string]$w.entry.from; toRef = [string]$w.entry.to; fromStateId = $targetId; toStateId = $secondId }
+                    if ($w.entry.Contains('permissions')) { $transitionExtra.permissions = @($w.planItem.permissions) }
+                    $transitionExtra
+                }
                 'class' {
                     @{ objectTypeId = $w.binding.objectTypeId; workflowId = $w.binding.workflowId; forceWorkflow = $w.binding.forceWorkflow
                         namePropertyDef = $w.binding.namePropertyDef; associations = @($w.binding.associations) }

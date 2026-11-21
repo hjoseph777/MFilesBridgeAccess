@@ -35,7 +35,7 @@ function Import-ProductionFunctions([string]$Path, [string[]]$Names) {
 $applyPath = Join-Path $repoRoot 'scripts\bridge-apply.ps1'
 $importedFunctions = Import-ProductionFunctions $applyPath @(
     'Get-Aliases', 'Get-EntryAlias', 'Test-AliasReadback', 'Test-Readback', 'Get-ClassSnapshot',
-    'Test-ClassAssociationListsEqual', 'Get-JournalAssociationList', 'Get-CurrentRecord',
+    'Test-ClassAssociationListsEqual', 'Test-ClassAssociationListShape', 'Get-JournalAssociationList', 'Get-CurrentRecord',
     'Test-ReadbackEntryRemovedWithParent', 'Invoke-Readback'
 )
 $applyAst = $importedFunctions.ast

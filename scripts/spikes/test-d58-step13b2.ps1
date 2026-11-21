@@ -18,7 +18,7 @@ $parseErrors = $null
 $applyAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'scripts\bridge-apply.ps1'), [ref]$tokens, [ref]$parseErrors)
 if ($parseErrors.Count -gt 0) { throw 'bridge-apply.ps1 has syntax errors.' }
 foreach ($name in @('New-BridgeError', 'Get-ClassAdminAssociationTarget', 'Set-ImplicitClassAssociations',
-        'Test-ClassAssociationListsEqual', 'Get-JournalAssociationList', 'Get-CurrentRecord')) {
+        'Test-ClassAssociationListsEqual', 'Test-ClassAssociationListShape', 'Get-JournalAssociationList', 'Get-CurrentRecord')) {
     $node = @($applyAst.FindAll({
         param($n)
         $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name

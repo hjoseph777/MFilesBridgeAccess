@@ -1,0 +1,42 @@
+{
+  "version": "1.0",
+  "target": { "vaultName": "testVault" },
+  "approval": { "design": false, "approvedBy": null, "date": null },
+  "valueLists": [],
+  "objectTypes": [],
+  "propertyDefs": [],
+  "workflows": [
+    {
+      "name": "ZZ_SPIKE_WF_Permissions",
+      "mode": "create",
+      "source": "Designed",
+      "states": [
+        {
+          "id": "draft", "name": "ZZ_SPIKE_Draft", "x": 0, "y": 0, "source": "Designed",
+          "permissions": [
+            { "group": "ZZ_SPIKE_Permission_Readers", "read": "Allow", "edit": "NotSet", "delete": "NotSet", "changePermissions": "NotSet" }
+          ]
+        },
+        {
+          "id": "ready", "name": "ZZ_SPIKE_Ready", "x": 200, "y": 0, "source": "Designed",
+          "permissions": [
+            { "group": "ZZ_SPIKE_Permission_Editors", "read": "Allow", "edit": "Allow", "delete": "NotSet", "changePermissions": "NotSet" }
+          ]
+        }
+      ],
+      "transitions": [
+        {
+          "name": "ZZ_SPIKE_Move", "from": "draft", "to": "ready", "automatic": false, "source": "Designed",
+          "permissions": [
+            { "group": "ZZ_SPIKE_Permission_Editors", "read": "Allow", "edit": "Allow", "delete": "NotSet", "changePermissions": "NotSet" }
+          ]
+        }
+      ]
+    }
+  ],
+  "classes": [],
+  "usersAndGroups": [
+    { "group": "ZZ_SPIKE_Permission_Readers", "members": [], "mode": "reuse" },
+    { "group": "ZZ_SPIKE_Permission_Editors", "members": [], "mode": "reuse" }
+  ]
+}

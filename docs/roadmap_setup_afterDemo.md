@@ -96,7 +96,7 @@ Decisions for Harry:
 
 PRD changes to propose (in this order):
 1. A narrow D52 extension for the read-only gRPC spike.
-2. D55 and D61 amendment, after decision 2. Done 2026-11-19: D62 replaces D61 (delete-first with disable fallback; no re-enable). Implemented offline in step 16a; the live spike is step 16b.
+2. D55 and D61 amendment, after decision 2. Done 2026-11-19: D62 replaces D61 (delete-first with disable fallback; no re-enable). Implemented offline in step 16a. The live spike (step 16b) passed on 2026-11-19: Harry confirmed Level 4 for deletion of accounts the bridge created.
 3. A new step for the hybrid model, after decision 1.
 4. A new slice for the add-in and VAF inventory (stage 5).
 
