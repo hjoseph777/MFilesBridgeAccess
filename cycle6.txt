@@ -1,0 +1,198 @@
+<#
+ cycle6.ps1 - runs one live lifecycle cycle (six steps) for a saved plan, in one call.
+ Target: testVault only (the bridge enforces it). Nothing is automated away:
+ bridge-apply.ps1 still asks you to type testVault for the apply and for the rollback.
+
+ Usage (pwsh 7, from the repo root):
+   pwsh -NoProfile -File .\scripts\cycle6.ps1 -Cycle 8bH
+   pwsh -NoProfile -File .\scripts\cycle6.ps1 -Cycle 8c
+   pwsh -NoProfile -File .\scripts\cycle6.ps1 -Cycle 8d
+ Optional: -PlanId <guid> to use a newer plan (for example after E_PLAN_STALE),
+           -PauseSeconds <n> pause between steps (default 5).
+
+ Steps: 1 dry run, 2 apply, 3 readback, 4 rollback dry run, 5 rollback apply, 6 final dry run.
+ It stops at the first failure and never rolls back by itself. A transcript is saved
+ under local\cycle-logs\ (git-ignored).
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)][ValidateSet('8bH', '8c', '8d')][string]$Cycle,
+    [string]$PlanId,
+    [ValidateRange(0, 120)][int]$PauseSeconds = 5
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
+$applyScript = Join-Path $PSScriptRoot 'bridge-apply.ps1'
+
+$plans = @{
+    '8bH' = '2f7bf060-e055-40dd-9ca3-c7f01d7ef065'
+    '8c'  = 'a21895c2-c1e2-4e19-94fb-8241209695a9'
+    '8d'  = 'a8070f77-048c-462a-ad1e-6881618d04df'
+}
+# Order: value lists, object types, properties, classes, workflows
+$baseline = @(18, 7, 95, 7, 0)
+$expectedAfterApply = @{
+    '8bH' = @(25, 12, 127, 12, 0)
+    '8c'  = @(18, 7, 95, 7, 2)
+    '8d'  = @(25, 12, 127, 15, 2)
+}
+
+if (-not $PlanId) { $PlanId = $plans[$Cycle] }
+if ($PlanId -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') {
+    throw "PlanId is not a GUID: $PlanId"
+}
+
+$logDir = Join-Path $root 'local\cycle-logs'
+New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+$logPath = Join-Path $logDir ("cycle-{0}-{1}.log" -f $Cycle, (Get-Date -Format 'yyyyMMdd-HHmmss'))
+
+$summary = [System.Collections.Generic.List[object]]::new()
+
+function Add-Summary([string]$Step, [string]$Result, [string]$Detail) {
+    $summary.Add([pscustomobject]@{ Step = $Step; Result = $Result; Detail = $Detail })
+}
+
+function Wait-Between([string]$Next) {
+    if ($PauseSeconds -le 0) { return }
+    Write-Host ''
+    Write-Host ("Pause {0} s before: {1}" -f $PauseSeconds, $Next) -ForegroundColor DarkGray
+    Start-Sleep -Seconds $PauseSeconds
+}
+
+function Get-VaultCounts {
+    $raw = & pwsh -NoProfile -File $applyScript -Status -Json
+    if ($LASTEXITCODE -ne 0) { throw "Status failed (exit $LASTEXITCODE)." }
+    $obj = ($raw -join "`n") | ConvertFrom-Json
+    $c = $obj.counts
+    return [pscustomobject]@{
+        Counts = @([int]$c.valueLists, [int]$c.objectTypes, [int]$c.properties, [int]$c.classes, [int]$c.workflows)
+        Meta   = [int]$c.metadataVersion
+    }
+}
+
+function Format-Counts($Counts) {
+    return ('{0} / {1} / {2} / {3} / {4}' -f $Counts[0], $Counts[1], $Counts[2], $Counts[3], $Counts[4])
+}
+
+function Test-Same($A, $B) {
+    for ($i = 0; $i -lt 5; $i++) { if ([int]$A[$i] -ne [int]$B[$i]) { return $false } }
+    return $true
+}
+
+function Invoke-Step([string]$Title, [string[]]$StepArgs) {
+    Write-Host ''
+    Write-Host "=== $Title ===" -ForegroundColor Cyan
+    & pwsh -NoProfile -File $applyScript @StepArgs
+    return [int]$LASTEXITCODE
+}
+
+function Stop-Cycle([string]$Reason, [string]$Next) {
+    Write-Host ''
+    Write-Host "STOP: $Reason" -ForegroundColor Red
+    if ($Next) { Write-Host $Next -ForegroundColor Yellow }
+    Write-Host 'Do not run the same apply again. Send the console text (or the log below) to Claude.' -ForegroundColor Yellow
+    Write-Host "Log: $logPath"
+    $script:failed = $true
+}
+
+$failed = $false
+Start-Transcript -Path $logPath | Out-Null
+try {
+    Write-Host "Cycle $Cycle, plan $PlanId, testVault"
+
+    # Precondition: baseline
+    $start = Get-VaultCounts
+    Write-Host ('Counts now: {0} (metadata version {1})' -f (Format-Counts $start.Counts), $start.Meta)
+    if (-not (Test-Same $start.Counts $baseline)) {
+        Stop-Cycle ('Vault is not at the baseline ' + (Format-Counts $baseline) + '.') 'Tell Claude before anything else. Nothing was written.'
+        Add-Summary 'Baseline' 'FAIL' (Format-Counts $start.Counts)
+        return
+    }
+    Add-Summary 'Baseline' 'PASS' (Format-Counts $start.Counts)
+    Wait-Between '1 of 6: apply dry run'
+
+    # 1 dry run
+    $code = Invoke-Step '1 of 6: apply dry run' @('-PlanId', $PlanId)
+    if ($code -ne 0) { Add-Summary '1 dry run' 'FAIL' "exit $code"; Stop-Cycle 'Dry run failed.' 'Nothing was written. If it says E_PLAN_STALE, plan again and pass the new plan with -PlanId.'; return }
+    Add-Summary '1 dry run' 'PASS' 'exit 0'
+    Wait-Between '2 of 6: apply (you will type testVault)'
+
+    # 2 apply (typed confirmation happens inside bridge-apply.ps1)
+    $code = Invoke-Step '2 of 6: apply (type testVault when asked)' @('-PlanId', $PlanId, '-Apply')
+    $afterApply = Get-VaultCounts
+    Write-Host ('Counts after apply: {0} (metadata version {1})' -f (Format-Counts $afterApply.Counts), $afterApply.Meta)
+    if ($code -ne 0) {
+        Add-Summary '2 apply' 'FAIL' ("exit $code; counts " + (Format-Counts $afterApply.Counts))
+        $dry = ('pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback ' + $PlanId)
+        Stop-Cycle 'Apply did not finish cleanly.' ("If local\applied\$PlanId.json exists, run the rollback dry run and show Claude the output first:`n$dry")
+        return
+    }
+    $expected = $expectedAfterApply[$Cycle]
+    if (Test-Same $afterApply.Counts $expected) {
+        Add-Summary '2 apply' 'PASS' ('counts ' + (Format-Counts $afterApply.Counts))
+    } else {
+        Add-Summary '2 apply' 'FAIL' ('counts ' + (Format-Counts $afterApply.Counts) + ' expected ' + (Format-Counts $expected))
+        Stop-Cycle 'Counts after apply differ from the expected counts.' ('Run the rollback dry run and show Claude: pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback ' + $PlanId)
+        return
+    }
+    Wait-Between '3 of 6: readback'
+
+    # 3 readback
+    $code = Invoke-Step '3 of 6: readback' @('-Readback', $PlanId)
+    if ($code -ne 0) { Add-Summary '3 readback' 'FAIL' "exit $code"; Stop-Cycle 'Readback reported a problem.' ('Rollback dry run: pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback ' + $PlanId); return }
+    Add-Summary '3 readback' 'PASS' 'exit 0'
+    Wait-Between '4 of 6: rollback dry run'
+
+    # 4 rollback dry run
+    $code = Invoke-Step '4 of 6: rollback dry run' @('-Rollback', $PlanId)
+    if ($code -ne 0) { Add-Summary '4 rollback dry run' 'FAIL' "exit $code"; Stop-Cycle 'Rollback dry run failed.' 'Nothing was removed.'; return }
+    Add-Summary '4 rollback dry run' 'PASS' 'exit 0'
+    Wait-Between '5 of 6: rollback (you will type testVault)'
+
+    # 5 rollback apply (typed confirmation inside bridge-apply.ps1)
+    $code = Invoke-Step '5 of 6: rollback (type testVault when asked)' @('-Rollback', $PlanId, '-Apply')
+    $afterRollback = Get-VaultCounts
+    Write-Host ('Counts after rollback: {0} (metadata version {1})' -f (Format-Counts $afterRollback.Counts), $afterRollback.Meta)
+    if ($code -ne 0) {
+        Add-Summary '5 rollback' 'FAIL' ("exit $code; counts " + (Format-Counts $afterRollback.Counts))
+        Stop-Cycle 'Rollback did not finish cleanly.' 'It continues from its journal: after Claude has seen the output, the same -Rollback -Apply command can be run again.'
+        return
+    }
+    if (Test-Same $afterRollback.Counts $baseline) {
+        Add-Summary '5 rollback' 'PASS' ('counts ' + (Format-Counts $afterRollback.Counts))
+    } else {
+        Add-Summary '5 rollback' 'FAIL' ('counts ' + (Format-Counts $afterRollback.Counts) + ' expected ' + (Format-Counts $baseline))
+        Stop-Cycle 'Counts after rollback differ from the baseline.' 'Run step 6 and show Claude.'
+        return
+    }
+    Wait-Between '6 of 6: final rollback dry run'
+
+    # 6 final dry run
+    $code = Invoke-Step '6 of 6: final rollback dry run (nothing to remove)' @('-Rollback', $PlanId)
+    if ($code -ne 0) { Add-Summary '6 final dry run' 'FAIL' "exit $code"; Stop-Cycle 'Final dry run failed.' ''; return }
+    Add-Summary '6 final dry run' 'PASS' 'exit 0'
+}
+catch {
+    Write-Host ('ERROR: ' + $_.Exception.Message) -ForegroundColor Red
+    Add-Summary 'Script' 'FAIL' $_.Exception.Message
+    $failed = $true
+}
+finally {
+    Write-Host ''
+    Write-Host "=== Summary: cycle $Cycle, plan $PlanId ===" -ForegroundColor Cyan
+    $summary | Format-Table -AutoSize | Out-String | Write-Host
+    $bad = @($summary | Where-Object { $_.Result -ne 'PASS' }).Count
+    if ($bad -eq 0 -and -not $failed -and $summary.Count -ge 7) {
+        Write-Host 'CYCLE PASSED. Vault is back at the baseline.' -ForegroundColor Green
+    } else {
+        Write-Host 'CYCLE DID NOT COMPLETE. See the STOP message above.' -ForegroundColor Red
+    }
+    Write-Host "Log: $logPath"
+    try { Stop-Transcript | Out-Null } catch { }
+}
+if ($failed -or @($summary | Where-Object { $_.Result -ne 'PASS' }).Count -gt 0) { exit 1 }
+exit 0

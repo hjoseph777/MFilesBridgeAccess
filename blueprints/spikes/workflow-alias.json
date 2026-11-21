@@ -1,0 +1,42 @@
+{
+  "version": "1.0",
+  "target": {
+    "vaultName": "testVault"
+  },
+  "approval": {
+    "design": false,
+    "approvedBy": null,
+    "date": null
+  },
+  "valueLists": [],
+  "objectTypes": [],
+  "propertyDefs": [],
+  "workflows": [
+    {
+      "name": "ZZ_SPIKE_WF_SQL",
+      "alias": "WF.ZZ_SPIKE_WF_SQL",
+      "mode": "create",
+      "source": "Designed",
+      "states": [
+        {
+          "id": "draft",
+          "name": "ZZ_SPIKE_Draft",
+          "alias": "WFS.ZZ_SPIKE_WF_SQL.Draft",
+          "x": 0,
+          "y": 0,
+          "source": "Designed"
+        },
+        {
+          "id": "done",
+          "name": "ZZ_SPIKE_Done",
+          "alias": "WFS.ZZ_SPIKE_WF_SQL.Done",
+          "x": 200,
+          "y": 0,
+          "source": "Designed"
+        }
+      ],
+      "transitions": []
+    }
+  ],
+  "classes": []
+}

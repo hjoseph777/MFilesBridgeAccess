@@ -20,7 +20,7 @@ Phase 1 corresponds to Level 1 and Level 2 in the discovery framework:
 
 ## 2. Current State
 
-- The bridge has no Metadata Card Configuration support. A search of `scripts/` and `mcp/` found no references to Metadata Card, Property Group, or MDCC.
+- Status update (2026-11-20 00:25): the bridge scripts and MCP server still expose no Metadata Card tool. The configuration is reached through a spike script that calls the server's built-in configuration domain. Details and dates are in section 9.
 - Bridge tools available today (`bridge_status`, `vault_status`, `bridge_plan`) do not expose configuration.
 - Read-only tools need no approval. Writes need a plan and a console approval (`scripts/bridge-approve.ps1`).
 - The Interop MFiles API DLL (`Interop.MFilesAPI.dll`) is already present in the repo, in `IngestionPropertiesMfiles/`.
@@ -60,6 +60,69 @@ This is the closest proven read pattern. It covers vault application configurati
 - NVS writes leave no vault event-log entry. The prior project confirmed this twice.
 - `SetNamedValuesIfUnmodified` is the preferred write for optimistic concurrency.
 - Self-maintained audit logging is required for any NVS write.
+
+### F6. Live probe result (testVault, 2026-11-19 23:21, read-only)
+
+Source: `local\discovery\config-nvs-20261119-232120\config-nvs-readonly.json`.
+
+- The MFNamedValueType enum in the DLL has values 3 to 9, not 1 to 7. Type 8 is `MFSystemAdminConfiguration`, which resolves the discrepancy in F5c. The older `nvs.ps1` mapping is wrong.
+- The NVS operations object exposes four methods only: `GetNamedValues`, `SetNamedValues`, `SetNamedValuesIfUnmodified`, and `RemoveNamedValues`. There is no listing method. Namespaces must be named explicitly.
+- 28 pairs were tried (4 namespaces × 7 types). No errors occurred.
+- One pair returned keys: type 3 (`MFConfigurationValue`) in namespace `M-Files.Configuration.Domains`. It has two keys, both GUID-like (`83a85258…`, `cfe27549…`), with value lengths of 227 and 226 characters.
+- The values were not read, so their content is unknown. Whether they hold Metadata Card Configuration is unknown.
+
+Status against levels: Level 1 candidate found (named value storage, type 3, one namespace). Level 2 not achieved until the value content is read and matched to the Metadata Card JSON.
+
+### F7. Value read result: F6 candidate rejected (2026-11-19 23:23)
+
+Source: `local\discovery\config-values-20261119-232251\config-values-summary.json`. Raw values stay local.
+
+- Both values parse as JSON. Each is about 226 to 227 bytes.
+- Structure: `{ sourceType, source: { read: { method, params, map } } }`. `sourceType` is `VaultExtensionMethod` for both.
+- The `read.method` values name other applications' vault extension methods: `ConsultingPropertyCalculator` and `Docned.SQL.VaultApplication`.
+- Neither value contains Property Group or Rule nodes.
+
+Conclusion: these are domain registrations that point to other applications' extension methods. They are not Metadata Card Configuration. The F6 candidate is withdrawn. Level 1 for Metadata Card Configuration is not achieved.
+
+What is still established: the named value domain registry (`M-Files.Configuration.Domains`, type 3) is readable through the bridge. It may be useful for mapping which applications expose configuration. It does not hold the Metadata Card payload.
+
+Probe limitation: the NVS API has no listing method (F6). Only explicitly named namespaces can be read. The search space of names is open.
+
+### F8. Correction to F7 and to the level status (2026-11-19 23:25)
+
+F7 and the statement "Level 1 not achieved" are wrong. My search missed the earlier Phase 1 results in `docs/PROGRESS.md`. My grep used terms such as "metadata card" and did not search for the namespace strings.
+
+The repo record shows:
+
+- P1-1 (report 2026-11-19 21:45): the Metadata Card configuration is stored in named value storage, type 3 (`MFConfigurationValue`), in namespaces under `M-Files.Core.MetadataCard.Configuration`. Those namespaces are `M-Files.Core.MetadataCard.Configuration`, `.RuleSets`, and `.RuleSets.Primary.Resolved.Legacy`. Level 1 is achieved.
+- The key `default` in `M-Files.Core.MetadataCard.Configuration` holds a `PropertyGroups` array. The same bytes come back from the supported server call `GetConfiguration` through `MFiles.VaultSettings.BuiltInVaultExtensionMethod` (`MetadataCard`, `GetConfiguration`). The Advanced tab shows the same array. Level 2 is achieved through the supported read path.
+- The write path is `SaveConfiguration` (text in parameter index 2). The server also exposes `Validate` with the same input, which can serve as a dry run. Neither has been called.
+- Phase 2 scoping is in `docs/programmatic_Config_controlPhase2Scoping.md`. Harry's decisions dated 2026-11-19 22:24 are recorded there. No write has run.
+
+F6 and F7 remain accurate for what they tested. The `M-Files.Configuration.Domains` namespace holds extension registrations, not the Metadata Card payload. The `probe-config-nvs-readonly.ps1` and `probe-config-values-readonly.ps1` scripts were survey tools and are superseded for this question by `scripts/spikes/probe-config-mdcard-read-readonly.ps1`.
+
+Status: Phase 1 (Levels 1 and 2) is achieved per the repo record. Phase 2 (Levels 3 and 4) is scoped, and the writes are not yet approved per run.
+
+### F5a. VaultDNA export does not read configuration
+
+`IngestionPropertyDeploy/Export-VaultDna.ps1` is read-only and supports `-DryRun`. It does not call `GetNamedValues` or read Metadata Card Configuration. Its only configuration input is add-in JSON supplied from a folder. It is not a route to the Metadata Card JSON.
+
+### F5b. Earlier attempts already tested generic NVS and found nothing
+
+- `docs/PROGRESS.md` (about lines 16290–16426): reflection found no dedicated Metadata Card Configuration member. Generic NVS (`GetNamedValues`) was listed as "unclear". The open question recorded there is "whether generic named-value storage can list or modify metadata-card configurations". Still open.
+- `IngestionPropertiesMfiles/docs/VaultDNA-probe-findings.md` (line 32): 98 guessed namespaces across 7 types gave 0 hits for application configuration on the Conformity vault. Guessing names is not a reliable method. A listing method is needed.
+- `docs/skills.md` (line 66): types 1 and 2 returned "Access denied" for the login used then.
+
+### F5c. Type number discrepancy to resolve before any run
+
+- `docs/reference/discovering.md` and `ProvisioningAI-CLAUDE.md` use type `8` for `MFSystemAdminConfiguration`.
+- The earlier probe `IngestionPropertiesMfiles/docs/tools/probes/nvs.ps1` maps only types 1 to 7, and labels 6 as `SystemAdmin`.
+
+The new probe reads the enum from the interop DLL and does not rely on either list.
+
+### F5d. Listing method
+
+The DLL shows namespace collections (`INamedValueNamespaces`) on object types and properties. No listing method for vault NVS namespaces was found in the repo. The probe lists the member names of the NVS operations object, without calling any method, to check for one.
 
 ### F5. Revised Step 1 candidate order
 
@@ -169,3 +232,43 @@ A live read probe needs a Windows pwsh 7 console on the machine that holds the v
 - Approve Phase 1 scope as written, or amend it.
 - Confirm that Phase 1 needs no console approval, since it is read-only.
 - Confirm whether the Phase 1 tool belongs in the bridge repo or in a separate discovery folder.
+
+---
+
+## 9. Status and Record (2026-11-20 00:25 local)
+
+Phase 1 (Levels 1 and 2) is achieved. Read path and dates, from `docs/PROGRESS.md`:
+
+| Date and time (local) | Result | Report |
+|---|---|---|
+| 2026-11-19 21:45 | Storage located: NVS type 3 (`MFConfigurationValue`) in `M-Files.Core.MetadataCard.Configuration` | P1-1 |
+| 2026-11-19 21:51 | Raw read, parses, saved locally | P1-2, P1-4, P1-5 |
+| 2026-11-19 22:03 | Admin comparison; Phase 1 closed | P1-3 |
+| 2026-11-19 22:17 | Access path found by reading the Admin domain code (`MetadataCardDomainOnServer.js`). Server method `MFiles.VaultSettings.BuiltInVaultExtensionMethod` | Phase 2 offline search |
+| 2026-11-19 22:24 | Live read through the domain call (`GetDomain`, `GetConfiguration`) matches the Admin Advanced tab. Write operation named: `SaveConfiguration` | Phase 2 live read |
+| 2026-11-19 22:42 to 22:44 | Schema read. `Validate` returns an empty list for any input, so it is not a safety gate | Level 2.5 |
+
+Phase 2 writes (testVault only):
+
+| Date and time (local) | Step | Result |
+|---|---|---|
+| 2026-11-19 23:05 | Phase 2B write plan | Drafted |
+| 2026-11-19 23:40 | D63 added to the PRD (Harry approved) and W0 offline build | Done |
+| 2026-11-19 23:35:57 | W1 identity save | No content change. Save markers moved. Readback matches |
+| 2026-11-19 23:47 to 23:50 | Bridge plan and apply: `ZZ_SPIKE_Class_MdcTest` and `ZZ_SPIKE_Prop_MdcTest` created on `Document` (D50) | Readback match. Metadata version 552 to 554 |
+| 2026-11-19 23:53:24 | W2 apply: additive group `ZZ_SPIKE_PG` and rule `ZZ_SPIKE_Rule` | Readback matches candidate. Admin shows 2 groups and 1 rule |
+| 2026-11-20 00:00 | W2 delayed readback (seven minutes after apply) | Unchanged |
+| 2026-11-20 00:07:31 | W2 rollback | Readback matches original 63-byte before-image. Admin JSON matches |
+
+Open items:
+
+- W2 Dashboard warnings check: not reported.
+- W3 (property placement on the card): approved 2026-11-20 00:11. Not started.
+- D50 cleanup: bridge rollback of the test class and property, after W3 or on decision.
+- Other Applications configuration (Property Calculator v2 and SQL Query Vault Application, as shown in Admin): readable through the same kind of path. The Domains store (`M-Files.Configuration.Domains`, type 3) lists both, each with a vault extension method (`GetDomain`). Read-only check not yet run. A write needs the app's own save definition, a read-back, and a scope and PRD decision.
+
+Scope constraint (Harry, 2026-11-20 00:29, supersedes the 00:27 note): everything under Other Applications is a customized add-in. This includes Property Calculator v2 and SQL Query Vault Application, which Harry installed himself. They are not M-Files defaults. Treat every entry under Other Applications as a customized add-in. The whole group sits under Configurations.
+
+Rule: an entry is in scope for a read only when its owner is known and has approved. Harry is the owner of Property Calculator v2 and SQL Query Vault Application. Any other entry is out of scope until its owner is identified and approves.
+
+Correction to F7: the Domains entries are the entry points for the Other Applications configuration. They are not Metadata Card configuration, but they are the route to the add-in configuration. The earlier note that add-in customization was not investigated was wrong. The source is `docs/PROGRESS.md` (about line 18639).

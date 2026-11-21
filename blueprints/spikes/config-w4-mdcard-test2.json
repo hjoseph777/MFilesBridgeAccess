@@ -1,0 +1,48 @@
+{
+  "version": "1.0",
+  "target": {
+    "vaultName": "testVault"
+  },
+  "approval": {
+    "design": true,
+    "approvedBy": "Harry",
+    "date": "2026-11-21"
+  },
+  "valueLists": [],
+  "objectTypes": [
+    {
+      "name": "Document",
+      "plural": "Documents",
+      "mode": "reuse",
+      "source": "Designed",
+      "evidence": "Built-in type. The test class is created under it. Not created or changed."
+    }
+  ],
+  "propertyDefs": [
+    {
+      "name": "ZZ_SPIKE_Prop_MdcTest2",
+      "alias": "ZZ_SPIKE.PropMdcTest2",
+      "mode": "create",
+      "dataType": "Text",
+      "source": "Designed"
+    }
+  ],
+  "workflows": [],
+  "classes": [
+    {
+      "name": "ZZ_SPIKE_Class_MdcTest2",
+      "alias": "ZZ_SPIKE.ClassMdcTest2",
+      "mode": "create",
+      "objectType": "Document",
+      "properties": [
+        {
+          "name": "ZZ_SPIKE_Prop_MdcTest2",
+          "required": false
+        }
+      ],
+      "workflow": null,
+      "workflowMode": "default",
+      "source": "Designed"
+    }
+  ]
+}

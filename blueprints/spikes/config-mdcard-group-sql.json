@@ -1,0 +1,18 @@
+{
+  "addPropertyGroups": ["ZZ_SPIKE_SQL_PG"],
+  "addRules": [
+    {
+      "Name": "ZZ_SPIKE_SQL_Rule",
+      "Behavior": {
+        "Groups": [
+          {
+            "GroupName": "ZZ_SPIKE_SQL_PG",
+            "Title": "ZZ_SPIKE_SQL_PG",
+            "HasHeader": true,
+            "IsCollapsible": true
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "addWorkflowConfigurations": [
+    {
+      "Name": "ZZ_SPIKE_SQL",
+      "MF_WF_SQL": "WF.ZZ_SPIKE_WF_SQL",
+      "Enabled": "2",
+      "State": "WFS.ZZ_SPIKE_WF_SQL.Draft",
+      "SQLCalls": [
+        {
+          "Name": "ZZ_SPIKE_SQL_Call",
+          "ConnectionConfig": {
+            "ServerName": "ZZ_SPIKE_SERVER",
+            "AuthenticationMethod": "1",
+            "Database": "ZZ_SPIKE_DB"
+          },
+          "TaskType": "1",
+          "CommandText": "SELECT 1 WHERE 1 = 0",
+          "DebugMode": "NO"
+        }
+      ]
+    }
+  ]
+}

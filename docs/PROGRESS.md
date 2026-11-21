@@ -19294,3 +19294,735 @@ Not verified
 
 Needs approval
 - Harry decides later whether the bridge tries the edit lock.
+
+### Report: Step 17a, 2026-11-19 23:24:33 -05:00
+
+#### Harry action needed
+
+Step 17a: Decide whether a **two-target-state spike** is acceptable as an experiment, even though it does not by itself provide the single target state specified in R1 and R2. Also decide whether to approve the draft D52 extension below for a later Step 17b. No live command is ready or requested now. Before any later vault-bound command, Harry must confirm that M-Files Admin is online. The later spike needs suitable existing non-admin test identities and two existing `ZZ_SPIKE_` groups; if they do not exist, stop for a separate D55 decision. No group, membership, login or user is changed by this proposal.
+
+#### Step 17a: state preconditions and transition permissions
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Offline DLL reflection | PASS | Confirmed: reflection loaded `IngestionPropertiesMfiles\Interop.MFilesAPI.dll`, assembly version `7.0.0.0`; no COM object was instantiated and no vault or server was contacted. |
+| 2 | State property conditions | PASS | Confirmed: `StateConditions` inherits `IStateConditions`, which declares read/write `PropertyConditionsDefinition: SearchConditions`. Direct reflection on the derived interface alone returned no declared properties. |
+| 3 | Transition ACL and criteria signatures | PASS | Confirmed: writable transition ACL and trigger criteria, ACL entry properties, comparison operators, and condition-building signatures are listed below. |
+| 4 | Existing bridge support and traps | PASS | Confirmed by source inspection and isolated PowerShell checks; no bridge script or schema was changed. |
+| 5 | Manual enforcement, required fields and rollback | NOT RUN | Not verified: reflection proves metadata signatures only, not server enforcement, persistence, authorization or cleanup. |
+| 6 | New plan counts and live cycle | NOT RUN | Not verified: the example is an unimplemented synthetic design, not a plan. The D52 extension below is a draft only. |
+
+#### Changes made
+
+- Appended this report only. No script, blueprint, test, PRD, architecture file, journal or vault was changed. No commit, push or staging was performed.
+- The report refers to Harry's four requested rules as R1 to R4 without storing a customer-specific rule or blueprint. The example uses unrelated synthetic names and a synthetic threshold.
+- PDF conversion remains manual and outside automation; edit locking remains open; notifications are outside this step.
+
+#### Reflection results
+
+**Scope of confirmation:** all signatures and enum values in this section were checked by offline reflection of the DLL named above. `RW` means the reflected property has both getter and setter; `RO` means getter only. These labels do not establish whether the server accepts a value or enforces it.
+
+**Important correction to the earlier design record:** the earlier direct probe reported `StateConditions.PropertyConditionsDefinition` absent. Reflection confirms that `MFilesAPI.StateConditions` inherits `MFilesAPI.IStateConditions`, and the latter declares the property. Reflection of only the derived interface's declared properties omits inherited interface properties. The old negative result must not be used as evidence that the underlying API lacks this member. Runtime access is Not verified.
+
+| Interface and property | Reflected type | Access |
+|---|---|---|
+| `IStateAdmin.Preconditions` | `MFilesAPI.StateConditions` | RW |
+| `IStateConditions.PropertyConditions` | `System.Boolean` | RW |
+| `IStateConditions.PropertyConditionsDefinition` | `MFilesAPI.SearchConditions` | RW |
+| `IStateConditions.VBScript` | `System.Boolean` | RW |
+| `IStateConditions.VBScriptDefinition` | `System.String` | RW |
+| `IStateConditions.Clone()` | returns `MFilesAPI.StateConditions` | Method |
+| `IStateTransition.AccessControlList` | `MFilesAPI.AccessControlList` | RW |
+| `IStateTransition.TriggerCriteria` | `MFilesAPI.SearchConditions` | RW |
+| `IStateTransition.TriggerMode` | `MFilesAPI.MFAutoStateTransitionMode` | RW |
+| `IStateAdmin.Postconditions` | `MFilesAPI.StateConditions` | RW |
+| `IStateAdmin.RestrictTransitions` | `System.Boolean` | RW |
+| `IStateAdmin.StateACL` | `MFilesAPI.AccessControlList` | RW |
+
+`IStateConditions` has exactly the four properties and `Clone()` listed above. The reflected transition interface also has `TriggerAllowedByVBScript`, but no separate manual-transition property-condition member was identified on that interface. The effect of every state, transition and script setting is Not verified.
+
+**ACL signatures.** `AccessControlList` inherits `IAccessControlList`; `AccessControlEntry` inherits `IAccessControlEntry`.
+
+| Member | Reflected signature or type | Access |
+|---|---|---|
+| `IAccessControlList.Count` | `System.Int32` | RO |
+| `IAccessControlList.Item` | `AccessControlEntry Item(Int32 Index)` | RO |
+| `IAccessControlList.CustomComponent` | `AccessControlListComponent` | RW |
+| `IAccessControlList.AutomaticComponents` | `AccessControlListComponentContainer` | RO |
+| `IAccessControlList.CheckedOutToUserID` | `System.Int32` | RO |
+| `IAccessControlList.HasCheckedOutToUserID` | `System.Boolean` | RO |
+| `IAccessControlList.IsFullyAuthoritative` | `System.Boolean` | RW |
+| `IAccessControlList.Add` | `Void Add(Int32 Index, AccessControlEntry AccessControlEntry)` | Method |
+| `IAccessControlList.Remove` | `Void Remove(Int32 Index)` | Method |
+| `IAccessControlList.GetACEByUserOrGroupID` | `AccessControlEntry GetACEByUserOrGroupID(Int32 UserOrGroupID, Boolean IsGroup)` | Method |
+| `IAccessControlList.GetACEIndexByUserOrGroupID` | `Int32 GetACEIndexByUserOrGroupID(Int32 UserOrGroupID, Boolean IsGroup)` | Method |
+| `IAccessControlList.EqualTo` | `Boolean EqualTo(AccessControlList AccessControlList)` | Method |
+| `IAccessControlList.HasIdenticalPermissions` | `Boolean HasIdenticalPermissions(AccessControlList AccessControlList)` | Method |
+| `IAccessControlList.Clone` / `CloneFrom` | `AccessControlList Clone()` / `Void CloneFrom(AccessControlList AccessControlList)` | Methods |
+| `IAccessControlList.GetEnumerator` | `IEnumerator GetEnumerator()` | Method |
+| `IAccessControlEntry.UserOrGroupID` | `System.Int32` | RW |
+| `IAccessControlEntry.IsGroup` | `System.Boolean` | RW |
+| `IAccessControlEntry.ReadPermission` | `MFilesAPI.MFPermission` | RW |
+| `IAccessControlEntry.EditPermission` | `MFilesAPI.MFPermission` | RW |
+| `IAccessControlEntry.ChangePermissionsPermission` | `MFilesAPI.MFPermission` | RW |
+| `IAccessControlEntry.Clone` | `AccessControlEntry Clone()` | Method |
+
+`MFPermission` values are `Deny=0`, `Allow=1`, and `NotSet=2`. The legacy `IAccessControlEntry` interface above does not expose a delete permission. The separate `IAccessControlEntryData` interface exposes read, edit, delete, change-permissions and attach-objects permissions, all RW; `IAccessControlListComponent.AccessControlEntries` exposes an RW entry container. `IAccessControlEntryKey.UserOrGroupID` and `IsGroup` are RO, with `Void SetUserOrGroupID(Int32 UserOrGroupID, Boolean IsGroup)` as a method. Which ACL representation and which permission bits govern manual transitions, inheritance, administrators and group overlaps are Not verified. Do not equate any particular flag with a proven transition authorization.
+
+**Condition construction signatures.**
+
+| Member | Reflected signature or type | Access |
+|---|---|---|
+| `ISearchConditions.Count` | `System.Int32` | RO |
+| `ISearchConditions.Item` | `SearchCondition Item(Int32 Index)` | RW |
+| `ISearchConditions.Add` / `Remove` | `Void Add(Int32 Index, SearchCondition SearchCondition)` / `Void Remove(Int32 Index)` | Methods |
+| `ISearchConditions.Clone` / `GetEnumerator` | `SearchConditions Clone()` / `IEnumerator GetEnumerator()` | Methods |
+| `ISearchConditions.AppendFromExportedSearchString` | `Void AppendFromExportedSearchString(String ExportedSearchString)` | Method |
+| `ISearchConditions.GetAsExportedSearchString` | `String GetAsExportedSearchString(MFSearchFlags SearchFlags)` | Method |
+| `ISearchCondition.Expression` | `MFilesAPI.Expression` | RW |
+| `ISearchCondition.ConditionType` | `MFilesAPI.MFConditionType` | RW |
+| `ISearchCondition.TypedValue` | `MFilesAPI.TypedValue` | RW |
+| `ISearchCondition.Set` / `Clone` | `Void Set(Expression Expression, MFConditionType ConditionType, TypedValue TypedValue)` / `SearchCondition Clone()` | Methods |
+| `IExpression.Type` | `MFilesAPI.MFExpressionType` | RO |
+| `IExpression.DataPropertyValuePropertyDef` | `System.Int32` | RW |
+| `IExpression.SetPropertyValueExpression` | `Void SetPropertyValueExpression(Int32 PropertyDef, MFParentChildBehavior PCBehavior, DataFunctionCall DataFunctionCall)`; the third argument is reflected optional | Method |
+| `ITypedValue.DataType` / `DisplayValue` | `MFDataType` / `System.String` | RO |
+| `ITypedValue.Value` | `System.Object` | RW |
+| `ITypedValue.SetValue` / `SetValueToNULL` | `Void SetValue(MFDataType DataType, Object Value)` / `Void SetValueToNULL(MFDataType DataType)` | Methods |
+| `IDataFunctionCall.SetDataNoOp` | `Void SetDataNoOp()` | Method |
+
+Reflection also found public parameterless constructors on `StateConditionsClass`, `SearchConditionsClass`, `SearchConditionClass`, `ExpressionClass`, `TypedValueClass`, `AccessControlListClass` and `AccessControlEntryClass`; none was instantiated.
+
+For a candidate property comparison, resolve the property **by name**, obtain its actual type, construct a property-value `Expression`, choose `MFConditionTypeGreaterThan=3` or `MFConditionTypeLessThanOrEqual=6`, supply a matching typed value, and add the `SearchCondition` to `SearchConditions`. `MFParentChildBehaviorNone=0` and `MFDataFunctionNoOp=0` are reflected. `MFConditionTypeIsNotMissing=14` is a candidate for a required field. Setting `PropertyConditions=true` and assigning `PropertyConditionsDefinition` are exposed by the DLL. The correct null operand, exact COM construction and assignment sequence, conjunction of multiple conditions, type conversion, and actual enforcement are **Not verified**.
+
+`IPropertyDef.DataType` is RW. Reflected numeric data types include `MFDatatypeInteger=2`, `MFDatatypeFloating=3`, and `MFDatatypeInteger64=11`; no `Currency` member appears in the reflected `MFDataType` enum. The current schema offers `Integer` and `Floating`, not a `Currency` type. The actual storage type, currency representation, precision, rounding and comparison semantics of a currency-formatted property are **Not verified**. Do not assume a floating-point threshold represents a monetary rule exactly.
+
+**Design comparison for R1 and R2.** All rows describe reflected configuration possibilities, not runtime-proven enforcement. The current bridge cannot create any of these permission/precondition designs. Reflection alone cannot establish that this list exhausts every platform or external-extension design.
+
+| Candidate | What the reflected API exposes | Does today's bridge create it? | Manual enforcement | Journal-owned rollback requirement |
+|---|---|---|---|---|
+| Two manual transitions to the same target, separate group ACLs, one target-state condition | Transition ACLs and a shared state precondition have setters. No per-manual-transition numeric condition is established. The single target condition is shared; it does not itself select a different predicate for each incoming transition. | No. | Not verified; no proof that both route-specific predicates and group authorization are enforced. | Remove the owned workflow/transitions and their owned state condition; retain pre-existing groups. |
+| One target-state property precondition reading the value | State `PropertyConditionsDefinition` is writable and can hold search conditions. The reflected property condition alone has no demonstrated binding between the actor's group and a numeric branch. | No. | Not verified. | Remove the owned state/workflow; retain pre-existing properties and groups. |
+| Two target states, one condition per state and a group ACL on each incoming transition | The DLL exposes both state conditions and transition ACLs. This is a candidate test architecture, not proof of the requested single-state result. | No. | Not verified, including alternative direct state changes, group overlap and state changes after editing the value. | Remove owned test objects first, then the owned class/workflow and its states/transitions, then owned properties; retain reused groups and identities. Verify actual cascade behavior before claiming removal. |
+| Target-state `VBScriptDefinition`, optionally combined with ACLs | A Boolean script switch and script text are writable. Actor identity, execution context, comparison safety and server behavior are not established. | No. | Not verified. No script implementation is proposed. | Remove the owned state/workflow and script definition with it; do not touch unrelated server configuration. |
+| Automatic transition with `TriggerCriteria` and ACL | `TriggerCriteria` and automatic `TriggerMode` are writable. This is not a proven manual-authorization control and must not substitute for one. | No; automatic transitions are refused. | Not verified; not accepted as a manual authorization design. | Remove only the owned workflow/transition and owned test objects; retain reused groups. |
+| State ACL or `RestrictTransitions`, alone or combined with the above | Both members are writable. Their exact interaction with transition ACLs and object permissions is unknown. | No. | Not verified. | Remove the owned state/workflow; never overwrite an unowned ACL without separate approval and a restorable snapshot. |
+
+**Recommendation:** use the two-target-state design only as a **disposable experiment**, because it separates the two numeric branches into independently testable state predicates and ACLs. Do not present it as a solution to R1/R2: it changes the target-state model and Harry must decide whether that change is acceptable. If a single exact state is mandatory, no safe implementation is established by this reflection; fail closed and investigate another approved mechanism. Avoid auto triggers as a substitute for manual authorization.
+
+For R3 and R4, the reflected candidate is a target-state precondition containing one or two `IsNotMissing` property conditions, respectively. The API exposes setters to represent this candidate, but the current bridge cannot create it. Whether the server requires the values on every entry path, treats the two conditions as a conjunction, or accepts the chosen condition/typed-value representation is **Not verified**.
+
+**Current bridge gaps.**
+
+| Area | Confirmed by source inspection |
+|---|---|
+| Schema | `state` has no precondition field. `transition` accepts a `condition` shape but has no `permissions` field; `additionalProperties` is false. Group declarations have no reuse-only mode. |
+| Checker | A transition `condition` requires `automatic: true`; a manual condition is refused. Existing group declarations validate members and do not provide a reuse-only contract. |
+| Planning | Existing workflow comparison records names, endpoints and trigger mode, not state preconditions or transition ACLs. Group declarations can plan `create` when a group is absent; the proposed spike must instead refuse a missing group. |
+| Apply | `Test-WorkflowScope` permits only existing basic manual workflow fields and notifications; it refuses extra condition fields and automatic transitions. `Invoke-Create` sets state name and transition endpoints/name, not preconditions, trigger criteria or ACLs. |
+| Guards | Existing security guard and the narrow Step 15a group exception do not authorize the proposed two-group shape. D55 security changes remain separate unless Harry approves a specific D52 exception. |
+| Readback and rollback | `Get-WorkflowSnapshot` and workflow readback do not compare preconditions or ACL entries. The journal does not preserve those new definitions. Existing workflow-first rollback ordering is not proof of cascade removal or of safety for the proposed spike. |
+
+**PowerShell traps in paths that could be reused; no fix made here.**
+
+| Place | Finding |
+|---|---|
+| General `@($null)` | Confirmed in an isolated PowerShell check: `@($null).Count` is `1`, not `0`. Optional precondition and ACL lists must distinguish absent, null, empty and null elements before counting. |
+| `scripts\bridge-apply.ps1`, notification resolver and state readback | Confirmed: the Step 15a3 paths filter null action elements before counting; retain that pattern for optional new fields. |
+| `scripts\bridge-plan.ps1`, notification text output | Confirmed: the existing output path filters null notification actions. |
+| `scripts\lib\provisioning-apply.ps1`, `Get-ProvisioningField` and `Get-ProvisioningPlanItems` | Confirmed by invoking only the extracted functions offline: an empty array returned by `Get-ProvisioningField` becomes `$null` when assigned; `@(Get-ProvisioningPlanItems ...)` counts an empty `items` array as `0` but an explicit null `items` value as `1`. Reuse must validate the shape and must not treat a null security item as a real group. |
+| `scripts\bridge-apply.ps1`, group and journal scope | Confirmed: `@($groups[0].members)` and `@($notification.recipients)` are counted; a null can look like one entry. Existing schema/name/type checks constrain these paths, but a new scope must not copy the count alone. |
+| `scripts\bridge-apply.ps1`, `New-WorkflowNotificationComObject` and `New-AssociatedPropertyDefsFromPairs` | Confirmed by source inspection: both preserve a returned collection with unary comma. In an isolated non-COM enumerable check, an empty returned collection became `$null` without the comma and remained an empty collection with it. The same risk applies to future `SearchConditions` and ACL collections; actual COM behavior is Not verified in this step. |
+| `scripts\bridge-plan.ps1`, `Get-ValueCandidates` | Confirmed: unary comma preserves an empty array returned through the function boundary. A future condition/ACL helper must preserve its intended object or collection shape explicitly. |
+
+**Proposed synthetic blueprint extension, not a valid current blueprint and not a customer rule.** Suggested new fields: `states[].preconditions[]` with `property`, `operator`, and an optional typed `value`; `transitions[].permissions.groups[]`; and `usersAndGroups[].mode = "reuse"` to refuse absent groups rather than create them. Names resolve to exactly one existing object by name or alias; never place IDs in this input. The following is an illustrative fragment; the current checker rejects the new fields. The synthetic threshold is unrelated to the requested business rule.
+
+```json
+{
+  "usersAndGroups": [
+    { "group": "ZZ_SPIKE_Upper", "members": [], "mode": "reuse" },
+    { "group": "ZZ_SPIKE_Lower", "members": [], "mode": "reuse" }
+  ],
+  "states": [
+    { "id": "start", "name": "ZZ_SPIKE_Start" },
+    { "id": "upper", "name": "ZZ_SPIKE_Upper", "preconditions": [
+      { "property": "ZZ_SPIKE_Amount", "operator": ">", "value": 100 }
+    ] },
+    { "id": "lower", "name": "ZZ_SPIKE_Lower", "preconditions": [
+      { "property": "ZZ_SPIKE_Amount", "operator": "<=", "value": 100 }
+    ] },
+    { "id": "oneDate", "name": "ZZ_SPIKE_OneDate", "preconditions": [
+      { "property": "ZZ_SPIKE_DateA", "operator": "isNotMissing" }
+    ] },
+    { "id": "twoDates", "name": "ZZ_SPIKE_TwoDates", "preconditions": [
+      { "property": "ZZ_SPIKE_DateA", "operator": "isNotMissing" },
+      { "property": "ZZ_SPIKE_DateB", "operator": "isNotMissing" }
+    ] }
+  ],
+  "transitions": [
+    { "name": "ZZ_SPIKE_ToUpper", "from": "start", "to": "upper",
+      "permissions": { "groups": ["ZZ_SPIKE_Upper"] } },
+    { "name": "ZZ_SPIKE_ToLower", "from": "start", "to": "lower",
+      "permissions": { "groups": ["ZZ_SPIKE_Lower"] } },
+    { "name": "ZZ_SPIKE_ToOneDate", "from": "start", "to": "oneDate",
+      "permissions": { "groups": ["ZZ_SPIKE_Lower"] } },
+    { "name": "ZZ_SPIKE_ToTwoDates", "from": "start", "to": "twoDates",
+      "permissions": { "groups": ["ZZ_SPIKE_Lower"] } }
+  ]
+}
+```
+
+The fragment omits the surrounding workflow, sources, coordinates, target, property declarations and class. A later complete spike would declare one synthetic numeric property, two synthetic date properties, one workflow, and one workflow-bound class on a verified existing object type. It would reuse the two named groups without changing their membership. If names, identities, or type resolution are not unique, stop.
+
+| Proposed plan or test count | Expected count | Status |
+|---|---:|---|
+| New workflows / states / transitions | 1 / 5 / 4 | Not verified |
+| New numeric properties / date properties / classes | 1 / 2 / 1 | Not verified |
+| Total structural creates under those assumptions | 14 | Not verified |
+| Existing group reuses / existing object-type reuse | 2 / 1 | Not verified |
+| State preconditions / individual property conditions | 4 / 5 | Not verified |
+| New groups, memberships, logins or vault users | 0 | Not verified |
+| Test objects and resets needed | To be determined | Not verified |
+
+These are predictions, not a real plan. Actual implicit items, dependencies, reuse decisions, ACL representation and counts must be reported from a future plan; refuse unexpected creates or modifications.
+
+**Later live checks, only after an approved extension and implementation:** Harry first confirms Admin online for each vault-bound command and supplies the required separate typed approvals. Use only owned disposable test objects without files and pre-existing non-admin test identities; do not log identities or credentials. Verify plan contents and read back predicates, ACL group names and manual trigger mode before behavior tests. Test the synthetic numeric boundary immediately below, exactly at, and immediately above it, including missing value and relevant decimal precision. For each branch test the intended group, the other group, neither group, overlapping membership where available, and any privileged bypass separately. Attempt direct state selection and all available entry routes. For the one-date state test missing and present; for the two-date state test neither, each missing separately, and both present. Confirm that edits to the numeric value after entry do not silently invalidate any claimed invariant; edit locking is out of scope and remains open. Record exact allowed/denied results and error codes, without asserting behavior in advance. Remove only journal-owned test objects, then owned class/workflow/conditions/transitions, then owned properties; retain existing groups, memberships and identities. Read back absences and counts. All live outcomes and cleanup behavior are **Not verified**.
+
+**Draft D52 extension for Step 17b; not approved and not added to the PRD:**
+
+> Narrow extension proposed for demo Step 17b: permit offline implementation and fake-adapter testing, followed by a separately human-run `testVault` cycle of one `ZZ_SPIKE_` workflow with the synthetic state property conditions and manual-transition ACLs described in the Step 17a report, its required `ZZ_SPIKE_` properties and one owned test class. Resolve and reuse only two pre-existing `ZZ_SPIKE_` groups and pre-existing test identities; do not create or alter any group, membership, login or vault user. Permit a separate, explicitly approved and journaled test-object spike to create only owned `ZZ_SPIKE_` objects without files, set only the test values needed for this experiment, exercise the transitions, and destroy only those objects and their versions during its approved rollback. Treat the transition ACLs as an exception to D55(c) only for this one combined workflow plan; retain all other D55 controls and all section 10 safeguards. The plan must display the ACL group names, conditions, security changes and expected counts. Dry run is the default; apply and rollback require separate single-use approvals and typed `testVault` confirmation. Check the vault name and recorded GUID, confirm Admin online before each vault-bound command, read back every condition and ACL, test with non-admin identities, and stop on missing identities, ambiguity, unexpected results or incomplete ownership. Remove owned content before owned structure; never alter or delete pre-existing objects. No add-in, PDF conversion, lock, notification, server setting or external vault is in scope. This extension changes no other phase gate.
+
+#### Blockers
+
+The manual combination of conditional state entry and transition-group authorization is unproven. The current bridge cannot apply or read back these definitions. The two-target-state experiment changes the single-state model and needs Harry's decision. No Step 17b D52 extension has been approved.
+
+#### Not verified
+
+All server behavior, actual condition serialization, required-field enforcement, date conjunction, numeric and currency precision, group ACL semantics and bypasses, test identity availability, plan counts, test-object lifecycle and rollback are Not verified. Reflection did not establish that every platform design has been enumerated. Existing vault contents and the current server version were not checked.
+
+#### Needs approval
+
+Harry must decide whether the two-state experiment is acceptable and whether to approve or revise the draft extension. A later implementation must refuse any unproven or unsupported enforcement and must not claim R1 to R4 are enforced until the appropriate live checks pass. No commands were run for a live cycle.
+
+### Report: Config control, status and access-path record (Claude), 2026-11-20 00:25 -05:00
+
+Scope: Metadata Card Configuration (Property Groups, Rules) on testVault. Offline record update. No vault call in this step.
+
+#### Access path and dates (from the reports above)
+
+- 2026-11-19 22:17: access path identified by reading the Admin domain code (`MetadataCardDomainOnServer.js`). Built-in server method `MFiles.VaultSettings.BuiltInVaultExtensionMethod`, domain `MetadataCard`.
+- 2026-11-19 22:24: live read through `GetDomain` and `GetConfiguration` matches the Admin Advanced tab. Write operation named: `SaveConfiguration`.
+- 2026-11-19 22:42 and 22:44: schema read. Server `Validate` returns an empty list for any input and is not a safety gate.
+- The earlier named-value searches (reports 21:27 to 21:51 and the Domains follow-up) did not reach the Metadata Card payload. The Metadata Card payload is in `M-Files.Core.MetadataCard.Configuration` (type 3). The Domains namespace holds extension registrations only.
+
+#### Writes on testVault
+
+- W1 (identity save) applied 2026-11-19 23:35:57. Readbacks at 23:36, 23:37, 00:00 match. Only the `__converterAction` markers changed.
+- Bridge step (D50): plan `3754a87a-7339-4385-9e8e-850ba3007d8e` applied 23:50. Created `ZZ_SPIKE_Class_MdcTest` (vaultId 52) on `Document` and `ZZ_SPIKE_Prop_MdcTest` (vaultId 1198). Metadata version 552 to 554. Readback match.
+- W2 applied 2026-11-19 23:53:24. Group `ZZ_SPIKE_PG` and rule `ZZ_SPIKE_Rule`. The server save updated the `default`, `RuleSets` `primary` and `v2` copies. Delayed readback at 00:00 matches. Admin shows 2 groups and 1 rule with the expected filter.
+- W2 rollback 2026-11-20 00:07:31. Readback equals the original 63-byte before-image. Admin Advanced JSON matches.
+
+#### Open
+
+- W2 Dashboard warnings: not reported.
+- W3 (property placement on the card): approved 2026-11-20 00:11. Change file `local\config-w3-change.json`. Not started.
+- D50 cleanup of the test class and property: pending W3 or a decision.
+- Add-in customization: not investigated. Needs its own vendor-code read, scope, and PRD decision.
+
+#### Corrections
+
+- Reports 21:27 to 22:07 and the scoping note F6 to F8 record the namespace search. Where those reports say Level 1 was not achieved, the 21:45 report supersedes them.
+
+### Correction: Other Applications configuration is in scope for a read (Claude), 2026-11-20 00:26 -05:00
+
+- The earlier record said add-in customization was not investigated. That was wrong.
+- `M-Files.Configuration.Domains` (report about line 18639) lists the Other Applications configuration domains. Entry 1 is Property Calculator v2. Entry 2 is SQL Query Vault Application. Each names a vault extension method with `GetDomain`.
+- Earlier reads of the vault application configuration (NVS type 8, key `configuration`) are recorded in `reference/discovering.md` section 3.4 for four applications. Those reads were not re-run in this session.
+- Next step: a read-only check through the Domains entries (`GetDomain`, then `GetConfiguration` only). No write is planned until that read is reviewed and a scope is approved.
+
+### Report: Metadata Card write path, W3 and W4 (Claude), 2026-11-21 10:18 -05:00
+
+Scope: Metadata Card Configuration on testVault. Harry ran every write in an interactive console with typed confirmation.
+
+#### Completed on testVault
+
+- W3 (property placement on the card): Plan 2026-11-21 08:37, Apply 08:41, Readback 08:49 (bytes equal to candidate). Desktop card check passed. Rollback 09:35 restored the before-image (63 bytes). Readback 09:45 bytes equal to before-image.
+- Bridge step (new test class): plan `5dc05d73-6762-4969-8bc2-93d057816544`, approved and applied 09:59 to 10:00. Created property `ZZ_SPIKE_Prop_MdcTest2` (vaultId 1199) and class `ZZ_SPIKE_Class_MdcTest2` (vaultId 53). Both readbacks match.
+- W4 (placement with group Title): Plan 10:01, Apply 10:02, Readback 11:09 (bytes equal to candidate). Desktop card check passed: header `ZZ_SPIKE_PG`, label `ZZ_SPIKE_Label`.
+
+#### Finding
+
+- The client card shows the group header only when the group has a Title set in Admin (Behavior > Groups > Title). The W3 change did not set a Title, so the header was absent until a manual edit. The W4 change file sets `Title` in the rule's Behavior > Groups entry, and the header renders without a manual edit.
+
+#### Add-in read path (Other Applications)
+
+- The Domains entries for Property Calculator v2 (`ConsultingPropertyCalculator`) and SQL Query Vault Application (`Docned.SQL.VaultApplication`) were read. `GetDomain` returns the declared read operations for both: GetCommands, GetConfiguration, GetDashboard, GetSchema, GetStatus.
+- `GetConfiguration` returns an empty object for both. The place where these add-ins store their settings is not yet found. No add-in write was made.
+
+#### Open
+
+- Rollback of W4 (Harry run, before-image of the W3 state).
+- D50 cleanup: test object `test_spike test` (ID 1) and `testdoc` (new class), then the classes and properties. Requires a bridge plan and approval.
+- W2 Dashboard warnings: not reported.
+- Add-in settings location: decide whether to read the vault application store (NVS type 8) read-only.
+
+### Report: D50 cleanup, test-object Search spike (Claude), 2026-11-21 11:34 -05:00
+
+Step: D50 cleanup, read-only Search of ZZ_SPIKE test-class objects (`scripts/spikes/spike-objects-search-destroy.ps1 -Mode Search`). No vault write.
+
+#### Changes made
+
+- `scripts/spikes/spike-objects-search-destroy.ps1`:
+  - Search call fixed. `SearchForObjectsByCondition` takes one `SearchCondition`; the script passed a `SearchConditions` collection, which caused "Cannot convert the True value of type bool to type bool". Replaced with `SearchForObjectsByConditions(conds, MFSearchFlagNone, false)`.
+  - Condition type fixed from 3 to 1 (`MFConditionTypeEqual`). The old value 3 is not Equal.
+  - Search now returns object type and ID per result; the report lists `objectTypes`.
+  - Destroy block fixed (not run): `ObjIDs.Add` takes an `ObjID` object, built with `ObjID.SetIDs(type, id)` from the Search result, instead of `Add(0, id)`.
+  - Header note "DRAFT, NOT YET RUN" replaced with the reflection date.
+- `scripts/check-ascii.ps1`: OK. Parser: 0 errors.
+
+#### Reflection results (Confirmed, Interop.MFilesAPI.dll)
+
+| Member / enum | Result |
+|---|---|
+| `IVaultObjectSearchOperations.SearchForObjectsByCondition` | `(SearchCondition, Boolean)` |
+| `IVaultObjectSearchOperations.SearchForObjectsByConditions` | `(SearchConditions, MFSearchFlags, Boolean)` |
+| `ISearchConditions.Add` | `(Int32 Index, SearchCondition)` |
+| `IObjIDs.Add` | `(Int32 Index, ObjID)` |
+| `IObjID.SetIDs` | `(Int32 ObjType, Int32 ID)` |
+| `IVaultObjectOperations.DestroyObjects` | `(ObjIDs)` |
+| `MFConditionTypeEqual` | 1 |
+| `MFDatatypeLookup` | 9 |
+| `MFBuiltInPropertyDefClass` | 100 |
+| `MFSearchFlagNone` | 0 |
+
+#### Search result (Confirmed, run 2026-11-21 11:33, Admin online confirmed by Harry)
+
+| Class ID | Objects | Object type | Object IDs |
+|---|---|---|---|
+| 52 | 2 | 0 (Document) | 1, 2 |
+| 53 | 1 | 0 (Document) | 3 |
+
+Report file: `local/objects-Search-20261121-113347/search.json` (git-ignored).
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+- Destroy mode: not run. The `ObjID` build and `DestroyObjects` call are checked by reflection only.
+- Deleted objects are excluded by default search; whether deleted test objects exist in classes 52/53 is not verified.
+- Class names for IDs 52 and 53 not re-read in this run.
+
+#### Needs approval
+
+- Destroy of objects 1, 2, 3 on testVault (permanent). Command for Harry, only after approval:
+  `pwsh -NoProfile -File .\scripts\spikes\spike-objects-search-destroy.ps1 -Mode Destroy -ObjectIds 1,2,3 -InteropDll .\IngestionPropertiesMfiles\Interop.MFilesAPI.dll` (types `testVault` at the prompt).
+
+### Report: D50 cleanup, Destroy of test objects 1, 2, 3 (Claude), 2026-11-21 11:41 -05:00
+
+Approval: Harry approved destroy of objects 1, 2, 3 in chat. Admin online confirmed by Harry before the run.
+
+#### Changes made
+
+- `scripts/spikes/spike-objects-search-destroy.ps1`, Destroy mode input fixes:
+  - `pwsh -File` passes `1,2,3` as one string, which `[int[]]` turned into 123. `-ObjectIds` is now `[string[]]`, split on commas and parsed strictly (positive integers only, else `E_INPUT`).
+  - Parsed IDs go into a separate `[int[]]$IdList`. Reassigning them to the `[string[]]` parameter turned them back into strings, so the scope check missed the integer keys.
+- `scripts/check-ascii.ps1`: OK. Parser: 0 errors.
+
+#### Run log
+
+| Run | Result |
+|---|---|
+| 1 | `refused: E_SCOPE` (IDs read as 123). Nothing destroyed. |
+| 2 | `refused: E_SCOPE` (IDs as strings). Nothing destroyed. |
+| 3 | Scope check passed; Harry typed `testVault`. `destroyed: 3 object(s)`. Report: `local/objects-Destroy-20261121-113839/destroy.json` (git-ignored). |
+| Verify | Search (read-only): class 52 objects=0, class 53 objects=0 (Confirmed). Report: `local/objects-Search-20261121-114056/search.json`. |
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+- Whether other objects (deleted state, other classes) still reference classes 52/53; default search excludes deleted objects.
+
+#### Needs approval
+
+- Next D50 step: delete classes 52 and 53 and their properties through a bridge plan, then refresh the Desktop client. Requires a plan and Harry's approval.
+
+### Report: D50 cleanup, class and property removal check (Claude), 2026-11-21 11:50 -05:00
+
+Step: D50 cleanup, delete plan for classes 52 and 53. Result: no new plan is needed. Read-only check only; no vault write.
+
+#### Changes made
+
+- None to scripts or blueprints. This report only.
+
+#### Findings from local journals (Confirmed, file read, no contents copied)
+
+| Item | Record | Time (UTC) |
+|---|---|---|
+| W4 Metadata Card rule (referenced `ZZ_SPIKE.ClassMdcTest2`) | Rolled back, readback equals 63-byte before-image | 2026-11-21 15:20 |
+| Plan `5dc05d73-6762-4969-8bc2-93d057816544` (class 53, property 1199) | `status: rolledBack` | 2026-11-21 16:14:55 |
+| Plan `3754a87a-7339-4385-9e8e-850ba3007d8e` (class 52, property 1198) | `status: rolledBack` | 2026-11-21 16:16:05 |
+
+#### Live readback (Confirmed, 2026-11-21 11:49, Admin online confirmed by Harry, read-only)
+
+| Check | Result |
+|---|---|
+| `GetObjectClass(52)` | not found |
+| `GetObjectClass(53)` | not found |
+| `GetPropertyDef(1198)` | not found |
+| `GetPropertyDef(1199)` | not found |
+| Classes named `ZZ_SPIKE_Class_Mdc*` | 0 |
+
+#### Finding
+
+- The bridge rollback removed classes 52 and 53 while objects 1, 2 and 3 still carried those class IDs. The server accepted the class delete with live objects in the class. The Search at 11:33 found these orphaned objects by class ID; they were destroyed at 11:38.
+- A Desktop client that still lists the classes shows cached metadata. Refresh or restart the client (or reconnect the vault) to clear it.
+- Gap for the bridge: rollback of a class does not check for objects still in that class. Proposal only: add a pre-rollback object count per class and stop on a non-zero count. Not implemented.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+- Desktop client display after refresh (Harry to check).
+- Deleted-state objects with class 52 or 53 (default search excludes them).
+
+#### Needs approval
+
+- Whether to add the pre-rollback object-count guard to the bridge (code change, offline).
+
+### Report: D50 cleanup, deleted-object probe script (Claude), 2026-11-21 12:00 -05:00
+
+Step: D50 cleanup, explain the empty `ZZ_SPIKE_Class_MdcTest` "Virtual Folder" still shown in M-Files Desktop. Offline script only; not run.
+
+#### Changes made
+
+- New `scripts/spikes/probe-deleted-class-objects-readonly.ps1`. READ-ONLY. For each class ID (default 52, 53) it searches live and deleted objects (`Deleted = false` and `Deleted = true`) and prints counts plus type, ID and version of deleted ones. No titles or values printed. Fixed to testVault GUID.
+- `scripts/check-ascii.ps1`: OK. Parser: 0 errors. No BOM.
+
+#### Reflection results (Confirmed)
+
+| Member / enum | Result |
+|---|---|
+| `IExpression.DataStatusValueType` | get/set `MFStatusType` |
+| `MFStatusTypeDeleted` | 5 |
+| `MFDatatypeBoolean` | 8 |
+| `IObjectVersion.Deleted` | Boolean |
+
+#### Not verified
+
+- Script not run. Whether the explicit `Deleted = true` condition returns deleted objects on this server.
+
+#### Needs approval
+
+- None for the read-only run. Harry action: confirm Admin online, then run:
+  `pwsh -NoProfile -File .\scripts\spikes\probe-deleted-class-objects-readonly.ps1 -InteropDll .\IngestionPropertiesMfiles\Interop.MFilesAPI.dll`
+
+### Report: D50 cleanup, deleted-object probe run (Claude), 2026-11-21 12:05 -05:00
+
+Step: D50 cleanup, read-only probe run. Admin online confirmed by Harry. No vault write.
+
+#### Results (Confirmed)
+
+| Check | Result |
+|---|---|
+| Class 52: live / deleted | 0 / 0 |
+| Class 53: live / deleted | 0 / 0 |
+| Vault-wide control, any class: live / deleted | 0 / 0 |
+
+#### Finding
+
+- testVault holds no objects at all, live or deleted. Nothing on the server feeds the `ZZ_SPIKE_Class_MdcTest` virtual folder. It is M-Files Desktop client cache.
+
+#### Not verified
+
+- The `Deleted = true` condition has no positive control (no deleted object exists to return).
+- Desktop display after clearing the local cache (Harry to check).
+
+#### Needs approval
+
+None. D50 cleanup of classes 52/53, properties 1198/1199 and objects 1, 2, 3 is complete on the server.
+
+### Report: D50 cleanup, view scan for the leftover class folder (Claude), 2026-11-21 12:15 -05:00
+
+Step: D50 cleanup, read-only scan of views on testVault. Admin online confirmed by Harry. No vault write. Scan script in the session scratchpad (not in the repo).
+
+#### Reflection results (Confirmed)
+
+| Member | Result |
+|---|---|
+| `IVaultViewOperations.GetViewsAdmin` | `(Boolean IncludeCommonViews, Int32 UserID)` |
+| `IVaultViewOperations.GetFolderNameListing` | `(ExpressionEx, SearchConditions, MFSearchFlags, Boolean)` |
+| `IView.Levels` / `SearchConditions` | `ExpressionExs` / `SearchConditions` |
+| `IExpressionEx.ShowEmptyFolders` | Boolean |
+
+#### Results (Confirmed)
+
+| Check | Result |
+|---|---|
+| Views returned by `GetViewsAdmin(true, -1)` | 27 |
+| Views with a class condition or a value naming `MdcTest` | 0 |
+| View `By Class` (ID 2) | common, built-in, one grouping level, `ShowEmptyFolders=False`, no class filter |
+| Server folder listing for `By Class` | 0 folders |
+
+#### Finding
+
+- The `ZZ_SPIKE_Class_MdcTest` (ID 52) folder under `M:\testVault\By Class` is not produced by the server: the server returns no folders for that view and no view references the class. It is the M-Files Desktop / M: drive cache. No view needs to be changed or removed.
+
+#### Not verified
+
+- Personal views of other users (GetViewsAdmin with UserID -1 may not include them).
+- Desktop display after clearing the local cache (Harry to check).
+
+#### Needs approval
+
+None.
+
+### Report: D50 cleanup records and next-step gate check (Claude), 2026-11-21 12:34 -05:00
+
+Step: record the D50 cleanup method; check the gate for the proposed add-in dry run, write and read. Offline. No vault call.
+
+#### Harry action needed
+
+Step 1: answer two questions in chat: (a) what "grouping" means; (b) the add-in write gate (see Needs approval).
+
+#### Changes made
+
+- `docs/skills.md`: new section 14. Run order to remove a test class with objects and a Metadata Card rule; group header rule (`Title`); eight pitfalls from today. "Last updated" set to 2026-11-21.
+- `docs/stepsTodemo.md`: status update 12:34, D50 cleanup complete.
+- `docs/PROGRESS.md`: this report.
+
+#### Gate check for the add-in write (Confirmed, file read)
+
+| Source | Text (summary) | Effect |
+|---|---|---|
+| CLAUDE.md hard rule 7 | No reconfigure of add-ins before Phase 9 part B | Add-in write blocked |
+| PRD section 10, rule 9 | Add-in configuration written only in Phase 9 part B, on testVault, by plan and approval | Add-in write blocked |
+| PRD D63 | Metadata Card domain only; "No ... other domain" | Does not cover add-in domains |
+| PHASES-CHECKLIST Phase 9 | Part A and part B not ticked | Gate not met |
+
+Allowed now without a new decision: read-only work on add-ins (the `GetDomain` and `GetConfiguration` reads already ran; next read is to find where the add-in settings are stored, for example NVS type 8, key `configuration`).
+
+#### Blockers
+
+- Add-in dry run (plan only), write and readback: write needs a new narrow PRD decision, comparable to D63, for one add-in domain on testVault. The PRD is edited only when Harry asks.
+- Add-in write target unknown: `GetConfiguration` returns `{}` for Property Calculator v2 and SQL Query Vault Application.
+
+#### Not verified
+
+- Whether the add-in domains expose a save operation (`GetDomain` listed read operations only: GetCommands, GetConfiguration, GetDashboard, GetSchema, GetStatus).
+
+#### Needs approval
+
+- A narrow decision (proposed D64) to allow a D63-style human-run testVault cycle on one add-in configuration domain. Without it, the work stops at the read-only probe.
+
+### Report: SQL Query Vault Application, read-only configuration probe (Claude), 2026-11-21 12:46 -05:00
+
+Step: add-in read (Harry selected SQL Query Vault Application). Read-only. Admin online confirmed by Harry. No vault write. Add-in write stays blocked (hard rule 7, PRD rule 9, D63 scope).
+
+#### Harry action needed
+
+Step 1: decide on the proposed D64 (see Needs approval). Nothing to run.
+
+#### Changes made
+
+- New `scripts/spikes/probe-sql-vaultapp-config-readonly.ps1`. READ-ONLY. Reads NVS type 8 namespace `Docned.SQL.VaultApplication`, and the add-in's own `GetConfiguration` and `GetSchema` through its Domains entry. Never calls `SaveConfiguration`. Never prints or saves a configuration value: it saves a redacted shape (paths, types, string lengths, secret-like flags) and SHA-256 only. The schema (names and types, no values) is saved under `local\discovery\`.
+- Offline redaction test with fake data: no fake value leaked into the output (Confirmed).
+- `scripts/check-ascii.ps1`: OK. Parser: 0 errors.
+
+#### Results (Confirmed)
+
+| Check | Result |
+|---|---|
+| NVS type 8, `Docned.SQL.VaultApplication` | 0 keys |
+| `GetConfiguration` | 2 bytes, `{}` (no configuration saved on testVault) |
+| `GetSchema` | 7224 bytes, parses, 9 editor types |
+| Declared write operation (`configuration.source.write`) | `SaveConfiguration`, map text = 3 (same pattern as the Metadata Card domain) |
+
+Configuration model (from `GetSchema`, names and types only):
+
+| Type | Members |
+|---|---|
+| Configuration | WorkflowConfigurations (array), CancelAllOperations (options) |
+| WorkflowConfiguration | Name, MF_WF_SQL (workflow ref), Enabled, State (state ref), SQLCalls (array), UpdateOnSuccess, UpdateOnFailure |
+| SQLCall | Name, ConnectionConfig, TaskType, CommandText, Result, DebugMode |
+| Connection | ServerName, AuthenticationMethod, Login (hidden), Password (hidden), Database |
+| Result | ReturnedRows, Property, ObjType, AppendToExistingList, ItemClass, Mapping, MappingMulti |
+| Update / UpdateOnFail | Property (property ref), Value; UpdateOnFail also State |
+| Mapping / MappingMulti | Name, Property, PropertyType or MatchingIDProperty, Column, UseForUpdateSearch |
+
+#### Correction
+
+- Report 12:34 and the 10:18 report said `GetDomain` lists read operations only. That was wrong. The probe filtered on `Get*` names. The SQL domain declares `configuration.source.write` with `SaveConfiguration`. The Property Calculator domain declares the same.
+
+#### Findings for a write design
+
+- The configuration is keyed by workflow and state. testVault has 0 workflows. A meaningful entry needs a bridge-created `ZZ_SPIKE_` workflow and state first.
+- `Connection.Login` and `Connection.Password` hold credentials. Hard rule 6 applies: a test entry must use Windows authentication with no Login or Password, or a placeholder. Not verified which `AuthenticationMethod` option values exist.
+- A test entry with `Enabled` off does not run a query. Not verified that the add-in honours this.
+- The before-image is `{}` today, so rollback is a save of `{}`. A future before-image that holds a password conflicts with rule 6. Design question for D64.
+
+#### Not verified
+
+- Whether `SaveConfiguration` on this domain accepts a partial or invalid configuration.
+- `AuthenticationMethod` and `TaskType` option values (in the schema `options`; not yet listed).
+
+#### Needs approval
+
+- Proposed D64 (wording for Harry; PRD not edited): "Config control, SQL Query Vault Application configuration writes on testVault. Same controls as D63 (spike script, dry run default, typed testVault, per-run approval, before-image and live hash check, rollback to before-image). Scope: one WorkflowConfiguration named `ZZ_SPIKE_SQL`, `Enabled` off, bound to a bridge-created `ZZ_SPIKE_` workflow and state, Windows authentication, no Login or Password, no query executed. No other add-in, no other vault."
+- Note (Harry, 12:47): in M-Files Admin both add-ins sit under Other Applications, in the same configuration area as the Metadata Card. This matches the probe: same Domains route, same `GetConfiguration` / `SaveConfiguration` pattern. The Admin node "Configuration" under SQL Query Vault Application is the `GetConfiguration` result (`{}` today).
+
+### Report: D64 added; SQL Query Vault Application and Metadata Card group spike, dry run (Claude), 2026-11-21 12:56 -05:00
+
+Step: D64 (SQL Query Vault Application configuration write) plus a Metadata Card group under D63. Offline build and two dry-run Plans. Admin online confirmed by Harry. No vault write.
+
+#### Harry action needed
+
+Step 1: approve the two Apply runs (per-run approval, D63 and D64).
+Step 2: run the commands below one at a time in your own PowerShell 7 window at the repository root. Confirm Admin online first. Type `testVault` at each prompt. Keep the Admin Other Applications and Configurations nodes closed during each write.
+
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\spike-config-sqlapp-save.ps1 -Mode Apply -JournalDir .\local\config-journal\sqlapp-20261121-125610
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\spike-config-sqlapp-save.ps1 -Mode Readback -JournalDir .\local\config-journal\sqlapp-20261121-125610
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\spike-config-mdcard-save.ps1 -Mode Apply -JournalDir .\local\config-journal\mdcard-20261121-125613
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\spike-config-mdcard-save.ps1 -Mode Readback -JournalDir .\local\config-journal\mdcard-20261121-125613
+```
+
+Step 3: in M-Files Admin, check Other Applications > SQL Query Vault Application > Configuration (one entry `ZZ_SPIKE_SQL`, Enabled False) and the Metadata Card group `ZZ_SPIKE_SQL_PG`. Paste the console summaries (no configuration text).
+
+Rollback, each only after a separate approval:
+
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\spike-config-sqlapp-save.ps1 -Mode Rollback -JournalDir .\local\config-journal\sqlapp-20261121-125610
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\spike-config-mdcard-save.ps1 -Mode Rollback -JournalDir .\local\config-journal\mdcard-20261121-125613
+```
+
+#### Changes made
+
+- `docs/PRD.md`: new decision D64 after D63, and a change-log entry (Harry asked).
+- New `scripts/spikes/spike-config-sqlapp-save.ps1`: modes Plan, Apply, Readback, Rollback. Reuses the D63 helpers by dot-source. Finds the add-in's Domains entry by method, calls only GetDomain, GetConfiguration, Validate, and SaveConfiguration after typed confirmation. Before-image, live-hash check, journal under `local\config-journal\sqlapp-*`. Rule 6 stop (`E_SECRET`) if the live configuration or change file holds a Login or Password value.
+- New `scripts/spikes/test-spike-config-sqlapp-save.ps1`: offline test, 40 checks.
+- New `blueprints/spikes/config-sqlapp-change.json`: one `ZZ_SPIKE_SQL` entry, Enabled "2", one call with Integrated Security, placeholders `ZZ_SPIKE_SERVER` and `ZZ_SPIKE_DB`, `SELECT 1 WHERE 1 = 0`.
+- New `blueprints/spikes/config-mdcard-group-sql.json`: group `ZZ_SPIKE_SQL_PG` with Title, rule `ZZ_SPIKE_SQL_Rule` with no filter and no properties.
+
+#### Reflection and schema results (Confirmed)
+
+| Item | Result |
+|---|---|
+| `Enabled` options | "1" True (default), "2" False |
+| `AuthenticationMethod` options | "1" Integrated Security (default), "2" SQL Server authentication, "3" Specific Windows User |
+| `Login`, `Password` | shown only when AuthenticationMethod is "2" |
+| `TaskType` options | "1" Get records, "2" Save new or update existing records |
+| `MF_WF_SQL`, `State` | alias strings (`WF.<Name>`, `WFS.<Workflow>.<State>`), from the CP1 reference capture |
+
+#### Test results (Confirmed)
+
+| Check | Result |
+|---|---|
+| `test-spike-config-sqlapp-save.ps1` | 40 passed, 0 failed (one gap found and fixed: a number 2 passed as the string "2") |
+| `test-spike-config-mdcard-save.ps1` | ALL PASS (helpers unchanged) |
+| `check-ascii.ps1` | OK |
+| SQL Plan `sqlapp-20261121-125610` | before 2 bytes `{}`; candidate 629 bytes; WorkflowConfigurations 0 -> 1 (`ZZ_SPIKE_SQL`); client check PASS; add-in Validate returned 2 bytes, not a list |
+| Card Plan `mdcard-20261121-125613` | before 63 bytes; candidate 577 bytes; groups 1 -> 2 (`ZZ_SPIKE_SQL_PG`); rules 0 -> 1 (`ZZ_SPIKE_SQL_Rule`); client check PASS |
+
+#### Blockers
+
+- Binding the SQL entry to a workflow: the bridge sets no alias on workflows or states, and the add-in binds by alias. This cycle writes an unbound, disabled entry. Binding needs alias support in the bridge (separate step).
+
+#### Not verified
+
+- Whether `SaveConfiguration` accepts an entry without `MF_WF_SQL` and `State` (the schema marks both `allowEmpty: false`).
+- Whether the add-in keeps option values as strings, or adds defaults on save (readback reports `contains-expected` in that case).
+- Whether an empty group with no properties shows a header on the card. The rule has no class filter, so it applies to every card; testVault has 0 objects.
+
+#### Needs approval
+
+- Apply of plan `sqlapp-20261121-125610` (D64) and plan `mdcard-20261121-125613` (D63). Separate approvals for each rollback.
+
+### Report: D64 SQL Query Vault Application and D63 card group, Apply and Readback (Claude), 2026-11-21 13:00 -05:00
+
+Step: Apply and Readback of plans `sqlapp-20261121-125610` (D64) and `mdcard-20261121-125613` (D63). Harry approved both in chat and ran both Apply commands at 12:58 with typed `testVault`. Claude ran the Readbacks and a status read (read-only). Admin online confirmed by Harry.
+
+#### Harry action needed
+
+Step 1: in M-Files Admin, open Other Applications > SQL Query Vault Application > Configuration. Report the error text shown for `ZZ_SPIKE_SQL` (field name and message only).
+Step 2: in M-Files Admin, check that Metadata Card Configuration shows group `ZZ_SPIKE_SQL_PG` and rule `ZZ_SPIKE_SQL_Rule`.
+Step 3: approve the rollbacks (separate approval for each). Commands are in the 12:56 report.
+
+#### Results (Confirmed)
+
+| Check | SQL Query Vault Application | Metadata Card |
+|---|---|---|
+| Apply time (UTC) | 17:58:05 | 17:58:22 |
+| Save error | none | none |
+| Apply readback vs candidate | content-equal (the add-in re-serializes the text) | bytes-equal |
+| Readback 17:59 vs candidate | content-equal | bytes-equal |
+| NVS change | none: type 8 namespace `Docned.SQL.VaultApplication` still has 0 keys | `default`, `RuleSets` `primary` and `v2`, and the `__converterAction` markers (same as W2 to W4) |
+| Add-in status (`GetStatus`) | `Error` (was `Undefined` before the save, per GetDomain initializers) | n/a |
+
+#### Findings
+
+- The SQL add-in configuration write works through `SaveConfiguration` and reads back with the same content. Level reached for "add-in configuration write": dry run, write and readback proven; rollback not yet run.
+- The SQL add-in stores its configuration outside NVS type 8 `Docned.SQL.VaultApplication` (0 keys before and after). The storage location is Not verified.
+- After the save the add-in reports status `Error` with no message in `GetStatus` or `GetDashboard`. Likely cause: `MF_WF_SQL` and `State` are required (`allowEmpty: false`) and the entry has neither. Not verified. The entry is disabled, so no query runs.
+- Readback field `vsBefore` shows `contains-expected` for the SQL plan because the before-image is `{}`. The value is correct but not useful when the before-image is empty.
+
+#### Not verified
+
+- The error reason (Harry, step 1).
+- The card group display (empty group, no class filter).
+
+#### Needs approval
+
+- Rollback of `sqlapp-20261121-125610` and rollback of `mdcard-20261121-125613`.
+
+### Report: D64 SQL Query Vault Application and D63 card group, Rollback (Claude), 2026-11-21 13:07 -05:00
+
+Step: Rollback of plans `sqlapp-20261121-125610` (D64) and `mdcard-20261121-125613` (D63). Harry approved both in chat and typed `testVault` at each prompt. Admin online confirmed by Harry. Claude ran the delayed Readbacks and the status read (read-only).
+
+#### Harry action needed
+
+NONE.
+
+#### Results (Confirmed)
+
+| Check | SQL Query Vault Application | Metadata Card |
+|---|---|---|
+| Rollback time (UTC) | 18:02:18 | 18:05:17 |
+| Save error | none | none |
+| Rollback readback vs before-image | bytes-equal (`{}`, 2 bytes) | bytes-equal (63 bytes) |
+| Delayed readback | vsBefore bytes-equal; vsCandidate different | vsBefore bytes-equal; vsCandidate different; NVS `default` equals live |
+| NVS vs plan | no change (type 8 namespace still 0 keys) | only the two `__converterAction` markers differ (same as W1 to W4) |
+| Add-in status | `Undefined` (back to the pre-save value; was `Error` with the entry) | n/a |
+
+#### Finding
+
+- Full cycle proven for one add-in's configuration (SQL Query Vault Application, version 3.4.4): Plan (dry run), Apply, Readback, Rollback, delayed Readback. Same route and controls as the Metadata Card (D63).
+- Full cycle repeated for a Metadata Card group with a header Title and no class filter.
+- testVault configuration is back to the start state for both.
+
+#### Not verified
+
+- The reason for the add-in status `Error` while the entry existed (Admin error text not reported).
+- The card display of the empty group.
+
+#### Needs approval
+
+None. Proposed next steps (Harry decides): (1) workflow and state aliases in the bridge, so a SQL entry can bind to a `ZZ_SPIKE_` workflow; (2) a pre-rollback object-count guard for class rollback.

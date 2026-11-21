@@ -4,7 +4,7 @@
 |---|---|
 | Project | M-Files Workflow Bridge (`MFilesBridgeAccess`) |
 | Started | 2026-11-10 (extracted from ProvisioningAI) |
-| Last updated | 2026-11-13 |
+| Last updated | 2026-11-21 |
 | Readers | Harry, and the VS Code AI working on the bridge |
 
 This file collects patterns that worked, pitfalls that cost time, and how to check things safely. It complements, and does not repeat:
@@ -342,3 +342,57 @@ Rules we follow:
 - **Do not state an unverified limit as a fact.** "A No license account cannot log in" was stated as impossible. It is Not verified. Label it.
 - **A login is server-wide. A vault user is in one vault and refers to a login.** Create the login first, then create the vault user and set its `LoginName`. "Select the login" in the dialog is one property in the API, not a second call.
 - **Existing logins use FirstnameLastInitial.** The D60 initials do not match them. Before a login Create, look up by identifier and by full name. A name conflict stops the plan (`E_LOGIN_NAME_CONFLICT`).
+
+## 14. Cleanup of test classes and Metadata Card changes (2026-11-21)
+
+Proven on `testVault`, M-Files 26.10, 2026-11-21. Use this order for any test class that has objects and a Metadata Card rule.
+
+### 14.1 Run order
+
+Remove owned content before owned structure. Confirm Admin online before each vault-bound command.
+
+1. Roll back the Metadata Card change first. The rule refers to the class alias.
+   `pwsh -NoProfile -File .\scripts\spikes\spike-config-mdcard-save.ps1 -Mode Rollback -JournalDir .\local\config-journal\mdcard-<timestamp>`
+   Then run `-Mode Readback`. The bytes must equal `before.json`.
+2. List the objects in the test classes (read-only).
+   `pwsh -NoProfile -File .\scripts\spikes\spike-objects-search-destroy.ps1 -Mode Search -InteropDll .\IngestionPropertiesMfiles\Interop.MFilesAPI.dll`
+3. Get Harry's approval for the object IDs. Destroy is permanent.
+4. Destroy the objects. Harry types `testVault` at the prompt.
+   `pwsh -NoProfile -File .\scripts\spikes\spike-objects-search-destroy.ps1 -Mode Destroy -ObjectIds 1,2,3 -InteropDll .\IngestionPropertiesMfiles\Interop.MFilesAPI.dll`
+5. Run Search again. Each class must show 0 objects.
+6. Approve and run the bridge rollback of each plan, in reverse creation order.
+   `pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId '<PLAN-ID>' -Rollback`
+   `pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback '<PLAN-ID>' -Apply -ApprovalFile '.\local\approvals\<PLAN-ID>.rollback.json' -Json`
+7. Check deleted objects too (read-only).
+   `pwsh -NoProfile -File .\scripts\spikes\probe-deleted-class-objects-readonly.ps1 -InteropDll .\IngestionPropertiesMfiles\Interop.MFilesAPI.dll`
+8. Read back the class and property IDs. Each must be "not found".
+9. Clear the Desktop client cache. Log out of `testVault`, clear its local cache, log in.
+
+### 14.2 Metadata Card group header
+
+- The group header shows on the card only when the group has a `Title` (Admin: Behavior > Groups > Title).
+- Set `Title` in the change file. W4 proved this. Without `Title` the group exists but has no header.
+- The Metadata Card rollback restores the full before-image. It removes the group, the rule and the header in one save.
+
+### 14.3 Pitfalls
+
+| # | Pitfall | Symptom | Fix |
+|---|---|---|---|
+| 14.3.1 | `SearchForObjectsByCondition` with a `SearchConditions` collection | "Cannot convert the True value of type bool to type bool" | That method takes one `SearchCondition`. Use `SearchForObjectsByConditions(conds, flags, sort)` |
+| 14.3.2 | Condition type 3 for "equal" | Wrong search results | `MFConditionTypeEqual` is 1. Check every enum by reflection |
+| 14.3.3 | `ObjIDs.Add(0, id)` | Wrong type | `Add` takes an `ObjID`. Build it with `ObjID.SetIDs(type, id)` from the search result |
+| 14.3.4 | `[int[]]` parameter with `pwsh -File -ObjectIds 1,2,3` | The IDs arrive as one number, 123 | Take `[string[]]`, split on commas, parse each ID |
+| 14.3.5 | Assigning parsed integers back to a typed `[string[]]` parameter | The values become strings again; hashtable lookups by integer fail | Put parsed values in a new variable |
+| 14.3.6 | Bridge class rollback with objects still in the class | The server deletes the class. The objects stay, with a class ID that no longer exists | Destroy the objects before the class rollback (step 4 before step 6). A guard in the bridge is proposed, not built |
+| 14.3.7 | Empty "Virtual Folder" with the class name under `By Class` | The folder stays after the class is gone | Server returns 0 folders. It is client cache. Clear the local cache; do not change the view |
+| 14.3.8 | A search with no Deleted condition | Deleted objects are not returned | Add `DataStatusValueType = 5` (Deleted), Boolean 8, value true |
+
+### 14.4 Add-in configuration (Other Applications), proven 2026-11-21
+
+- Add-ins under Other Applications use the same route as the Metadata Card: a Domains entry (NVS type 3, `M-Files.Configuration.Domains`), then `GetDomain`, `GetConfiguration` and `SaveConfiguration` through the add-in's own extension method. Params: `["AdminConfigurationRequest", <domain id>, <operation>, <text>]`.
+- `GetDomain` declares the write in `configuration.source.write`. Do not filter the declared operations on `Get*` only; that hid the write once.
+- Option values are strings (`"1"`, `"2"`). Check the type, not only the value: PowerShell treats the number 2 as equal to the string "2".
+- `Enabled` defaults to True in the SQL add-in. Set `"2"` (False) explicitly in a test entry.
+- Workflow and state references are aliases (`WF.<Name>`, `WFS.<Workflow>.<State>`).
+- The SQL add-in configuration holds `Login` and `Password` for SQL Server authentication. Use Integrated Security (`"1"`) and stop the run if a before-image holds a credential (rule 6).
+- `GetStatus` shows `Error` when an entry is incomplete. It gives no reason; read the error in the Admin editor.

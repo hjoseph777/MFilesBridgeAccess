@@ -901,7 +901,7 @@ function Get-WorkflowSnapshot($Vault, [int]$Id) {
         id = $Id; name = [string]$admin.Workflow.Name; aliases = @(Get-Aliases $admin)
         states = @($admin.States | ForEach-Object {
             [pscustomobject]@{
-                id = [int]$_.ID; name = [string]$_.Name
+                id = [int]$_.ID; name = [string]$_.Name; aliases = @(Get-Aliases $_)
                 notification = Get-StateNotificationSnapshot $_
             }
         })
@@ -1013,6 +1013,7 @@ function Invoke-Create($Vault, $Work, [int]$ParentId, [int]$TargetId, [int]$Seco
         'workflow' {
             $admin = New-Object -ComObject MFilesAPI.WorkflowAdmin
             $admin.Workflow.Name = $name
+            if ($alias) { $admin.SemanticAliases.Value = $alias }
             return [int]$Vault.WorkflowOperations.AddWorkflowAdmin($admin).Workflow.ID
         }
         'userGroup' {
@@ -1035,6 +1036,7 @@ function Invoke-Create($Vault, $Work, [int]$ParentId, [int]$TargetId, [int]$Seco
             $before = @($admin.States | ForEach-Object { [int]$_.ID })
             $state = New-Object -ComObject MFilesAPI.StateAdmin
             $state.Name = $name
+            if ($alias) { $state.SemanticAliases.Value = $alias }
             $admin.States.Add(-1, $state)
             [void]$Vault.WorkflowOperations.UpdateWorkflowAdmin($admin)
             $new = @((Get-WorkflowSnapshot $Vault $ParentId).states | Where-Object { $before -notcontains $_.id -and (Test-BridgeNameEqual ([string]$_.name) $name) })
@@ -1450,13 +1452,23 @@ function Test-ClassReadback($Vault, $Entry, $Work) {
     return ''
 }
 
+# Workflow and state alias readback. The blueprint alias, when declared, must be among the live aliases
+# (exact case, as written by apply). No declared alias or no work item: nothing to check here.
+function Test-WorkflowAliasReadback($LiveAliases, $Work) {
+    if ($null -eq $Work) { return '' }
+    $expected = Get-EntryAlias $Work.entry
+    if (-not $expected) { return '' }
+    if (@($LiveAliases | Where-Object { Test-BridgeNameEqual ([string]$_) $expected }).Count -eq 1) { return '' }
+    return "alias '$expected' not found; live aliases: $((@($LiveAliases) -join ';'))"
+}
+
 function Test-WorkflowReadback($Vault, $Entry, $Work, $Journal) {
     $id = [int]$Entry.vaultId
     if ($Entry.kind -ceq 'workflow') {
         $snapshot = Get-WorkflowSnapshot $Vault $id
         if ($null -eq $snapshot) { return 'workflow not found' }
         if (-not (Test-BridgeNameEqual ([string]$snapshot.name) ([string]$Entry.name))) { return "name is '$($snapshot.name)'" }
-        return ''
+        return (Test-WorkflowAliasReadback $snapshot.aliases $Work)
     }
     $workflowId = if ($Entry.Contains('workflowId')) { [int]$Entry.workflowId } else { [int]$Entry.parentId }
     $snapshot = Get-WorkflowSnapshot $Vault $workflowId
@@ -1468,6 +1480,8 @@ function Test-WorkflowReadback($Vault, $Entry, $Work, $Journal) {
     if ($Entry.kind -in @('automaticState', 'automaticTransition')) { return '' }
     if (-not (Test-BridgeNameEqual ([string]$found[0].name) ([string]$Entry.name))) { return "name is '$($found[0].name)'" }
     if ($Entry.kind -ceq 'state') {
+        $aliasReason = Test-WorkflowAliasReadback $found[0].aliases $Work
+        if ($aliasReason) { return $aliasReason }
         $expectedActions = @()
         if ($null -ne $Work) { $expectedActions = @($Work.entry.actions | Where-Object { $null -ne $_ }) }
         if ($expectedActions.Count -eq 0) {

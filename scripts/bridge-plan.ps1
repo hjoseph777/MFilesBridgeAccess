@@ -297,6 +297,28 @@ function Get-WorkflowDetail($Vault, $Record) {
     return $Vault.WorkflowOperations.GetWorkflowAdmin([int]$Record.id)
 }
 
+# State aliases of every workflow in the vault (state aliases are vault-wide, not per workflow).
+function Get-VaultStateAliases($Vault, $Inventory) {
+    return @(foreach ($workflow in @($Inventory.workflow)) {
+        foreach ($state in @((Get-WorkflowDetail $Vault $workflow).States)) {
+            foreach ($alias in @(Get-Aliases $state)) {
+                [pscustomobject]@{ alias = [string]$alias; workflowId = [int]$workflow.id; stateId = [int]$state.ID }
+            }
+        }
+    })
+}
+
+# A state to create must not take an alias that any existing state in the vault already has.
+function Test-StateAliasConflict($Decision, $StateAliases) {
+    if ($Decision.item.action -cne 'create' -or -not $Decision.item.alias) { return }
+    $hits = @($StateAliases | Where-Object { Test-BridgeNameEqual ([string]$_.alias) ([string]$Decision.item.alias) -IgnoreCase })
+    if ($hits.Count -eq 0) { return }
+    $reason = "State alias '$($Decision.item.alias)' is already used by state $($hits[0].stateId) in workflow $($hits[0].workflowId)."
+    $Decision.item.action = 'refuse'
+    $Decision.item.reason = $reason
+    Add-Error 'E_DUPLICATE' $reason "state.$($Decision.item.key)"
+}
+
 function Get-RecordDefinition($Vault, $Record) {
     switch ($Record.kind) {
         'valueList' {
@@ -1209,6 +1231,7 @@ try {
     foreach ($entry in $blueprint.propertyDefs) { $declared["propertyDef:$($entry.name.Trim())"] = $true }
     foreach ($entry in $blueprint.classes) { $declared["class:$($entry.name.Trim())"] = $true }
     $generatedNames = Get-GeneratedNames $blueprint
+    $vaultStateAliases = $null
     foreach ($group in @(
         @('valueList', 'valueLists'), @('objectType', 'objectTypes'),
         @('propertyDef', 'propertyDefs'), @('workflow', 'workflows'), @('class', 'classes')
@@ -1240,7 +1263,14 @@ try {
                     $states = @($detail.States | ForEach-Object { New-Record 'state' $_.ID $_.Name (Get-Aliases $_) $_ })
                     $transitions = @($detail.StateTransitions | ForEach-Object { New-Record 'transition' $_.ID $_.Name (Get-Aliases $_) $_ })
                 }
-                foreach ($state in $entry.states) { $decisions.Add((Add-Decision 'state' $state $states $vault $resolved $entry.name $decision.item.action)) }
+                if (@($entry.states | Where-Object { $_ -is [System.Collections.IDictionary] -and $_.Contains('alias') }).Count -gt 0 -and $null -eq $vaultStateAliases) {
+                    $vaultStateAliases = @(Get-VaultStateAliases $vault $inventory)
+                }
+                foreach ($state in $entry.states) {
+                    $stateDecision = Add-Decision 'state' $state $states $vault $resolved $entry.name $decision.item.action
+                    if ($null -ne $vaultStateAliases) { Test-StateAliasConflict $stateDecision $vaultStateAliases }
+                    $decisions.Add($stateDecision)
+                }
                 foreach ($transition in $entry.transitions) {
                     $decisions.Add((Add-Decision 'transition' $transition $transitions $vault $resolved $entry.name $decision.item.action))
                 }

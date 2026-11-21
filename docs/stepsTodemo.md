@@ -1117,3 +1117,35 @@ Status check at this entry: `PROGRESS.md` has no report newer than the Step 13b3
 | Required fields at milestones | Added as a tracker row (state precondition). |
 | Mapping labels | Entry transition, automatic values and lookup filters, and named ACL are bridge mechanisms that support Acme requirements (owner and date defaults, predefined ACLs, process behavior). They are not Acme items of their own. |
 | Estimate | The 18 to 25 working day figure included PDF and lock. It is not re-estimated. |
+
+## Status update (Claude, 2026-11-21 10:18, read from the clock): Metadata Card write path proven; add-in read path partly proven
+
+- Metadata Card (testVault): read, write, readback and rollback are proven. W3 (property placement) and W4 (same placement with a group Title) both passed Plan, Apply and delayed Readback.
+- Finding: the group header renders on the client card only when the group has a Title in Admin (Behavior > Groups > Title). The W3 change did not set a Title. The header appeared after a manual edit. W4 sets Title in the change file and the header renders with no manual edit.
+- W4 card check: on a new `ZZ_SPIKE_Class_MdcTest2` object the card shows header `ZZ_SPIKE_PG` above label `ZZ_SPIKE_Label`.
+- Add-in (Other Applications): the Domains entries for Property Calculator v2 and SQL Query Vault Application were read. `GetDomain` returns the declared read operations for both. `GetConfiguration` returns an empty object for both. The location of their saved settings is not yet found. No add-in write has been made.
+- Open: rollback of W4 (Harry run), D50 cleanup of test objects and the old and new class and property (bridge plan, approval needed), W2 Dashboard warnings (not reported).
+
+## Status update (Claude, 2026-11-21 12:34, read from the clock): D50 cleanup complete
+
+- W4 Metadata Card rollback done (10:20). Readback equals the before-image.
+- Bridge rollbacks done: plan `5dc05d73` (class 53, property 1199) and plan `3754a87a` (class 52, property 1198). Live readback: all four not found.
+- Objects 1, 2 and 3 destroyed (11:38). testVault holds 0 live and 0 deleted objects.
+- The empty `ZZ_SPIKE_Class_MdcTest` folder under `By Class` is client cache. The server returns 0 folders for that view.
+- Runbook and pitfalls: `docs/skills.md` section 14.
+- Gap: bridge class rollback does not check for objects in the class. Guard proposed, not built.
+- Next proposed: Metadata Card grouping test, and an add-in dry run, write and read. The add-in write is gated by PRD Phase 9 part B (CLAUDE.md hard rule 7).
+
+## Status update (Claude, 2026-11-21 12:56, read from the clock): add-in write path (D64), dry run passed
+
+- PRD D64 added (Harry): SQL Query Vault Application configuration writes on testVault, D63 controls, one disabled `ZZ_SPIKE_SQL` entry, Integrated Security, no credential.
+- The add-in has the same route as the Metadata Card: Domains entry, `GetConfiguration`, `SaveConfiguration`. Both sit under Other Applications in Admin.
+- Dry-run Plans passed: SQL entry `ZZ_SPIKE_SQL` (0 -> 1) and Metadata Card group `ZZ_SPIKE_SQL_PG` with a header Title (groups 1 -> 2).
+- Next: Harry approves and runs Apply, Readback and Rollback for both. Commands in `docs/PROGRESS.md`.
+- Gap: the bridge sets no workflow or state alias, so the SQL entry cannot bind to a workflow yet.
+
+## Status update (Claude, 2026-11-21 13:07, read from the clock): add-in configuration write proven (D64)
+
+- SQL Query Vault Application: Plan, Apply, Readback, Rollback and delayed Readback passed on testVault. The rollback restored `{}` byte for byte. The add-in status went from Undefined to Error with the disabled, unbound entry, and back to Undefined after the rollback.
+- Metadata Card group `ZZ_SPIKE_SQL_PG` (with header Title): same full cycle passed.
+- Harry decides the capability level. Open: workflow binding needs workflow and state aliases in the bridge.

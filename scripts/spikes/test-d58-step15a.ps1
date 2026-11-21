@@ -37,7 +37,7 @@ $planFunctions = Import-ProductionFunctions $planPath @('Add-WorkflowNotificatio
 $applyFunctions = Import-ProductionFunctions $applyPath @(
     'New-BridgeError', 'ConvertTo-PlanGuid', 'Get-StoredPlan', 'Get-PlanBlueprint',
     'Test-NotificationGroupPlanScope', 'Get-Aliases', 'Get-StateNotificationSnapshot', 'Get-WorkflowSnapshot',
-    'Set-WorkflowStateNotification', 'Get-ResolvedWorkflowNotification', 'Test-WorkflowReadback',
+    'Set-WorkflowStateNotification', 'Get-ResolvedWorkflowNotification', 'Get-EntryAlias', 'Test-WorkflowAliasReadback', 'Test-WorkflowReadback',
     'Get-UserGroupJournalEntries', 'Test-NotificationGroupJournalScope', 'Assert-UserGroupReadbackGuard',
     'Assert-UserGroupRollbackGuard', 'Get-RollbackTargets', 'Invoke-Remove'
 )

@@ -171,3 +171,20 @@ Review notes (Claude):
 Draft PRD extension (not in the PRD; the PRD is edited only when Harry asks):
 
 > Narrow extension, draft: demo track Config control Phase 2 may run offline implementation and human-run testVault cycles of spike scripts in `scripts\spikes\` that read and write Metadata Card configuration in named value storage, on testVault only (name, then GUID check). Dry run by default; each write needs a typed `testVault` and Harry's approval. Every write uses `SetNamedValuesIfUnmodified` with a before-image journal under `local\`; rollback writes the before-image. Scope: the property group `ZZ_SPIKE_PG` and the rule `ZZ_SPIKE_Rule`. No other namespace, no other vault, no bridge MCP tool. Values are never printed or copied into a report. This extension changes no other phase gate.
+
+---
+
+## 11. Status (2026-11-20 00:25 local, Claude)
+
+| Step | Date and time (local) | Result |
+|---|---|---|
+| P2-0 | 2026-11-19 22:07 | Harry created `ZZ_SPIKE_Rule` in Admin. Probes before and after save recorded |
+| P2-1 | 2026-11-19 22:07 to 22:27 | Source question answered for the write path: the server save updates the NVS copies (`default`, `RuleSets` `primary` and `v2`) and the markers. See section 3 of the Phase 2B plan |
+| W0 | 2026-11-19 23:40 | Offline build of `scripts/spikes/spike-config-mdcard-save.ps1`, tests 48 of 48 pass. D63 added to the PRD on Harry's approval |
+| W1 | 2026-11-19 23:35:57 | Identity save. No content change. Readbacks at 23:36, 23:37 and 00:00 match. Admin shows `Account Payable` only |
+| Bridge (D50) | 2026-11-19 23:50 | Test class `ZZ_SPIKE_Class_MdcTest` and property `ZZ_SPIKE_Prop_MdcTest` created on `Document`. Readback match |
+| W2 | 2026-11-19 23:53:24 | Additive group `ZZ_SPIKE_PG` and rule `ZZ_SPIKE_Rule` applied. Readback at 00:00 matches. Admin shows 2 groups and 1 rule with the expected filter |
+| W2 rollback | 2026-11-20 00:07:31 | Readback matches the original before-image. Admin JSON matches |
+| W3 | Approved 2026-11-20 00:11 | Not started |
+
+Open: W2 Dashboard warnings check; W3; D50 cleanup of the test class and property; add-in customization (not investigated).
