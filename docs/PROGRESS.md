@@ -20476,3 +20476,24 @@ NONE.
 #### Needs approval
 
 - Items 4 and 5 of the 14:20 check (Master Prompt A11 level): Harry's decision.
+
+### Report: Docs update after the 2026-11-21 results (Claude), 2026-11-21 16:10 -05:00
+
+Step: doc update requested by Harry ("read report, update skills, progress.md, stepstodemo, master prompt, PRD v2.2, etc."). No vault call.
+
+#### Changes made
+
+- `docs/Master_Prompt_v3.5.md`: amendment line; A3.10 (person provisioning is human-run, not an AI tool); A3.12 (D63 and D64 spike proofs; still Requires scoping for the AI); A9.16 (workflow and state aliases); A11 (supported: aliases, implicit-class properties, one send-notification action; delivery not tested). PDF conversion marked as a manual step for Acme.
+- `docs/skills.md`: section 13 first bullet corrected (D62 supersedes "never delete"); new section 15 (nine pitfalls, six rules).
+- `docs/PRD_MFiles_Workflow_Bridge_v2.2.md`: one archive banner at the top. It is an old copy (version 2.1, 2026-11-12) without D55 to D64. Content not changed.
+- `docs/stepsTodemo.md`: three tracker rows (aliases, D63, D64) and a status block.
+
+#### Not verified
+
+- Maturity levels for aliases, D63 and D64: Harry decides.
+- Master Prompt v3.2 to v3.4 and `HANDOVER-NEXT-CHAT.md` not reviewed.
+
+#### Needs approval
+
+- Maturity levels (above). Whether to rename or remove the old PRD v2.2 copy.
+- Step 15b recipient account name; Step 17 decision (two-target-state experiment); the Admin transition-dialog check.

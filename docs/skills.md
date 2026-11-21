@@ -330,7 +330,7 @@ Rules we follow:
 
 ## 13. Lessons from the D58 provisioning build (2026-11-16 and 2026-11-17)
 
-- **M-Files users: disable, never delete.** Disable preserves user IDs and the audit trail. Keep journal-owned identities for readback.
+- **M-Files users: disable by default. Delete only an account the bridge created and validated (PRD D62, 2026-11-19).** The 2026-11-17 rule "never delete" (D61) is superseded. Delete the vault user first, then the login. Never delete an operator account. Live proof: step 16b, M-Files 26.10. Disable still preserves user IDs and the audit trail for any account the bridge did not create.
 - **Do not trust a detached user's display name.** M-Files can retain the old login identifier there. Print a generic label and numeric user ID. Apply the same rule to evidence and group-member labels.
 - **Keep failed membership intent distinct from creation ownership.** A verified absent membership can use `alreadyAbsent`. An existing membership without proven creation ownership must remain unchanged.
 - **Check a record rule against rule 6 before you write it.** D60 uses the same formula for the login identifier and the temporary password. A rule "record the login identifier in PROGRESS.md" would have recorded the password. Record the vault user name, the login Full name and the plan ID. The identifier appears only in the plan output in the conversation.
@@ -396,3 +396,28 @@ Remove owned content before owned structure. Confirm Admin online before each va
 - Workflow and state references are aliases (`WF.<Name>`, `WFS.<Workflow>.<State>`).
 - The SQL add-in configuration holds `Login` and `Password` for SQL Server authentication. Use Integrated Security (`"1"`) and stop the run if a before-image holds a credential (rule 6).
 - `GetStatus` shows `Error` when an entry is incomplete. It gives no reason; read the error in the Admin editor.
+
+## 15. Lessons from 2026-11-19 to 2026-11-21 (notification action, deletion, aliases, add-in configuration)
+
+### 15.1 Pitfalls
+
+| # | Pitfall | Symptom | Fix |
+|---|---|---|---|
+| 15.1.1 | `@($null)` | Its count is 1, not 0. An absent optional field (state `actions`) looked like one item | Drop null elements, then count. Test the absent, null and empty cases |
+| 15.1.2 | A COM collection returned from a function | An empty collection becomes `$null` at the call site. The apply failed with "null-valued expression" | Return it with a unary comma: `return ,$collection`. `Write-Output -NoEnumerate` is not enough in PowerShell 7 (it wraps the result in a list) |
+| 15.1.3 | Reflection of a derived COM interface | `StateConditions.PropertyConditionsDefinition` looked absent. It is declared on the base interface `IStateConditions` | Reflect the base interfaces too before you write "absent" |
+| 15.1.4 | Placing the notification on the wrong object | A state send-notification action lives on the state (State properties > Actions), not on a transition | Use the legacy `IStateAdmin.ActionSendNotification` members and read back from the state |
+| 15.1.5 | A dry run used to prove delivery | A dry run writes nothing. M-Files sends a message only after a real object enters the state | Prove configuration by readback. Prove delivery with a real test object and a mailbox (Step 15b, not run) |
+| 15.1.6 | Shell variable `$PlanId` from another window | The command stopped: PlanId was missing | Use the literal plan ID in each command |
+| 15.1.7 | A typed confirmation with a typo (`yestVault`) | The command refused and wrote nothing | Correct and run again. This is the guard working |
+| 15.1.8 | `git commit` from the Claude workspace on a mounted folder | No git identity, slow commands, leftover `index.lock` | Harry commits in his own repo. Move a stale lock to a new name under `.git`, never delete |
+| 15.1.9 | Metadata version | The number rose by 1 to 3 with no journal (Admin actions, card saves) | Compare counts and content. Do not use the version as a signal |
+
+### 15.2 Rules that held
+
+- **Fix the cause once.** Three of four live failures on 2026-11-19 had one cause (15.1.1 and 15.1.2). After the second, scan the code for the pattern before the next live run.
+- **One approval, one use.** A replayed approval gives `E_NOT_APPROVED`. A stale plan gives `E_PLAN_STALE`. Plan again.
+- **Roll back every failed or test plan** before the next run. Check the counts against the start state, not against the metadata version.
+- **Aliases.** A workflow alias is `WF.<Workflow>`. A state alias is `WFS.<Workflow>.<State>`. Add-ins bind by alias (section 14.4). Transitions have no alias.
+- **Pasted comments from other AI tools are suggestions.** Harry decides levels and scope. Check each claim against the repo before you act.
+- **Read the clock.** Use `date` for report times. The host clock is UTC; Harry's time is UTC-05:00.

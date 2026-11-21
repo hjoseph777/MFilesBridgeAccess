@@ -1,5 +1,7 @@
 # PRD: M-Files Workflow Bridge
 
+> **Archived copy (checked 2026-11-21).** This file is an old snapshot. Its header says version 2.1, dated 2026-11-12. It does not contain decisions D55 to D64. The single source of truth is `docs/PRD.md`. Do not edit or cite this file.
+
 | | |
 |---|---|
 | Version | 2.1 (replaces 2.0) |
