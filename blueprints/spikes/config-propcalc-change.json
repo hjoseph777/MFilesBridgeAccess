@@ -1,0 +1,19 @@
+{
+  "addClassRules": [
+    {
+      "Name": "ZZ_SPIKE_PC",
+      "Class": "ZZ_SPIKE.ClassPcRule",
+      "EventHandlerForPropertyCalculation": "BeforeCheckInChangesFinalize",
+      "Properties": [
+        {
+          "Name": "ZZ_SPIKE_PC_Value",
+          "DataType": "Calculate Expression",
+          "SetValueTo": "ZZ_SPIKE.PropPcText",
+          "Expression": "ZZ_SPIKE_PC fixed value",
+          "EvaluateAsExpression": false,
+          "KeepPreviousContent": false
+        }
+      ]
+    }
+  ]
+}

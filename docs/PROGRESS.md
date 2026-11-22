@@ -22898,3 +22898,1670 @@ None.
 
 1. Next step choice (from the demo status order): entry transition (Step 18b, after Harry's read-only probe), the EUR 50,000 routing, or an enforcement check on a test object for the edit lock (needs its own D52 decision; object creation is content).
 2. Still open: the Step 17d `states[].permissions` (`StateACL`) field.
+### Report: Step 17f commit, 2026-11-21 22:06:58 -05:00
+
+#### Harry action needed
+
+Step 1: say whether the new PRD decision D6a (Property Calculator v2 read-only discovery) should be committed; it was not written in this session.
+
+#### Changes made
+
+On Harry's request, local commit `477ffcc` ("Step 17f: state 'Set permissions' action, proven live with rollback"): schema, `bridge-check.ps1`, `bridge-plan.ps1`, `bridge-apply.ps1`, the Step 17f blueprint and test, the 17d test import list, gate baseline `d58-step15a-gate-14` (complete, identical to `wp0-run-2`), `docs\PROGRESS.md`, `docs\stepsTodemo.md`. No push. Staged-diff whitespace check exit 0; credential-pattern scan 0 matches (not proof).
+
+Left out: `docs\PRD.md`. Its only change is a new row D6a, "Narrow exception to D6 (Harry, 2026-11-21)", allowing read-only discovery and analysis of Property Calculator v2 before the Phase 1 gate, with no writes. Claude did not write it; it was added outside this session. Also left out as before: `d58-step15a-gate-10`, `wp3-gate-5`.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Who or which session added D6a.
+
+#### Needs approval
+
+Whether to commit the D6a PRD row.
+
+### Report: Property Calculator v2 read-only discovery (PRD D6a), 2026-11-21 22:11:26 -05:00
+
+Step: Property Calculator v2 read-only discovery under PRD D6a, same pattern as the SQL Query Vault Application probe. M-Files Admin online, confirmed by Harry. No vault or configuration write, no add-in change, no command executed, no Validate or Save called.
+
+#### Harry action needed
+
+NONE now. Optional: decide whether a write spike (like D64 for the SQL add-in) should be scoped next; D6a does not allow it.
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `scripts\spikes\probe-propcalc-config-readonly.ps1` | New, read-only. testVault GUID guard. Finds the add-in's Domains entry, searches its Named Value Storage (types 3 to 9), calls `GetDomain` and the read operations `GetConfiguration`, `GetSchema`, `GetStatus`, `GetDashboard`, `GetCommands`. Values never printed; redacted shapes, lengths and SHA-256 only; domain descriptor and schema saved under `local\discovery\` (git-ignored). A scan of its code lines finds no Set, Remove, Save, Validate, update or add call. |
+| `docs\PRD.md` | D6a row committed on Harry's request (`3b32502`); not written in this session. |
+
+`check-ascii.ps1`: OK. The script parses. Output folder: `local\discovery\propcalc-20261121-221001`.
+
+#### Reflection results
+
+Confirmed in `Interop.MFilesAPI.dll`: `MFNamedValueType` values 3 (MFConfigurationValue) to 9 (MFPrivateUserDefinedValue); `IVaultNamedValueStorageOperations.GetNamedValues`; `IVaultExtensionMethodOperations.ExecuteVaultExtensionMethod`.
+
+Live read results (Confirmed, testVault):
+
+| Item | Result |
+|---|---|
+| Domains entry | key `83a85258e0ec49a2b69cc7a809cefb8a`; read method `ConsultingPropertyCalculator.MFEventHandlerVaultExtensionMethod` |
+| Named Value Storage, namespace `ConsultingPropertyCalculator`, types 3 to 9 | all readable, 0 keys each (no "Access denied" this time) |
+| Domain descriptor | 11,128 bytes; operation names: GetCommands, GetConfiguration, GetDashboard, GetSchema, GetStatus, SaveConfiguration, Validate |
+| Configuration route | read through the same extension method; declared write operation `SaveConfiguration` |
+| `GetConfiguration` | `{}` (2 bytes) |
+| `GetStatus` | object with `status` (string, 9 characters), `label` null, `description` null |
+| `GetSchema` | 195,867 bytes, parses; 92 editors, 43 of them `ConsultingPropertyCalculator.*`, the rest VAF logging editors |
+| `GetDashboard` | 76,185 bytes, not JSON (not saved) |
+| `GetCommands` | 22 declared commands (not executed) |
+
+Conclusions:
+1. Property Calculator v2 has no configuration on testVault: `GetConfiguration` is `{}` and its namespace holds no values. The earlier "empty" result was the true state, not a read failure. Confirmed.
+2. The read path is the same as the SQL add-in's (Domains entry, extension method, `GetConfiguration` and `GetSchema`). Confirmed.
+3. The write route is declared the same way as the SQL add-in's (`SaveConfiguration`), and a `Validate` operation is declared. Neither was called. Write feasibility by analogy with the proven D64 cycle: likely; Not verified.
+4. Where a saved configuration is stored is Not verified: nothing is stored now. By analogy with the SQL add-in (Named Value Storage type 8, namespace of the add-in, key `configuration`), a write spike would show it.
+
+Schema structure (names only, from the saved schema): the root configuration has `Classes`, `ValuelistOperations`, `BgOperations`, `Settings`, `Logging`, `Version`. A class rule has `Name`, `Class`, `GroupConditions`, `EventHandlerForPropertyCalculation`, `Properties`, `ErrorCases`, `ObjectsToUpdate`. An automatic value property has `SetValueTo` (a property reference), `DataType`, `Expression` (placeholder text), `EvaluateAsExpression`, `FilteringRules`, `CountDate`, `DateConversion`, `Email`, `Condition` and more. A separate `AutomaticStateTransition` editor has `Workflow`, `FromState`, `ToState`, `ScheduleType`, `CronExpression`, `RunInRealtime`, `Conditions`.
+
+Candidate mapping to unbuilt ACME requirements (design candidates only; none verified):
+
+| ACME requirement | Candidate Property Calculator feature |
+|---|---|
+| Title in a fixed format (1.3.4) | automatic value property with an `Expression` into the title property |
+| Contract Owner limited to Contract Managers (1.3.4) | `FilteringRules` (filter lookups) |
+| 30 days before expiry: mark, then expire (1.3.8) | `AutomaticStateTransition` with a schedule and conditions; `CountDate` / `AddDateOrTimeConfig` for the date |
+| Notify the owner after expiry (1.3.8) | `Email` (send e-mail) |
+| Unique Contract Number from 1 (1.3.4) | no counter or increment editor found in the schema; M-Files automatic numbering on the property definition may be the route instead |
+
+#### Blockers
+
+None for discovery.
+
+#### Not verified
+
+- Storage location of a saved configuration; behaviour of `Validate`; `SaveConfiguration`, readback and rollback.
+- What the 22 commands do (not executed).
+- The status text (only its length, 9 characters, was recorded).
+- Whether any candidate mapping above works in M-Files.
+
+#### Needs approval
+
+1. Whether to scope a Property Calculator write spike, like D64: one disabled `ZZ_SPIKE_` rule bound to a bridge-created class, before-image and hash check, Save, readback, rollback to `{}`. D6a does not allow it; it needs its own decision.
+2. Whether Property Calculator becomes the planned route for ACME 1.3.4 (title format, lookup filter) and 1.3.8 (expiry transitions, e-mail), or stays discovery-only off the critical path, as the Copilot comment suggested.
+### Report: D65 drafted (Property Calculator v2 write spike), 2026-11-21 22:12:46 -05:00
+
+#### Harry action needed
+
+Step 1: approve, change or decline the D65 text below, and say whether Claude may add it to `docs\PRD.md`.
+Step 2: once it is in the PRD, start the step with the prompt below.
+
+#### Changes made
+
+Docs only (this report). One offline read of the saved schema (`local\discovery\propcalc-20261121-221001\propcalc-schema.json`): class rules (`ClassWithCalculatedProperties`) have no on/off member; they run on check-in events (`EventHandlerForPropertyCalculation`, default `BeforeCheckInChangesFinalize`). `Activated` exists on `AutomaticStateTransitions`, `AutomaticObjectUpdate_Confs`, `VLValidation`, `ConfigurationHistory` and `StatusReportSettings`. Confirmed (schema read).
+
+#### Reflection results
+
+None new.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Everything about the write path; see the discovery report.
+
+#### Needs approval
+
+Proposed PRD decision (not added to the PRD), numbered after D64:
+
+"| D65 | Config control, Property Calculator v2 configuration writes (Harry, <date>). Narrow extension and a narrow exception to section 10 rule 9 for this spike only, on the pattern of D64: demo track may run offline implementation and human-run testVault cycles of a spike script in `scripts\spikes\` that writes the Property Calculator v2 configuration through that add-in's own configuration domain (Domains entry `ConsultingPropertyCalculator.MFEventHandlerVaultExtensionMethod`, operations named by `GetDomain`: `GetConfiguration`, `Validate`, `SaveConfiguration`). The add-in is not installed, removed, enabled, disabled or upgraded. testVault only (name, then GUID check). Dry run by default. Each write needs a typed `testVault` in an interactive console and Harry's per-run approval. Before each write, a before-image is saved under `local\` and the live configuration hash must still match it; the starting configuration is expected to be `{}`. Rollback saves the before-image. Scope: one class rule named `ZZ_SPIKE_PC`, bound by name to a `ZZ_SPIKE_` class created by the bridge pipeline in its own plan, with one automatic value property that writes a fixed text expression into a `ZZ_SPIKE_` text property created by the same plan. The rule is inert: the class holds no objects and the spike creates none. `Validate` may be called on the candidate configuration before the save. No automatic state transition, no e-mail, no object update, no command execution, no other rule, no direct Named Value Storage write, no other add-in, no other domain, no other vault, no bridge MCP tool. Configuration text is never printed or copied into a report. Order: bridge plan for the class and property first; then the spike save, readback and rollback to the before-image; then the bridge rollback of the class and property. This extension changes no other phase gate. | Harry, <date> |"
+
+Prompt for the step (to run after approval):
+
+```
+Read the "Proven scope register: do not repeat" in docs/stepsTodemo.md first. Do not repeat any proven scope or test.
+
+Step PC-W1: Property Calculator v2 write spike (offline build), PRD D65
+
+Entry condition: D65 is in docs/PRD.md.
+Do not run any command or MCP tool that connects to a vault. Do not edit docs/PRD.md or docs/ARCHITECTURE.md.
+
+Tasks:
+1. State the step before any write.
+2. Reuse the proven D64 script pattern (scripts/spikes/spike-config-sqlapp-save.ps1 and its test): -Mode Plan, Apply, Readback, Rollback; testVault name and GUID check; before-image and live-hash check; typed testVault for writes; configuration text never printed.
+3. Write scripts/spikes/spike-config-propcalc-save.ps1: builds the candidate configuration from the saved schema's member names (Classes -> one ClassWithCalculatedProperties entry ZZ_SPIKE_PC, Class by name, Properties -> one AutomaticValueProperty with SetValueTo the ZZ_SPIKE_ text property and a fixed Expression), calls Validate before Save, Saves, reads back by hash and structure, and rolls back to the before-image.
+4. Write blueprints/spikes/config-propcalc-class.json (one ZZ_SPIKE_ text property, one ZZ_SPIKE_ class on Document with that property; approval.design false).
+5. Offline test with a fake domain method (shape of Plan, Apply, Readback, Rollback; refusal on hash drift, wrong vault, non-ZZ_SPIKE_ names, a non-empty before-image other than the spike's own).
+6. Run scripts/check-ascii.ps1 after every .ps1 edit and the new test. No bridge script changes, so the gate is not required; say so.
+7. Write the approval package in docs/PROGRESS.md: order (bridge plan for class and property, spike Plan, Apply, Readback, Admin check by Harry, Rollback, Readback, bridge rollback), exact commands with placeholders.
+
+Report with the Appendix D template and stop. Harry starts the next step.
+```
+### Report: D65 added to the PRD, 2026-11-21 22:13:40 -05:00
+
+#### Harry action needed
+
+Step 1: start Step PC-W1 with the prompt in the report "D65 drafted".
+
+#### Changes made
+
+On Harry's request ("Approve, add to PRD"), decision D65 (Property Calculator v2 configuration write spike, on the D64 pattern) was added to the decisions table in `docs\PRD.md` after D64, word for word as drafted, dated 2026-11-21. No other PRD text changed. No code, blueprint or vault change.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None. The Step PC-W1 entry condition is met.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+None for this record.
+
+### Report: Step PC-W1, Property Calculator v2 write spike (offline build, PRD D65), 2026-11-21 22:21:59 -05:00
+
+Step PC-W1: Property Calculator v2 write spike, offline build. Entry condition met (D65 in the PRD). The proven scope register was read first. No vault or server connection, no PRD or ARCHITECTURE edit, no `approval.design` set to true.
+
+#### Harry action needed
+
+Step 1: decide the design approval of `blueprints\spikes\config-propcalc-class.json` (the bridge plan for the spike class and property). Nothing live runs before it.
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `scripts\spikes\spike-config-propcalc-save.ps1` | New. Same structure as the proven D64 script (`spike-config-sqlapp-save.ps1`): shared D63 helpers by dot-source; modes Plan (dry run: GetDomain, before-image, candidate, client check, add-in `Validate`, diff), Apply, Readback, Rollback; testVault name and GUID check; journal under `local\config-journal\propcalc-*`; live-hash check before every save; typed `testVault` in an interactive console for Apply and Rollback; definition guard (only the Property Calculator method and domain, only GetDomain, GetConfiguration and Validate as reads, SaveConfiguration only when armed); Named Value Storage hashes for types 3 to 9 before and after each save (to show where a saved configuration lands). Configuration text never printed. |
+| D65 client check in that script | before-image must be `{}`; root member `Classes` only; exactly one new class rule named `ZZ_SPIKE_*` with `Class` a `ZZ_SPIKE` alias, default event handler, non-empty `arrayElementGuid`; exactly one value property named `ZZ_SPIKE_*`, `DataType` "Calculate Expression", `SetValueTo` a `ZZ_SPIKE` alias, `Expression` fixed `ZZ_SPIKE_` text without placeholders (at most 100 characters), `EvaluateAsExpression` and `KeepPreviousContent` false or absent; member allowlists (no conditions, e-mail, object creation, object updates, custom groups); rule 6 secret-key scan. |
+| `blueprints\spikes\config-propcalc-change.json` | New change file: rule `ZZ_SPIKE_PC` on class alias `ZZ_SPIKE.ClassPcRule`, value `ZZ_SPIKE_PC_Value` writing "ZZ_SPIKE_PC fixed value" into property alias `ZZ_SPIKE.PropPcText`. |
+| `blueprints\spikes\config-propcalc-class.json` | New bridge blueprint: property `ZZ_SPIKE_Prop_PcText` (Text, alias `ZZ_SPIKE.PropPcText`) and class `ZZ_SPIKE_Class_PcRule` on Document (alias `ZZ_SPIKE.ClassPcRule`) with that property; `approval.design` false. Same shape as the proven D63 card spike blueprint. |
+| `scripts\spikes\test-spike-config-propcalc-save.ps1` | New offline test, 48 checks. |
+
+One defect was found and fixed during the build: the client check read the property list through an `if` expression, which unrolled a one-element list (the Step 17e-fix pattern). Fixed with `@(...)` around the expression; covered by the test.
+
+#### Reflection results
+
+No new COM member: the script uses the members of the proven D64 script (`GetNamedValues`, `ExecuteVaultExtensionMethod`). Member names and value types of the configuration come from the saved schema (`propcalc-schema.json`): `Classes` (array of `ClassWithCalculatedProperties`), `Class` (`MFObjectClassReference`), `Properties` (array of `AutomaticValueProperty`), `DataType` option "Calculate Expression", `SetValueTo` (`MFPropertyDefReference`), `Expression` (`placeholderText`), `arrayElementGuid` (guid, not empty). Alias strings as references follow the proven D64 binding. Confirmed (schema read).
+
+#### Test results
+
+| Command | Result | Label |
+|---|---|---|
+| `check-ascii.ps1` after every `.ps1` edit | OK | Confirmed |
+| `test-spike-config-propcalc-save.ps1` | 48 passed: candidate build (GUIDs generated, inputs unchanged), change file passes, non-empty before-image refused, 25 client-check refusals (names, class and property references, IDs, custom group, conditions, e-mail, object creation and update, event handler, empty GUID, counts, root members, placeholders, length, evaluate and keep flags, secret value), secret scan, four readback comparisons, six definition-guard cases, class blueprint (schema, aliases, prefixes) | Confirmed |
+| `bridge-check.ps1` on `config-propcalc-class.json` | ok, 0 errors | Confirmed |
+| `test-spike-config-sqlapp-save.ps1` (D64, shared helpers) | 40 passed | Confirmed |
+| `test-spike-config-mdcard-save.ps1` (D63 helpers) | ALL PASS | Confirmed |
+| `git diff --check -- scripts blueprints` | exit 0 | Confirmed |
+
+No bridge script changed, so the gate was not run.
+
+#### Blockers
+
+None for the offline build.
+
+#### Not verified
+
+- Whether the add-in's `Validate` accepts the candidate, whether `SaveConfiguration` accepts it, and what the add-in adds (defaults).
+- Where the saved configuration is stored (the script records Named Value Storage hashes before and after).
+- Whether alias strings resolve in Property Calculator references as they do in the SQL add-in.
+
+#### Needs approval
+
+1. Design approval of `blueprints\spikes\config-propcalc-class.json`.
+2. The live cycle is covered by D65. Order (before every vault-connecting command, Harry confirms M-Files Admin is online; Claude runs the read-only plans, dry runs, Plan mode, readbacks and discovery; Harry runs approvals and writes in one console with a transcript, typing `testVault` at each prompt):
+
+   a. Bridge plan for the class and property (Claude, read-only), then Harry:
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{CLASS_PLAN_ID}}
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId {{CLASS_PLAN_ID}} -Apply -ApprovalFile ".\local\approvals\{{CLASS_PLAN_ID}}.apply.json"
+```
+   b. Spike Plan (Claude, dry run: before-image, candidate, client check, add-in Validate):
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\spike-config-propcalc-save.ps1 -Mode Plan -ChangeFile .\blueprints\spikes\config-propcalc-change.json
+```
+   c. Spike Apply (Harry, interactive):
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\spike-config-propcalc-save.ps1 -Mode Apply -JournalDir .\local\config-journal\{{PROPCALC_JOURNAL}}
+```
+   d. Spike Readback (Claude). Harry's Admin check: Configurations > Other Applications > Property Calculator v2 shows the rule `ZZ_SPIKE_PC` on `ZZ_SPIKE_Class_PcRule`.
+   e. Spike Rollback (Harry, interactive), then Readback (Claude):
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\spike-config-propcalc-save.ps1 -Mode Rollback -JournalDir .\local\config-journal\{{PROPCALC_JOURNAL}}
+```
+   f. Bridge rollback of the class and property (Harry), then readback and discovery (Claude):
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{CLASS_PLAN_ID}} -Rollback
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback {{CLASS_PLAN_ID}} -Apply -ApprovalFile ".\local\approvals\{{CLASS_PLAN_ID}}.rollback.json"
+```
+   What the readbacks must show: after Apply, live configuration `contains-expected` (or equal) against the candidate; after Rollback, `bytes-equal` or `content-equal` against `{}`; after the bridge rollback, class and property absent and discovery at baseline (workflows 0, user groups 2, nodes 127).
+### Report: Step PC-W1 design approval recorded, 2026-11-21 22:23:00 -05:00
+
+#### Harry action needed
+
+Step 1: confirm that M-Files Admin tools are online. Claude then makes the read-only bridge plan for the class and property and its dry run.
+
+#### Changes made
+
+`blueprints\spikes\config-propcalc-class.json`: `approval` set to design true, approvedBy Harry, date 2026-11-21, on Harry's chat approval ("Approve design"). Nothing else changed. `test-spike-config-propcalc-save.ps1`: passed again; `bridge-check.ps1`: ok.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Any live behavior.
+
+#### Needs approval
+
+The console approvals of the live cycle.
+
+### Report: Step PC-W1 live cycle, class plan ready, 2026-11-21 22:23:55 -05:00
+
+#### Harry action needed
+
+Step 1: in one PowerShell 7 console, run the commands below. Type `testVault` at the prompt. Then reply "done"; Claude reads the journal, runs readback and the spike Plan (dry run).
+
+```powershell
+Start-Transcript -Path "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess\local\pcw1-class-console.txt"
+Set-Location "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess"
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId 44b4790c-8db8-403e-b6f7-417794d4e920
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId 44b4790c-8db8-403e-b6f7-417794d4e920 -Apply -ApprovalFile ".\local\approvals\44b4790c-8db8-403e-b6f7-417794d4e920.apply.json"
+Stop-Transcript
+```
+
+#### Changes made
+
+None. M-Files Admin online, confirmed by Harry. Read-only by Claude: bridge plan `44b4790c-8db8-403e-b6f7-417794d4e920` (`config-propcalc-class.json`): ok; create 2 (property `ZZ_SPIKE_Prop_PcText`, alias `ZZ_SPIKE.PropPcText`; class `ZZ_SPIKE_Class_PcRule`, alias `ZZ_SPIKE.ClassPcRule`), reuse 3 (Document type and its implicit items), conflict 0. Dry run: ok; 2 "would create"; nothing written; counts value lists 18, object types 7, properties 96, classes 7, workflows 0, metadata version 588. Confirmed. This is the proven metadata pipeline (register row 1), used here as a dependency, not a new proof.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+The live apply.
+
+#### Needs approval
+
+The console approval of plan `44b4790c` (Step 1).
+### Report: Step PC-W1 live cycle, class applied, spike Plan passed, 2026-11-21 22:26:00 -05:00
+
+#### Harry action needed
+
+Step 1: in one PowerShell 7 console, run the commands below. Keep the M-Files Admin "Other Applications" node closed while it runs. Type `testVault` at the prompt. Then reply "done"; Claude runs the spike Readback. After that, optional Admin check: Configurations > Other Applications > Property Calculator v2 should show the rule `ZZ_SPIKE_PC`.
+
+```powershell
+Start-Transcript -Path "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess\local\pcw1-apply-console.txt"
+Set-Location "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess"
+pwsh -NoProfile -File .\scripts\spikes\spike-config-propcalc-save.ps1 -Mode Apply -JournalDir .\local\config-journal\propcalc-20261121-222534
+Stop-Transcript
+```
+
+#### Changes made
+
+Live write by Harry (console, transcript `local\pcw1-class-console.txt`): bridge plan `44b4790c-8db8-403e-b6f7-417794d4e920`.
+
+| Check | Result | Label |
+|---|---|---|
+| Class plan journal | `complete`; property `ZZ_SPIKE_Prop_PcText` 1200, class `ZZ_SPIKE_Class_PcRule` 54, both rollback true | Confirmed |
+| Class plan readback (Claude, read-only) | ok; 1200 and 54 match; counts properties 97, classes 8, metadata version 590 | Confirmed |
+| Spike Plan (Claude, dry run, `-Mode Plan`) | journal `local\config-journal\propcalc-20261121-222534`; before-image 2 bytes (`{}`); candidate 781 bytes; Classes 0 -> 1, added `ZZ_SPIKE_PC`; D65 client check PASS; nothing saved | Confirmed |
+| Add-in `Validate` on the candidate | called; response `[]` (no validation messages). The script's display shows `items=-1` because its list test does not count an empty array; the response text itself is `[]` | Confirmed |
+| Server write definition | `AdminConfigurationRequest`, domain `83a85258e0ec49a2b69cc7a809cefb8a`, `SaveConfiguration`, text at parameter 3 | Confirmed |
+| Named Value Storage before (namespace `ConsultingPropertyCalculator`, types 3 to 9) | no values | Confirmed |
+
+#### Reflection results
+
+None new.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+The save, readback and rollback.
+
+#### Needs approval
+
+The typed `testVault` confirmation of the spike Apply (Step 1).
+
+### Report: Step PC-W1 spike Apply refused, scoping updated, 2026-11-22 08:30 -05:00
+
+#### Harry action needed
+
+Step 1: confirm that M-Files Admin is online. Claude then runs the spike Readback (read-only) on journal `propcalc-20261121-222534`.
+
+#### Changes made
+
+Docs only: `docs/stepsTodemo.md` (Property Calculator row and a new scoping section; the Copilot suggestion reviewed against the repo). No vault call by Claude.
+
+Harry's console transcript `local\pcw1-apply-console.txt` (read for status only): spike Apply at 08:24 refused with `E_STALE_PLAN`, "live configuration differs from the plan before-image. Nothing was saved." Confirmed (transcript).
+
+#### Reflection results
+
+None new.
+
+#### Blockers
+
+The spike Apply cannot run until the difference is explained. The check is at line 370 of `spike-config-propcalc-save.ps1`: the live hash must equal `beforeSha256`.
+
+#### Not verified
+
+Why the live configuration differs from `{}`: add-in defaults, a changed value, or a hash method difference. Whether anything was saved: the refusal says no. Readback will confirm.
+
+#### Needs approval
+
+Harry confirms Admin online, rule 13. Then Claude runs the spike Readback.
+
+### Report: Step PC-W2 prompt drafted, 2026-11-22 08:35 -05:00
+
+#### Harry action needed
+
+Step 1: paste the prompt below into the VS Code AI. Nothing to type in a console for this step.
+
+#### Changes made
+
+Docs only (this report). No vault call, no script edit. The Office 365 Copilot review was read: its status table matches the scope register in `docs/stepsTodemo.md`; its advice (run Readback before any new write, keep the guard strict) is kept.
+
+#### Reflection results
+
+Offline code read of `scripts/spikes/spike-config-propcalc-save.ps1` and one local PowerShell check (no vault):
+
+| Point | Result | Label |
+|---|---|---|
+| Plan `beforeSha256` (line 335) and Apply `liveHash` (line 370) | Same variable path: `$live` = raw string from `ExecuteVaultExtensionMethod` with the server read definition, hashed by `Get-TextHash` (UTF-8 no BOM, SHA-256). No trim, no re-serialisation, no newline added. Readback uses the same `$liveHash` | Confirmed (code read) |
+| Journal integrity | Apply passes line 353 (journal `before.json` hash = `plan.beforeSha256`) before line 370, so the stored before-image is intact | Confirmed (code read) |
+| `Get-TextHash` sensitivity | `{}` vs `{}` + CRLF vs BOM + `{}` give three different hashes | Confirmed (local check) |
+| Conclusion | A hash method difference is ruled out by the code path. The live text returned at 08:24 differs from the 2 bytes `{}` returned at 22:25 by at least one byte. What it is: Not verified (Readback) | Confirmed / Not verified |
+| `items=-1` display | `ConvertFrom-MdcJson '[]'` returns `$null` (the function's `return` unrolls an empty array), so `Test-IsList` is false | Confirmed (local check) |
+
+#### Blockers
+
+Spike Apply on `propcalc-20261121-222534` stays blocked until the live difference is explained.
+
+#### Not verified
+
+The live configuration content and its source (Admin "Other Applications" node opened and saved defaults, add-in restart default, or other).
+
+#### Needs approval
+
+None for PC-W2 (offline). The later Readback needs Harry's Admin-online confirmation (rule 13).
+
+#### Prompt for the VS Code AI (Step PC-W2)
+
+```
+Read CLAUDE.md, docs/PRD.md sections 4, 10 and 13, and the proven scope register in docs/stepsTodemo.md first. Do not redo any scope in it. In particular, do not redo: the D63 and D64 cycles, the D65 class plan 44b4790c (applied and read back), the spike Plan and Validate call on journal propcalc-20261121-222534, or the existing offline checks of PC-W1.
+
+Step PC-W2: stale-plan diagnosis for the Property Calculator spike. Offline only. No vault connection, no PRD or ARCHITECTURE edit, no approval change, no commit.
+
+Interaction rules: (1) work alone and decide small points; (2) stop and ask Harry only for a real choice, in one short question with the recommended option first; (3) never ask Harry about what the repository can answer; (4) the report starts with a section "Harry action needed" (NONE, or Step N: exact command, what Harry types, what to paste back); (5) the chat reply is one line: "Done. Harry action needed: <none | see PROGRESS.md>."
+
+Facts (docs/PROGRESS.md, reports "Step PC-W1 spike Apply refused, scoping updated, 2026-11-22 08:30" and "Step PC-W2 prompt drafted, 2026-11-22 08:35"):
+- Spike Apply on journal propcalc-20261121-222534 was refused with E_STALE_PLAN at line 370 of scripts/spikes/spike-config-propcalc-save.ps1. Nothing was saved.
+- The Plan recorded a before-image of {} (2 bytes).
+- Claude's code read: Plan and Apply hash the same raw string with the same Get-TextHash; line 353 passed, so the journal is intact. A hash method difference is ruled out by the code path. Confirm or refute this yourself; do not copy the label.
+- items=-1: ConvertFrom-MdcJson '[]' returns $null because the function return unrolls an empty array.
+- Claude runs the Readback after Harry confirms M-Files Admin is online. You do not connect to any vault.
+
+Do this:
+1. Reflection. Re-read the beforeSha256 path (Plan) and the liveHash path (Apply, Readback). State function, text source, encoding and normalisation for each. List every way an unchanged {} could hash differently (trailing newline, BOM, line ending, trim, JSON re-serialisation) and say which ones the code path can produce. Label "Confirmed" only if you ran a check.
+2. Diagnostics, in scripts/spikes/spike-config-propcalc-save.ps1 only:
+   a. One pure helper (offline-testable) that takes the live text, the before text and the candidate text and returns: live byte length (UTF-8 no BOM), live hash, before-image hash, candidate hash, liveIsExactlyEmptyObject (ordinal equality with "{}"), live starts with BOM, live has CR or LF, top-level member names of the live JSON with the character length of each value's compact JSON, and the member names added or removed versus the before-image and versus the candidate. Names and lengths only. Never a value.
+   b. On E_STALE_PLAN (Apply and Rollback), print that summary before the refusal line, then refuse exactly as today.
+   c. In Readback, print the same summary and add it to the readback-<stamp>.json record. Also save the live text in the journal as readback-live-<stamp>.json (local/ is git-ignored; same secret check as the before-image, which already runs at line 310), so Claude can compare it offline. Do not print it.
+3. Keep the guard strict. Do not loosen or normalise the hash comparison, do not add a bypass or force switch, do not refresh the plan automatically.
+4. Fix the items display (line 329 and line 342): an empty array shows items=0. Do it inside the propcalc script; do not change the shared helpers in spike-config-mdcard-save.ps1 (the mdcard and sqlapp spikes depend on them). Display only.
+5. Offline checks, appended to scripts/spikes/test-spike-config-propcalc-save.ps1 (add, do not edit existing checks): {} vs {} + LF, {} + CRLF, BOM + {}, and " {} " give different hashes and liveIsExactlyEmptyObject false; a live text with one top-level member reports its name and length; the summary and the refusal output contain no configuration value (use a fixture value such as "ZZ_VALUE_MARKER" and assert it never appears); items=0 for "[]". All existing checks still pass; report old and new counts.
+6. Run: scripts/spikes/test-spike-config-propcalc-save.ps1, scripts/spikes/test-spike-config-sqlapp-save.ps1, scripts/spikes/test-spike-config-mdcard-save.ps1, scripts/check-ascii.ps1, git diff --check. Do not run the gate (no bridge script changes).
+
+Report in docs/PROGRESS.md under "### Report: Step PC-W2, <date and time>" with: Harry action needed, Changes made, Reflection results, Blockers, Not verified, Needs approval. Include the exact commands:
+- For Claude (after Harry confirms Admin online): pwsh -NoProfile -File .\scripts\spikes\spike-config-propcalc-save.ps1 -Mode Readback -JournalDir .\local\config-journal\propcalc-20261121-222534
+- For Harry, only if the Readback shows the live configuration is not {} and Harry approves building on it: Claude runs a new -Mode Plan with -ChangeFile .\blueprints\spikes\config-propcalc-change.json (config-propcalc-class.json is the bridge class blueprint, not the change file), then Harry runs Apply on the NEW journal in one console with Start-Transcript / Stop-Transcript to local\pcw2-apply-console.txt.
+The chat reply is one line. Then stop.
+
+### Report: Step PC-W2 Readback held, PC-W2 not found, 2026-11-22 08:37 -05:00
+
+#### Harry action needed
+
+Step 1: choose. (a) Claude runs the spike Readback now with the current script (read-only; gives live hash, live vs before-image and vs candidate as bytes-equal / content-equal / contains-expected / different, and changed Named Value Storage keys; it does not give byte length, member names or a saved copy of the live text). (b) The VS Code AI runs PC-W2 first (prompt in the report "Step PC-W2 prompt drafted"), then Claude runs the improved Readback.
+
+#### Changes made
+
+Docs only: this report, and the time in the report "Step PC-W2 prompt drafted" corrected from 09:15 to 08:35 (the actual write time). No vault call.
+
+#### Reflection results
+
+None new.
+
+#### Blockers
+
+Harry reported PC-W2 done, but the repository shows no PC-W2 work. Confirmed (checked at 08:36):
+
+| Check | Result |
+|---|---|
+| `### Report: Step PC-W2, <date>` in this file | absent (only the prompt report exists) |
+| `scripts/spikes/spike-config-propcalc-save.ps1` last write | 2026-11-21 22:20:45, before the PC-W2 prompt; no diagnostic helper, no `readback-live` save, no items fix |
+| `scripts/spikes/test-spike-config-propcalc-save.ps1` last write | 2026-11-21 22:20:22; no new checks |
+| Journal `propcalc-20261121-222534` | 5 files from 22:25:34; no readback or apply record |
+
+Possible causes: the VS Code AI worked in another folder or did not save, or PC-W2 has not run yet. Not verified.
+
+#### Not verified
+
+Why the live configuration differs from `{}`.
+
+#### Needs approval
+
+Harry's choice in Step 1. Admin online was confirmed by Harry at 08:36 (rule 13); it must be confirmed again if the Readback runs in a later session.
+
+### Report: Step PC-W1 spike Readback, stale-plan cause found, 2026-11-22 08:39 -05:00
+
+#### Harry action needed
+
+Step 1: decide whether the spike may build on the new live configuration (add-in default settings that the bridge did not create, rule 3). If yes, Claude runs a new dry-run Plan; then Harry runs Apply on the NEW journal (commands below). If no, the spike stays blocked.
+
+#### Changes made
+
+No write. Two read-only vault runs by Claude on testVault, after Harry confirmed M-Files Admin online at 08:36 (rule 13):
+
+```
+pwsh -NoProfile -File .\scripts\spikes\spike-config-propcalc-save.ps1 -Mode Readback -JournalDir .\local\config-journal\propcalc-20261121-222534
+pwsh -NoProfile -File .\scripts\spikes\probe-propcalc-config-readonly.ps1 -InteropDll .\IngestionPropertiesMfiles\Interop.MFilesAPI.dll
+```
+
+Outputs: `local\config-journal\propcalc-20261121-222534\readback-<stamp>.json`; `local\discovery\propcalc-20261122-083753` (shapes only, no values). PC-W2 diagnostics were not used (not in the repository; see the report "Step PC-W2 Readback held").
+
+| Check | Result | Label |
+|---|---|---|
+| Spike Readback, live hash | `6A57A315...ABE2`; plan before-image was `{}` | Confirmed |
+| Live vs candidate | `different` (our rule `ZZ_SPIKE_PC` is not there) | Confirmed |
+| Live vs before-image | `contains-expected` (any object contains `{}`; not equal) | Confirmed |
+| Named Value Storage, namespace `ConsultingPropertyCalculator`, types 3 to 9 | no keys; unchanged since the Plan | Confirmed |
+| Probe `GetConfiguration` | 909 bytes, parses, 21 leaves, sha256 prefix `6a57a3158259` (same text as the Readback) | Confirmed |
+| Live top-level members | `Settings` (`RelobjSettings` with three schedules `Frequency`, `StateTransitionFrequency`, `CleanupFrequency`; `LoopDetection` {}; `StatusReport` {}) and `Logging` (`Enabled`, one `FileTargetConfigurations` entry). No `Classes` member, no rules | Confirmed |
+| Secret-like values in live configuration | none flagged | Confirmed |
+| `GetStatus` | 3 leaves, `status` string length 9 | Confirmed |
+
+#### Reflection results
+
+None new (no new COM member used; both scripts were already proven).
+
+Finding: the E_STALE_PLAN refusal was correct. Between the Plan (2026-11-21 22:25) and the Apply (2026-11-22 08:24) the add-in configuration changed from `{}` to 909 bytes of default settings. Nothing from the bridge is in it. The guard worked as designed.
+
+Finding: the stored configuration is not in the add-in Named Value Storage namespace (types 3 to 9 stay empty while `GetConfiguration` returns 909 bytes). Where it is stored: Not verified.
+
+#### Blockers
+
+The journal `propcalc-20261121-222534` cannot be applied (its before-image is `{}`). A new Plan is needed. Its candidate keeps `Settings` and `Logging` unchanged and adds `Classes` with `ZZ_SPIKE_PC`; Rollback would restore the 909-byte defaults, not `{}`.
+
+#### Not verified
+
+Who or what saved the defaults (likely the M-Files Admin "Other Applications" > Property Calculator node opened and saved, or the add-in writing defaults on start). Where the add-in stores the configuration. Whether a rewrite of the unchanged `Settings` and `Logging` members (re-serialised by `ConvertTo-MdcText`) reads back content-equal.
+
+#### Needs approval
+
+Harry (rule 3): build the spike on the 909-byte default configuration, which the bridge did not create. The candidate only adds `Classes`; the other members are written back unchanged.
+
+If approved, Claude runs (dry run):
+
+```
+pwsh -NoProfile -File .\scripts\spikes\spike-config-propcalc-save.ps1 -Mode Plan -ChangeFile .\blueprints\spikes\config-propcalc-change.json
+```
+
+Then Harry, in one PowerShell 7 console with the Admin "Other Applications" node closed, types `testVault` at the prompt (`<new-journal>` is the folder the Plan prints):
+
+```powershell
+Start-Transcript -Path "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess\local\pcw2-apply-console.txt"
+Set-Location "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess"
+pwsh -NoProfile -File .\scripts\spikes\spike-config-propcalc-save.ps1 -Mode Apply -JournalDir .\local\config-journal\<new-journal>
+Stop-Transcript
+```
+
+### Report: Step PC-W1 new spike Plan, D65 client check FAIL, 2026-11-22 08:41 -05:00
+
+#### Harry action needed
+
+Step 1: choose how PC-W1 continues (see Needs approval). No console command for Harry now. Do not run Apply on journal `propcalc-20261122-083852`; it is refused with `E_PLAN` because its client check failed.
+
+#### Changes made
+
+No vault write. One dry-run Plan by Claude (Admin online confirmed by Harry at 08:36, same session; Harry approved building on the defaults at 08:40):
+
+```
+pwsh -NoProfile -File .\scripts\spikes\spike-config-propcalc-save.ps1 -Mode Plan -ChangeFile .\blueprints\spikes\config-propcalc-change.json
+```
+
+| Check | Result | Label |
+|---|---|---|
+| Journal | `local\config-journal\propcalc-20261122-083852` | Confirmed |
+| Before-image | 909 bytes, sha256 `6A57A315...ABE2` (same as the 08:37 Readback) | Confirmed |
+| Candidate | 1979 bytes; Classes 0 -> 1, added `ZZ_SPIKE_PC` | Confirmed |
+| Add-in `Validate` | called; response 2 bytes (`[]`, no messages); display still shows `items=-1` (PC-W2 fix not in the repository) | Confirmed |
+| D65 client check | FAIL, exit 3: (1) "before-image: D65 expects the empty configuration {}"; (2) "root: member 'Settings' not allowed by D65"; (3) "root: member 'Logging' not allowed by D65" | Confirmed |
+| Save | none (dry run) | Confirmed |
+
+#### Reflection results
+
+None new.
+
+Finding: the failure is the guard doing its job. PRD D65 says "the starting configuration is expected to be `{}`", and `Test-PcCandidate` (line 127 to 129) allows only `Classes` at the root. Harry's approval to build on the defaults (rule 3) does not change D65, so the script refuses. Loosening the check without a D65 change would break hard rule 9 and the PRD-wins rule.
+
+#### Blockers
+
+PC-W1 cannot reach Apply under D65 as written while the live configuration holds the add-in defaults.
+
+#### Not verified
+
+Who saved the defaults. Whether the add-in would accept a save that drops `Settings` and `Logging` (not tried, not in scope).
+
+#### Needs approval
+
+Harry chooses one:
+
+| Option | What it takes | Cost |
+|---|---|---|
+| A (recommended) Amend D65 | Harry asks Claude to edit PRD D65: the starting configuration may be `{}` or hold only `Settings` and `Logging`; those members must be carried unchanged (content-equal) in the candidate and the readback; Rollback restores that before-image. Then the VS Code AI updates `Test-PcCandidate` and adds offline checks (no other change), and Claude runs a new Plan | One PRD edit, one offline step, then the same Apply and Rollback cycle |
+| B Stop PC-W1 here | Record Property Calculator as read-proven, write not proven; off the demo critical path (the scope register already says it is not required) | No more work; write and explain stay open |
+| C Reset to `{}` first | Not allowed under D65 (only Rollback to the before-image may save) and changes settings the bridge did not create | Not recommended |
+
+### Report: Step PC-W1 D65 amendment, client check update, new Plan PASS, 2026-11-22 08:41 -05:00
+
+#### Harry action needed
+
+Step 1: in one PowerShell 7 console, with the M-Files Admin "Other Applications" node closed (opening it may save defaults again and make the plan stale), run the commands below. Type `testVault` at the prompt. Then reply "done"; Claude reads the transcript and runs the spike Readback.
+
+```powershell
+Start-Transcript -Path "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess\local\pcw2-apply-console.txt"
+Set-Location "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess"
+pwsh -NoProfile -File .\scripts\spikes\spike-config-propcalc-save.ps1 -Mode Apply -JournalDir .\local\config-journal\propcalc-20261122-084054
+Stop-Transcript
+```
+
+#### Changes made
+
+On Harry's request ("Amend D65", 2026-11-22):
+
+| File | Change |
+|---|---|
+| `docs/PRD.md` D65 | Amendment: the starting configuration may hold only the add-in default members `Settings` and `Logging` (no `Classes`, no other member); each is carried unchanged (content-equal) into the candidate; the bridge adds only `Classes`; Harry's approval to build on these defaults is the rule 3 approval for this spike. Rollback still saves the before-image |
+| `scripts/spikes/spike-config-propcalc-save.ps1` | `$PcDefaultRoot = @('Settings','Logging')`; `Test-PcCandidate` accepts a before-image of `{}` or only those members, refuses a changed, removed or newly added default member, and still refuses any other root member and an existing `Classes` in the before-image. No change to the hash guard, Apply, Readback or Rollback |
+| `scripts/spikes/test-spike-config-propcalc-save.ps1` | Section 6 appended: 12 offline checks (synthetic fixture, not the live text). Existing 48 checks unchanged |
+
+Test results (Confirmed, run 08:40):
+
+| Command | Result |
+|---|---|
+| `test-spike-config-propcalc-save.ps1` | 60 passed, 0 failed (48 old + 12 new) |
+| `test-spike-config-sqlapp-save.ps1` | 40 passed, 0 failed |
+| `test-spike-config-mdcard-save.ps1` | OK |
+| `check-ascii.ps1` | OK |
+| `git diff --check` | clean (line-ending notices only) |
+
+Gate not run: no bridge script changed.
+
+New dry-run Plan by Claude (Admin online confirmed by Harry at 08:36, same session):
+
+```
+pwsh -NoProfile -File .\scripts\spikes\spike-config-propcalc-save.ps1 -Mode Plan -ChangeFile .\blueprints\spikes\config-propcalc-change.json
+```
+
+| Check | Result | Label |
+|---|---|---|
+| Journal | `local\config-journal\propcalc-20261122-084054` | Confirmed |
+| Before-image | 909 bytes, sha256 `6A57A315...ABE2` (unchanged since the 08:37 Readback) | Confirmed |
+| Candidate | 1979 bytes, sha256 `47207DD4...615F`; Classes 0 -> 1, added `ZZ_SPIKE_PC` | Confirmed |
+| Add-in `Validate` | called; `[]` (no messages); display `items=-1` (known display issue) | Confirmed |
+| D65 client check | PASS | Confirmed |
+| Save | none (dry run) | Confirmed |
+
+Journals `propcalc-20261121-222534` (before-image `{}`) and `propcalc-20261122-083852` (client check FAIL) are superseded; do not apply them.
+
+#### Reflection results
+
+None new (no new COM member).
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+The save, its readback (expected `content-equal` or `contains-expected` against the candidate) and the rollback to the 909-byte before-image. Where the add-in stores the configuration. The `items=-1` display fix and the PC-W2 diagnostics (still not in the repository).
+
+#### Needs approval
+
+The typed `testVault` confirmation of the spike Apply (Step 1).
+
+### Report: Step PC-W1 spike Apply saved, readback differs (hidden Names rewritten), 2026-11-22 08:47 -05:00
+
+#### Harry action needed
+
+Step 1: choose. (a) Recommended: roll the spike back now; Claude then gives the bridge rollback of class plan `44b4790c` (D65 order). (b) Keep the rule for one read-only check in M-Files Admin first. Do not save anything there: a save changes the hash and blocks the rollback with `E_STALE_PLAN`.
+
+Rollback command for (a), one PowerShell 7 console, Admin "Other Applications" node closed, type `testVault` at the prompt:
+
+```powershell
+Start-Transcript -Path "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess\local\pcw2-rollback-console.txt"
+Set-Location "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess"
+pwsh -NoProfile -File .\scripts\spikes\spike-config-propcalc-save.ps1 -Mode Rollback -JournalDir .\local\config-journal\propcalc-20261122-084054
+Stop-Transcript
+```
+
+#### Changes made
+
+Live write by Harry (transcript `local\pcw2-apply-console.txt`, read for status only): spike Apply on journal `propcalc-20261122-084054`, 13:41:47 to 13:41:48 UTC, typed `testVault`.
+
+| Check | Result | Label |
+|---|---|---|
+| Save | 1979 bytes, sha256 `47207DD4...615F`; `saveError` none; response 9475 bytes (a `directives` / `commands` structure, no error member seen) | Confirmed |
+| Apply readback | 1452 bytes, sha256 `2790232D...23F4`; `readbackVsExpected: different` | Confirmed |
+| Claude spike Readback (read-only, 13:46 UTC) | live sha256 `2790232D...23F4` = apply readback (stable; rollback precondition holds); vs candidate `different`; NVS unchanged | Confirmed |
+| Root members after save | `Classes`, `Settings`, `Logging`; `Settings` and `Logging` content-equal to the before-image | Confirmed |
+| Rule kept | one rule; `Class` = `ZZ_SPIKE.ClassPcRule`; property `SetValueTo`, `DataType`, fixed `ZZ_SPIKE_` expression unchanged | Confirmed |
+| Members the add-in dropped | `EventHandlerForPropertyCalculation` (we sent the default), `EvaluateAsExpression` (we sent false, the default) | Confirmed |
+| Member the add-in added | `CustomGroup` (Boolean) | Confirmed |
+| Rule `Name` | rewritten: sent `ZZ_SPIKE_PC` (11 chars), stored 6 ASCII letters, no `ZZ_SPIKE_` prefix | Confirmed (length and character class only; value not printed) |
+| Property `Name` | rewritten: sent 17 chars, stored 11 ASCII letters, no `ZZ_SPIKE_` prefix | Confirmed (same) |
+| Named Value Storage, namespace `ConsultingPropertyCalculator`, types 3 to 9 | still no keys after the save | Confirmed |
+
+Offline analysis only (scratch script, outside the repo; prints paths, types and lengths, no values). No repo file changed except this report.
+
+#### Reflection results
+
+Schema (`local\discovery\propcalc-20261121-221001\propcalc-schema.json`): `ClassWithCalculatedProperties.Name` is `hidden: true`, default `New Group`; `AutomaticValueProperty.Name` is `hidden: true`, default `New`. Confirmed (schema read). The add-in owns these hidden Names and sets them on save; the stored values match neither default by length. How it derives them: Not verified.
+
+#### Blockers
+
+None for the rollback. D65 identifies the rule by `Name` `ZZ_SPIKE_PC`; the add-in does not keep that name, so a later explain, modify or delete step must identify our rule by `Class` (`ZZ_SPIKE_` alias) and `arrayElementGuid`, not by `Name`. The D65 client check would also refuse this readback as a before-image (rule name without prefix). Both are design notes for a later D65 extension, not for now.
+
+#### Not verified
+
+How the add-in derives the hidden Names. Where it stores the configuration (not in its Named Value Storage namespace). Whether the rule appears in M-Files Admin. The rollback result.
+
+#### Needs approval
+
+Harry's choice in Step 1, and the typed `testVault` confirmation of the spike Rollback.
+
+### Report: Step PC-W1 spike Rollback done, bridge class rollback pending, 2026-11-22 08:50 -05:00
+
+#### Harry action needed
+
+Step 1: in the terminal tab "class rollback" (started by Claude), type `testVault` at the approval prompt, then again at the apply prompt. Reply "done". Claude then runs the bridge readback and discovery (read-only).
+
+#### Changes made
+
+Live write by Harry (typed `testVault`; Claude started the command in Harry's terminal tab; transcript `local\pcw2-rollback-console.txt`): spike Rollback on journal `propcalc-20261122-084054`, 13:48:35 to 13:48:36 UTC.
+
+| Check | Result | Label |
+|---|---|---|
+| Saved | 909 bytes, sha256 `6A57A315...ABE2` (the before-image) | Confirmed |
+| `saveError` | none; response 9475 bytes (same hash as the Apply response) | Confirmed |
+| Rollback readback | 909 bytes, sha256 `6A57A315...ABE2`; `readbackVsExpected: bytes-equal` | Confirmed |
+| Named Value Storage | no keys before or after; unchanged | Confirmed |
+
+The Property Calculator configuration is back to the add-in defaults it held before the spike (not `{}`; see the D65 amendment). A separate spike Readback was not run: the rollback readback is the same read operation and is `bytes-equal`.
+
+Bridge class rollback (Harry, terminal tab "class rollback", transcript `local\pcw2-class-rollback-console.txt`): approval dry run shows journal `complete`, would remove 2 (class and property, both rollback-owned); counts now properties 97, classes 8, metadata version 590. Waiting for the typed approval. Confirmed (terminal read).
+
+#### Reflection results
+
+None new.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+The bridge class rollback result and the discovery baseline after it.
+
+#### Needs approval
+
+The typed `testVault` approval and apply confirmation of the bridge rollback of plan `44b4790c-8db8-403e-b6f7-417794d4e920`.
+
+### Report: Step PC-W1 complete, bridge class rollback done, baseline restored, 2026-11-22 08:53 -05:00
+
+#### Harry action needed
+
+NONE. Step PC-W1 is complete. Harry decisions still open (scope register, `docs/stepsTodemo.md`): (a) Property Calculator on or off the critical path; (b) whether modify, delete and explain get a D65 extension; (c) the maturity level.
+
+#### Changes made
+
+Live write by Harry (typed `testVault` twice; Claude started the command in Harry's terminal tab "class rollback"; transcript `local\pcw2-class-rollback-console.txt`): bridge rollback of plan `44b4790c-8db8-403e-b6f7-417794d4e920`, 13:50:26 UTC.
+
+| Check | Result | Label |
+|---|---|---|
+| Rollback | ok; removed property `ZZ_SPIKE_Prop_PcText` (1200) and class `ZZ_SPIKE_Class_PcRule` (54); counts check against journal countsBefore: match, delta none | Confirmed |
+| Counts | before: properties 97, classes 8, metadata version 590; after: properties 96, classes 7, metadata version 592 | Confirmed |
+| Warning | `W_OBJECTS_NOT_CHECKED` on class 54 (known; the class held no objects, the spike created none) | Confirmed |
+| Bridge readback (Claude, read-only, `bridge-apply.ps1 -Readback 44b4790c-...`) | ok; both items "not present after rollback" | Confirmed |
+| Discovery (Claude, read-only, `bridge-discover.ps1 -VaultName testVault`) | valueLists 11, objectTypes 7, propertyDefs 96, classes 7, workflows 0, userGroups 2, namedACLs 4, unavailableReads 0, unresolvedLinks 0, nodes 127, links 196: equal to the baseline | Confirmed |
+| Property Calculator configuration | 909 bytes of add-in defaults, sha256 `6A57A315...ABE2` (spike rollback readback `bytes-equal`) | Confirmed |
+
+`docs/stepsTodemo.md`: Property Calculator scoping section updated (PC-W1 result, create row, storage row, six-step order).
+
+PC-W1 summary: the D65 guard refused a stale plan (correct), the D65 amendment allowed building on the add-in defaults unchanged, one rule was saved, read back and rolled back byte-exact, and the dependency class and property were removed with the bridge rollback.
+
+#### Reflection results
+
+None new. Design notes for any later D65 extension: the add-in owns the hidden `Name` of a class rule and of an automatic value property and rewrites them on save; identify a bridge rule by `Class` (`ZZ_SPIKE_` alias) and `arrayElementGuid`. The add-in drops members that equal their defaults and adds `CustomGroup`, so a readback must compare without default members. Opening and saving the Admin "Other Applications" node may change the configuration and make a plan stale.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+How the add-in derives the hidden Names. Where the add-in stores its configuration. Whether the defaults were saved by Admin or by the add-in. PC-W2 (diagnostic output, `items=-1` fix) is still not in the repository.
+
+#### Needs approval
+
+None.
+
+### Report: Step 17g-0, 2026-11-22 09:04:56 -05:00
+
+# Step 17g-0: Design review and D52 draft for the EUR 50,000 signing rule (ACME 1.3.6)
+
+#### Harry action needed
+
+Step 1: answer the decisions in "Needs approval" (D1 to D10). Each has a recommended answer.
+Step 2: approve, change or decline the draft D52 text below, and say whether Claude may add it to `docs\PRD.md`.
+Step 3 (optional, human check, no command): in M-Files Admin, open any workflow, open a transition (solid line) and look at the transition dialog tabs. Report whether there is a tab for conditions or criteria on a manual transition, and what the "Trigger" choices are. Paste the tab names only.
+
+No vault command is requested in this step.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Requirement and PRD F5 read | PASS | `docs\ACME-REQUIREMENTS.md` 1.3.6; `docs\PRD.md` F5 (solid manual, dashed automatic). |
+| 2 | Bridge support for transitions | PASS | Schema, `bridge-check.ps1`, `bridge-plan.ps1`, `bridge-apply.ps1` read; table below. |
+| 3 | Reflection of uncovered members | PASS | Offline reflection of `IngestionPropertiesMfiles\Interop.MFilesAPI.dll`; no COM object created, no vault connection. |
+| 4 | Design questions (a) to (h) | PASS | Answered below as design; runtime Not verified. |
+| 5 | D52 draft and decision list | PASS | In this report only; PRD not edited. |
+
+#### Changes made
+
+Docs only: this report was appended to `docs\PROGRESS.md`. No script, schema, blueprint, test, PRD or architecture file was changed. No vault or server connection. No `approval.design` value was set. A temporary reflection script was written to the session scratchpad only (outside the repository).
+
+Scope register read first. Not repeated: fixed-group state and transition permissions (`fb236413`, `382b3f8c`), the Step 17f action cycle (`610bd667`), the 17a and 17c reflection results, the 17d and 17d2 offline tests, the notification action (`ba95832e`). Property Calculator v2 (PRD D65) is out of scope and is not proposed as the routing mechanism.
+
+**Requirement (1.3.6), read.** "Over 50000 Euros" may be set to "signed internally" only by Executive Management (CEO or CFO). "50000 Euros or less" may be set by any Contract Manager. Both cases notify the internal signer(s). The NDA part (Effective Date required, PDF, edit lock) is not part of this rule.
+
+**Bridge support for transitions (read in the code).**
+
+| Member | Schema | Checker | Planner | Apply, journal, readback | Status |
+|---|---|---|---|---|---|
+| `transitions[].automatic` (Boolean) | Present | Automatic requires a condition; a condition requires automatic (`bridge-check.ps1:275-278`) | Compares manual or automatic on reuse via `TriggerMode -ne 0` (`bridge-plan.ps1:441-442`) | Refused: `Test-WorkflowScope` raises `E_UNSUPPORTED` "Automatic transitions are not proven" (`bridge-apply.ps1:982`) | Confirmed: schema and check only |
+| `transitions[].condition` with `property`, `operator` (`=`, `!=`, `>`, `<`, `>=`, `<=`), `value`, `function: daysTo`, `trigger` | Present | Only the automatic pairing above; no check that the property exists, of its data type, or of the value type | Not carried into plan items (no `condition` reference in `bridge-plan.ps1`) | Not in the `Test-WorkflowScope` allowed list; the permission guard refuses it (`bridge-apply.ps1:154`); `Invoke-Create` sets no `TriggerMode` or `TriggerCriteria` (`bridge-apply.ps1:1539-1556`) | Confirmed: schema only |
+| `transitions[].permissions` (fixed group, read, edit, delete, changePermissions) | Present | Checked (Step 17d) | Resolved group IDs (Step 17d) | Written to `IStateTransition.AccessControlList` and read back by direct assignment (`bridge-apply.ps1:1548`, `2029`) | Confirmed, proven live (`382b3f8c`) |
+| Permission spike with an automatic transition | n/a | Refused: `E_UNSUPPORTED` "Permission spikes cannot contain automatic transitions" (`bridge-check.ps1:402-403`) | n/a | `Test-PermissionPlanScope` accepts exactly 2 states, 1 transition, 2 reuse groups, no property definitions, no automatic or condition (`bridge-apply.ps1:102-160`) | Confirmed: refused |
+| Snapshot of `TriggerMode` | n/a | n/a | Read (`bridge-plan.ps1:369`) | Read (`bridge-apply.ps1:1398`) | Confirmed: mode only |
+| Snapshot of `TriggerCriteria` | n/a | n/a | Not read | Not read, not compared | Confirmed: unsupported |
+| `EvaluationOrderNumber` | Absent | Absent | Absent | Absent | Confirmed: unsupported |
+| State preconditions (`IStateAdmin.Preconditions`) | Absent (state members: id, name, alias, mode, x, y, description, permissions, actions, source, evidence) | Absent | Absent | Absent | Confirmed: unsupported |
+| `SignatureSettings` on a transition | Absent | Absent | Absent | Absent | Confirmed: unsupported (not needed) |
+| Legacy reference: property-value criteria | n/a | n/a | n/a | `scripts\create-workflow-from-spec.ps1:268-279` builds a `SearchCondition` with `Expression.DataPropertyValuePropertyDef`, `ConditionType`, `TypedValue.SetValue(<property data type>, value)`, `TriggerMode = 4`. Comment: the compared value must carry the property's own data type | Confirmed as source text; reference only, not a bridge path; behaviour Not verified |
+
+#### Reflection results
+
+Starting point: 17a reflected `ISearchConditions`, `ISearchCondition` (`Expression`, `ConditionType`, `TypedValue`, `Set`), `IExpression.DataPropertyValuePropertyDef` and `SetPropertyValueExpression`, `ITypedValue.SetValue` and `SetValueToNULL`, `IStateAdmin.Preconditions`, `IStateConditions`, `MFConditionTypeGreaterThan=3`, `LessThanOrEqual=6`, `IsNotMissing=14`, `MFDatatypeInteger=2`, `Floating=3`, `Integer64=11`. 17c and earlier reflected `IStateTransition.TriggerMode`, `TriggerInDays`, `TriggerCriteria` and the `MFAutoStateTransitionMode` values (`MFASTModeCriteriaFulfilled=4`). Not repeated.
+
+New, Confirmed by offline reflection of `IngestionPropertiesMfiles\Interop.MFilesAPI.dll` (types and access only):
+
+| Interface or enum | Member, type, access |
+|---|---|
+| `IStateTransition` | `EvaluationOrderNumber: Int32` RW (new); `SignatureSettings: SignatureSettings` RW (new); `Description: String` RW; `SemanticAliases: SemanticAliases` RW; `TriggerAllowedByVBScript: String` RW; `Clone(): StateTransition`. No member for a condition on a manual transition other than `TriggerCriteria`. |
+| `IExpression` | `DataPropertyValueDataFunction: MFDataFunction` RW; `DataPropertyValueParentChildBehavior: MFParentChildBehavior` RW; `DataTypedValueDatatype: MFDataType` RW; `IndirectionLevels: PropertyDefOrObjectTypes` RW; `Type: MFExpressionType` RO; `GetExpressionAsText(PropertyDefs, ObjTypes): String` (candidate for a readable readback); `SetTypedValueExpression(MFDataType, Int32, MFParentChildBehavior, DataFunctionCall): Void`. |
+| `MFExpressionType` | `MFExpressionTypePropertyValue=1` (the expected readback type for this rule); others 0, 2 to 7. |
+| `MFConditionType` | Full list: `Equal=1`, `NotEqual=2`, `GreaterThan=3`, `LessThan=4`, `GreaterThanOrEqual=5`, `LessThanOrEqual=6`, `Contains=7` to `DoesNotMatchWildcardPattern=12`, `IsMissing=13`, `IsNotMissing=14`, 15 to 17 text and bitwise. The schema operators map to 1 to 6. |
+| `MFParentChildBehavior` | `None=0`, `IncludeChildValues=1`, `IncludeParentValues=2`. |
+| `MFDataType` | Full list: 0, `Text=1`, `Integer=2`, `Floating=3`, `Date=5`, `Time=6`, `Timestamp=7`, `Boolean=8`, `Lookup=9`, `MultiSelectLookup=10`, `Integer64=11`, `FILETIME=12`, `MultiLineText=13`, `ACL=14`. No Currency member. |
+
+Reflection proves signatures only. Server acceptance, persistence, the stored shape of `TriggerCriteria`, and evaluation are Not verified.
+
+**Design answers.**
+
+(a) **Two routes compared.**
+
+| Aspect | Candidate 1: routing by automatic transitions | 17a experiment: two target states |
+|---|---|---|
+| States | Review, a routing state, "Awaiting executive signature", "Awaiting manager signature", one "Signed internally" | Review, "Signed internally (executive)", "Signed internally (manager)" |
+| Transitions | Manual "Reviewed" into the routing state; two automatic (dashed) transitions with `TriggerCriteria` on Contract Value (`> 50000`, `<= 50000`); one manual (solid) "Sign" per awaiting state, each with one fixed group ACL; both into the one signed state | Two manual transitions, each with a group ACL, each into its own signed state; a state precondition (`Preconditions.PropertyConditionsDefinition`) on each signed state |
+| Matches 1.3.6 "signed internally" as one state | Yes | No (two signed states; 1.3.7 then needs two outgoing transitions) |
+| Bridge members needed | `TriggerMode`, `TriggerCriteria` (schema already has `automatic` and `condition`), transition ACL (proven) | `IStateAdmin.Preconditions` (no schema field), transition ACL (proven) |
+| Who decides the route | The server, at evaluation; automatic transitions ignore user permissions (17c, user guide) | The user, by choosing a transition; the precondition rejects a wrong value |
+| Gap | A value edited after routing leaves the object in the wrong awaiting state (see D5) | A user may see both sign transitions; the precondition behaviour is Not verified |
+
+Recommendation: candidate 1. It keeps one signed state and uses members the schema already describes.
+
+(b) **Boundary and empty value (design questions).** The text says "over 50000" for Executive Management and "50000 or less" for Contract Managers. Read literally, exactly EUR 50,000 routes to Contract Managers: `> 50000` and `<= 50000`. The two criteria are mutually exclusive and cover every non-empty number. An empty value matches neither, so the object stays in the routing state and nobody can sign it (fails closed). Contract Value is `required: true` on the Service Agreement class in the Acme blueprint, so an empty value should not occur on that class; enforcement on an object is Not verified. See D2 and D3.
+
+(c) **Data type.** Contract Value is `dataType: "Floating"` in `blueprints\acme-demo-1.0.json` (alias `Acme.ContractValue`). The API has no Currency type. The comparison needs `MFDatatypeFloating=3` for the typed value (legacy comment: the value must carry the property's own data type; Not verified). 50000 is exactly representable as a double. Risk: a stored value such as 50000.004 may display as 50,000.00 and still route to Executive Management. Display rounding and stored decimals are Not verified. See D4.
+
+(d) **Smallest fixture on testVault.** Two plans, in the Step 17f order:
+1. Groups plan: the proven `blueprints\spikes\state-permissions-groups.json` (creates `ZZ_SPIKE_Permission_Readers` and `ZZ_SPIKE_Permission_Editors`, empty, groups-only guard). Not changed.
+2. Routing plan (new): `blueprints\spikes\transition-routing.json` with
+   - one property `ZZ_SPIKE_ContractValue`, Floating, mode create (the criteria need a property; reuse of an existing vault property is not proposed);
+   - one workflow `ZZ_SPIKE_WF_Routing`, mode create, four states `ZZ_SPIKE_Route`, `ZZ_SPIKE_AwaitExec`, `ZZ_SPIKE_AwaitMgr`, `ZZ_SPIKE_Signed`;
+   - two automatic transitions from `ZZ_SPIKE_Route`: `ZZ_SPIKE_RouteExec` (`> 50000`) and `ZZ_SPIKE_RouteMgr` (`<= 50000`), no permissions;
+   - two manual transitions into `ZZ_SPIKE_Signed`: `ZZ_SPIKE_SignExec` (ACL: `ZZ_SPIKE_Permission_Editors`, stand-in for Executive Management) and `ZZ_SPIKE_SignMgr` (ACL: `ZZ_SPIKE_Permission_Readers`, stand-in for Contract Managers);
+   - both groups mode reuse, no members; no class, no object, no entry transition, no state action.
+   Rollback order: routing plan (workflow, then property), then groups plan. The existing permission guard accepts neither the property nor four states, so the build needs a new closed guard; the proven guards stay unchanged.
+
+(e) **Not provable without an object.** Configuration readback can show `TriggerMode = 4`, the criterion (property, operator, typed value) and the transition ACLs. It cannot show that the server moves an object, at which value, how soon (17c: evaluation about every 60 minutes and on change), or that a non-member is refused the sign transition. Runtime routing needs a test object (content) and non-admin test identities. That needs its own D52 decision (the Step 15b object pattern) and is outside this draft.
+
+(f) **Labelled deviations.**
+- The fixture uses `ZZ_SPIKE_Permission_` groups as stand-ins for Executive Management and Contract Managers.
+- Fixed groups, not the per-object Signer property; 1.3.6 "notify the internal signer(s)" stays the proven fixed-group notification (`ba95832e`) until a property-based recipient is built.
+- The rule is configured, not proven on an object, until (e) is done.
+- The threshold is a Floating comparison, not a currency comparison.
+
+(g) **Admin check (open since 17a).** Reflection finds no condition member on a manual transition other than `TriggerCriteria`, which applies to automatic modes. Harry's check (Step 3 above) settles whether Admin offers a condition on a manual transition. Where to look: M-Files Admin, any vault (read only), Workflows, any workflow, the State Transitions list, open a transition, compare the tabs. Result: Not verified.
+
+(h) **Effective Date at signing.** 1.3.6 requires the Effective Date only for the NDA; 1.3.7 requires Effective and Expiration Date for the Service Agreement. A required field at a state uses state preconditions (`IStateAdmin.Preconditions`, `IsNotMissing=14`), a different member with no schema field yet. Recommendation: a separate step, so the routing fixture stays one new capability.
+
+**Draft D52 extension (report only, not added to the PRD).**
+
+"Narrow extension approved by Harry, <date>: demo Step 17g may run offline implementation and fake-adapter testing, and a later human-run testVault cycle, of automatic workflow transitions with one property-value criterion, for one ZZ_SPIKE_ spike blueprint. Scope: (a) the existing `transitions[].automatic` and `transitions[].condition` (`property`, `operator`, `value`) blueprint fields, with checker rules that the property is declared or resolved by name, is Integer or Floating, the value is a number of that type, the operator is one of `>`, `<`, `>=`, `<=`, `=`, `!=`, and no `function` or `trigger` is used; (b) plan, apply, journal, readback and rollback for the owned workflow of that blueprint, behind a new closed scope guard opened by an explicit switch, writing only `IStateTransition.TriggerMode` (`MFASTModeCriteriaFulfilled`) and `IStateTransition.TriggerCriteria` (one `SearchCondition`: property-value `Expression`, `MFConditionType`, `TypedValue` of the property's data type), each member checked by reflection first; fixed-group transition permissions are reused unchanged from Step 17d; (c) readback that reads the mode and the criterion back from the server and compares property, operator, data type and value, with any collection read by direct assignment (Step 17e-fix pattern). The blueprint holds one ZZ_SPIKE_ Floating property created by the plan, one ZZ_SPIKE_ workflow with four states, two automatic and two manual transitions, and the two `ZZ_SPIKE_Permission_` groups reused (mode reuse) after the proven groups-only plan creates them; rollback removes the workflow, then the property, then the groups plan is rolled back. No object or document creation, no runtime routing test, no class, no entry transition, no state action, no state precondition, no `daysTo` or assignment trigger, no `EvaluationOrderNumber` write, no property-based principal, no user, login or membership change. Runtime routing on a test object needs its own decision. Same name and GUID check, dry-run default, console approval with typed testVault, and journal as the rest of D52. This extension changes no other phase gate; checker 22 of 22 and planner 20 of 20 stay byte-identical to wp0-run-2; the existing workflow, permission, groups and Set-permissions guards are not changed."
+
+#### Blockers
+
+None for this design step. The build is blocked until Harry decides D1 to D10 and the D52 text.
+
+#### Not verified
+
+- Server acceptance and the stored shape of `TriggerCriteria`, `GetExpressionAsText` output, `EvaluationOrderNumber` defaults.
+- Runtime routing, evaluation timing, behaviour at 50000 and with an empty value, behaviour after the value changes.
+- Whether a user can take an automatic transition by hand, and whether the sign ACL refuses non-members (no object, no non-admin identity).
+- Whether Admin offers a condition on a manual transition (Harry's check).
+- Floating storage precision and display rounding of Contract Value.
+- Whether `Contract Value` (or any Floating property) already exists on testVault; not read.
+
+#### Needs approval
+
+| # | Decision | Recommended answer |
+|---|---|---|
+| D1 | Which design: candidate 1 (routing by automatic transitions, one signed state) or the 17a two-target-state experiment? | Candidate 1. It keeps one "signed internally" state. |
+| D2 | At exactly EUR 50,000, who signs? | Contract Managers (`<= 50000`), as 1.3.6 reads ("50000 or less"). |
+| D3 | With Contract Value empty, what happens? | Neither criterion matches; the object waits in the routing state (fails closed). Rely on Contract Value being required on the class. No third route. |
+| D4 | Data type of the comparison? | Floating, as in the Acme blueprint, threshold 50000 as a Floating typed value. Record "no Currency type" as a labelled limit. |
+| D5 | Value edited after routing: add two cross automatic transitions (AwaitMgr to AwaitExec when `> 50000`, AwaitExec to AwaitMgr when `<= 50000`), or lock the value with a "Set permissions" action? | Cross transitions in the Acme build (same shape as the fixture); keep the fixture at two automatic transitions. |
+| D6 | Fixture: create a `ZZ_SPIKE_ContractValue` property in the routing plan, or reuse an existing property? | Create it in the routing plan; removed by rollback after the workflow. |
+| D7 | Groups: reuse the two `ZZ_SPIKE_Permission_` groups as labelled stand-ins? | Yes. No new group names, no groups plan change. |
+| D8 | Effective Date (1.3.6 NDA, 1.3.7) in this fixture or separate? | Separate step (state preconditions). |
+| D9 | Approve the D52 text above, and may Claude add it to the PRD? | Approve as written; Claude adds it on Harry's word. |
+| D10 | Runtime routing test on an object: now or later? | Later, by its own D52 decision, after the configuration cycle passes. |
+
+### Report: Step 17g-0 decisions recorded, D52 added, Step 18a hand probe result, 2026-11-22 09:39:47 -05:00
+
+#### Harry action needed
+
+Step 1 (entry transition probe, a real question): the probe found no transition in `throwawayEntryTransition`. Did you draw and save an entry transition (from the start point into `state1`) in Admin before running the reader? Answer yes or no. Keep the throw-away workflow until this is settled; do not delete it yet.
+Step 2: start Step 17g (offline build) with the prompt below, when you choose.
+
+#### Changes made
+
+- Harry approved D1 to D10 of the Step 17g-0 report as recommended (2026-11-22, in chat): candidate 1 (routing by automatic transitions into one "Signed internally" state); exactly EUR 50,000 goes to Contract Managers (`<= 50000`); an empty value routes nowhere (fails closed); Floating comparison with "no Currency type" as a labelled limit; cross transitions only in the Acme build, not in the fixture; `ZZ_SPIKE_ContractValue` created in the routing plan; the two `ZZ_SPIKE_Permission_` groups reused as labelled stand-ins; Effective Date in a separate step; the D52 text approved and added to the PRD; the runtime routing test on an object later, by its own decision.
+- `docs\PRD.md`: on Harry's request, the Step 17g narrow extension was appended to the D52 row (line 322), text as drafted in the Step 17g-0 report, dated 2026-11-22. No other PRD change. The file stays ASCII (0 non-ASCII bytes).
+- This report appended. No script, schema, blueprint or test changed. No commit.
+
+**Step 18a hand probe (run by Harry, pasted in chat).** Output: `WORKFLOWS count=1`; workflow `throwawayEntryTransition` id 118; `STATES count=1` (`state1`, id 141); `TRANSITIONS count=0`; `ENTRY_SOURCE_STATUS=NO_TRANSITIONS_TO_INSPECT`. The reader lists `IWorkflowAdmin.StateTransitions` only.
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Name and GUID check in the reader | PASS (the script throws on mismatch; it did not) |
+| 2 | An entry transition visible in `StateTransitions` | NOT OBSERVED (0 transitions) |
+| 3 | Entry-source marker | NOT OBSERVABLE from this run |
+
+#### Reflection results
+
+Offline reflection of `IngestionPropertiesMfiles\Interop.MFilesAPI.dll`, Confirmed: `IWorkflowAdmin` has only `Workflow`, `States`, `StateTransitions`, `Permissions`, `Description`, `SemanticAliases`, `LayoutData` (String, RW). `IStateAdmin` has no entry-transition member. So the API offers no second place for transitions other than `StateTransitions`. Whether Admin stores an entry transition in `StateTransitions`, only in `LayoutData`, or not at all is Not verified.
+
+#### Blockers
+
+- Step 18b stays blocked. Two explanations fit the output and Claude cannot tell them apart: (1) no entry transition was saved on the throw-away workflow; (2) the server does not return an entry transition in `StateTransitions`. Not guessed. Harry's answer to Step 1 decides the next read.
+- testVault now holds one workflow the bridge did not create (`throwawayEntryTransition`, id 118). Any later baseline comparison (including the Step 17g live cycle) must count it, or it must be removed by Harry first.
+
+#### Not verified
+
+The entry-source representation; whether `LayoutData` holds the entry point; Step 17g build and live behaviour.
+
+#### Needs approval
+
+None now. Next actions are Harry's answer to Step 1 and his start of Step 17g.
+
+Prompt for Step 17g (offline build), ready to use:
+
+```
+Read the proven scope register in docs/stepsTodemo.md first. Do not repeat any proven scope or test.
+
+Step 17g: automatic transitions with one property-value criterion (offline build), PRD D52 Step 17g extension (2026-11-22).
+
+Entry condition: the Step 17g D52 extension is in docs/PRD.md (it is). Do not run any command or MCP tool that connects to a vault. Do not edit docs/PRD.md or docs/ARCHITECTURE.md. Do not set any approval.design value to true.
+
+Tasks:
+1. State the step before any write.
+2. Reflection first: use the Step 17g-0 and 17a results; reflect only members not yet listed (for example SearchConditionClass, ExpressionClass, TypedValueClass construction; reading TriggerCriteria back). Label each Confirmed or Not verified.
+3. Checker: for an automatic transition with a condition, refuse a missing, unknown or non-numeric property, a value of the wrong type, an operator outside > < >= <= = !=, and any function or trigger. Keep the existing automatic/condition pairing rules and the daysTo field untouched.
+4. Planner: carry the condition (resolved property by name, operator, data type, value) into the transition plan item; compare it on reuse or refuse.
+5. Apply: behind a new closed switch, on a newly created ZZ_SPIKE_ transition only, set TriggerMode = MFASTModeCriteriaFulfilled and TriggerCriteria (one SearchCondition, property-value Expression, ConditionType, TypedValue of the property's data type). Reuse the Step 17d transition ACL path unchanged. Journal the planned criterion. Do not change Test-PermissionPlanScope, the groups guard or the Set-permissions guard.
+6. Readback: read TriggerMode and TriggerCriteria back from the server by direct assignment; compare property, operator, data type and value; record GetExpressionAsText if it is available. Rollback: workflow first, then the ZZ_SPIKE_ property.
+7. Write blueprints/spikes/transition-routing.json: property ZZ_SPIKE_ContractValue (Floating, create); workflow ZZ_SPIKE_WF_Routing with states ZZ_SPIKE_Route, ZZ_SPIKE_AwaitExec, ZZ_SPIKE_AwaitMgr, ZZ_SPIKE_Signed; automatic ZZ_SPIKE_RouteExec (> 50000) and ZZ_SPIKE_RouteMgr (<= 50000); manual ZZ_SPIKE_SignExec (ZZ_SPIKE_Permission_Editors) and ZZ_SPIKE_SignMgr (ZZ_SPIKE_Permission_Readers); groups mode reuse; approval.design false.
+8. Tests: fakes that behave like the live COM objects (enumerable collections, owners without a default member). Cover checker refusals, scope refusals, create, journal, readback match and mismatch (operator, value, data type), the closed switch, and absent, null, empty and one-item criteria collections.
+9. Run scripts/check-ascii.ps1 after every .ps1 edit, the new tests, the 17d, 17d2, 17e-prep2, 17e-fix and 17f tests, and run-gate.ps1 -Package d58-step15a (checker 22/22, planner 20/20 byte-identical to wp0-run-2).
+10. Write the approval package in docs/PROGRESS.md: order (groups plan, then the routing plan; rollback routing, then groups), exact commands with plan IDs as placeholders, what each readback must show, and the baseline note on throwawayEntryTransition.
+
+Report in docs/PROGRESS.md under "### Report: Step 17g, <date and time>" (clock time) with Harry action needed, Changes made, Reflection results, Blockers, Not verified, Needs approval. Chat reply one line. Then stop.
+```
+
+### Report: Step 18a hand probe, second run, 2026-11-22 09:43:13 -05:00
+
+#### Harry action needed
+
+Step 1: in M-Files Admin, open `throwawayEntryTransition` and say whether the diagram shows a line from the workflow start point (no state) into `state1`. If Admin offers no way to draw such a line, say so. Paste a short description or the tab or menu names only.
+Step 2: keep the throw-away workflow until Step 1 is answered.
+
+#### Changes made
+
+This report only. No script, schema, blueprint, test or PRD change. No vault connection by Claude.
+
+Second run of `scripts\spikes\read-entry-transitions.ps1` by Harry (pasted in chat): `WORKFLOWS count=1`; `throwawayEntryTransition` id 118; `STATES count=2` (`state1` id 141, `state2` id 142); `TRANSITIONS count=1`; one transition with an empty name, `fromStateId=141`, `toStateId=142`, `triggerMode=0`, `status=FROM_STATE_OK`.
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Reader sees an ordinary manual transition | PASS (positive control: `StateTransitions` returns transitions Admin saves) |
+| 2 | Entry transition (source outside the workflow states) | NOT OBSERVED (no transition with a source other than 141 or 142) |
+| 3 | Entry-source marker | NOT OBSERVABLE from this run |
+
+#### Reflection results
+
+None new. Note: Admin saved a transition with an empty `Name`; the bridge requires a non-empty transition name, so a reused workflow with unnamed transitions would not match by name.
+
+#### Blockers
+
+Step 18b stays blocked. The new run proves the reader sees ordinary transitions. It does not show whether an entry transition was drawn in Admin. Not guessed.
+
+#### Not verified
+
+Whether Admin can create an entry transition on this server version, and how the server returns it.
+
+#### Needs approval
+
+None.
+
+### Report: Step 18a hand probe, entry transition observed, 2026-11-22 09:44:59 -05:00
+
+#### Harry action needed
+
+Step 1: delete the throw-away workflow `throwawayEntryTransition` by hand in M-Files Admin (Harry created it; the bridge does not own it).
+Step 2: confirm M-Files Admin is online, then run from the repository root:
+
+```powershell
+pwsh -NoProfile -File .\scripts\spikes\read-entry-transitions.ps1
+```
+
+Expected: `WORKFLOWS count=0` and `ENTRY_SOURCE_STATUS=NOT_OBSERVABLE_NO_WORKFLOWS`. Paste the output back.
+Step 3: decide the Step 18b and 18c D52 proposal (text in the Step 18a report, 2026-11-21 16:28:49) and the design of `blueprints\spikes\entry-transition.json` (one workflow `ZZ_SPIKE_EntryWorkflow`, two states, entry transition `ZZ_SPIKE_Entry` into `ZZ_SPIKE_Draft`, no other items). Recommended: approve both.
+
+#### Changes made
+
+- This report appended.
+- `docs\stepsTodemo.md`: entry transition tracker row (line 315) notes the observed marker. Level unchanged at 2 (no bridge write yet).
+- No script, schema, blueprint, test or PRD change. No vault connection by Claude.
+
+Third run of `scripts\spikes\read-entry-transitions.ps1` by Harry (pasted in chat), after Harry drew the entry line in Admin: `TRANSITIONS count=2`; ordinary transition 141 to 142, `triggerMode=0`; new transition with an empty name, `fromStateId=0`, `toStateId=141`, `triggerMode=0`, `status=SOURCE_NOT_IN_WORKFLOW_UNCLASSIFIED`.
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Entry transition returned by `IWorkflowAdmin.StateTransitions` | Confirmed (read only, testVault, name and GUID checked by the reader) |
+| 2 | Source marker of the entry transition | Confirmed: `FromState = 0` |
+| 3 | Correlation with Admin | Confirmed by Harry's sequence: run 2 had no entry line and no `FromState=0` item; run 3, after the line was drawn, has exactly one new item `0 -> 141` |
+| 4 | Trigger mode of the entry transition | `0` (`MFASTModeNone`, manual) |
+
+#### Reflection results
+
+None new. The repo-defined value 0 for "no state" (WP3, 2026-11-15) now matches the server's readback. The DLL still has no named constant for it.
+
+#### Blockers
+
+None for the evidence. Step 18b still needs Harry's D52 decision and fixture approval (Step 3).
+
+#### Not verified
+
+- Whether the server accepts a bridge write of `FromState = 0` through `StateTransitions.Add` and `UpdateWorkflowAdmin` (that is Step 18c).
+- Whether a name is required, and permissions on the entry transition (design candidate 2, not scope).
+- Cleanup of the throw-away workflow (Step 1 and 2 above).
+
+#### Needs approval
+
+The Step 18b and 18c D52 extension and the fixture design (Step 3).
+
+### Report: Step 18b and 18c D52 added, entry fixture design approved, 2026-11-22 09:48:23 -05:00
+
+#### Harry action needed
+
+Step 1 (still open from the previous report): delete `throwawayEntryTransition` by hand in M-Files Admin, confirm M-Files Admin is online, run `pwsh -NoProfile -File .\scripts\spikes\read-entry-transitions.ps1` and paste the output (expected `WORKFLOWS count=0`).
+Step 2: start Step 18b (offline build) with the prompt below, or Step 17g first; both are offline and independent.
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `docs\PRD.md` | On Harry's approval ("Approve both", 2026-11-22), the Step 18b and 18c narrow extension was appended to the D52 row: the 2026-11-21 proposal text, with the observed marker (`FromState` 0, read 2026-11-22 09:44) recorded as the precondition that is now met, and the gate rule (checker 22 of 22, planner 20 of 20). File stays ASCII (0 non-ASCII bytes). |
+| `blueprints\spikes\entry-transition.json` | `approval` set to design true, approvedBy Harry, date 2026-11-22. Nothing else changed. |
+
+`bridge-check.ps1` on the fixture: ok. `scripts\spikes\test-entry-transition.ps1`: all tests passed (including "apply guard refuses entryTransition before vault connection"). No `.ps1` changed, so no ASCII check was needed; gate not rerun (only the fixture changed).
+
+#### Reflection results
+
+None new.
+
+#### Blockers
+
+None. The 18a timestamp stop was closed in the 18a close-out (2026-11-21 16:34:24).
+
+#### Not verified
+
+Any write of an entry transition; cleanup of the throw-away workflow.
+
+#### Needs approval
+
+None now. Live writes in 18c need their own console approvals.
+
+Prompt for Step 18b (offline build):
+
+```
+Read the proven scope register in docs/stepsTodemo.md first. Do not repeat any proven scope or test.
+
+Step 18b: entry transition write (offline build), PRD D52 Steps 18b and 18c extension (2026-11-22).
+
+Entry condition: the extension is in docs/PRD.md and blueprints/spikes/entry-transition.json has approval.design true (both done). Do not run any command or MCP tool that connects to a vault. Do not edit docs/PRD.md or docs/ARCHITECTURE.md.
+
+Evidence: Harry's read probe on testVault (2026-11-22 09:44) returned the Admin entry transition in IWorkflowAdmin.StateTransitions with FromState = 0, ToState = the target state ID, TriggerMode = 0, empty Name. Use FromState = 0 as the observed marker; do not take it from the DLL.
+
+Tasks:
+1. State the step before any write.
+2. Reflection first: only members not yet checked for this write path. Label Confirmed or Not verified.
+3. Apply: open the E_ENTRY_TRANSITION_GUARD_CLOSED path only behind a new closed switch and only for a plan that is exactly one ZZ_SPIKE_ workflow create, two ZZ_SPIKE_ state creates and one ZZ_SPIKE_ entry transition create, no other item. Write FromState = 0, ToState = the created target state, Name, TriggerMode unset (0). Journal it as an owned transition of the workflow. Keep the ordinary transition path and all other guards unchanged.
+4. Readback: find the entry transition by name and FromState = 0; compare target state and trigger mode. Rollback: unchanged (the workflow is removed whole); readback after rollback proves absence.
+5. Discovery: confirm the read-only discovery records FromState 0 as the entry marker; adjust only if a test shows it does not.
+6. Tests: fakes that behave like the live COM objects. Cover the closed switch, scope escapes (extra item, ordinary transition, permissions, non ZZ_SPIKE_ name), source and target, ordinary-transition regression, failure recovery, rollback, and absent, null, empty and one-item collections.
+7. Run scripts/check-ascii.ps1 after every .ps1 edit, the new tests, test-entry-transition.ps1, and run-gate.ps1 -Package wp3 (checker 22/22, planner 20/20 byte-identical to wp0-run-2), plus the 17d, 17d2, 17e-fix and 17f tests.
+8. Write the 18c approval package in docs/PROGRESS.md: exact commands with plan IDs as placeholders, what each readback must show, and the baseline (throw-away workflow removed).
+
+Report in docs/PROGRESS.md under "### Report: Step 18b, <date and time>" (clock time) with Harry action needed, Changes made, Reflection results, Blockers, Not verified, Needs approval. Chat reply one line. Then stop.
+```
+
+### Report: Step 18a throw-away workflow cleanup verified, 2026-11-22 09:51:28 -05:00
+
+#### Harry action needed
+
+NONE for cleanup. Next: choose Step 18b or Step 17g (offline build); both prompts are in the report "Step 18b and 18c D52 added" and "Step 17g-0 decisions recorded".
+
+#### Changes made
+
+This report only. Harry deleted `throwawayEntryTransition` (id 118) by hand in M-Files Admin and ran `scripts\spikes\read-entry-transitions.ps1` (output pasted in chat): `WORKFLOWS count=0`, `ENTRY_SOURCE_STATUS=NOT_OBSERVABLE_NO_WORKFLOWS`. testVault workflows are back to 0, the baseline of the 2026-11-21 21:19 discovery.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Counts other than workflows (the reader reads workflows only); no full discovery was run.
+
+#### Needs approval
+
+None.
+
+### Report: Step 18b, 2026-11-22 10:04:30 -05:00
+
+# Step 18b: Entry transition write (offline build), PRD D52 Steps 18b and 18c extension
+
+#### Harry action needed
+
+Step 1: when you want the live cycle (Step 18c), confirm in chat that M-Files Admin is online. Claude then makes the read-only plan and the dry run; you run the approval, apply and rollback commands below in the console and paste the results back.
+
+No command is needed now.
+
+| # | Check | Result |
+|---|---|---|
+| 1 | ASCII check after every `.ps1` edit | PASS (`check-ascii.ps1`: OK) |
+| 2 | New test `test-step18b-entry-transition.ps1` | PASS, 59 checks |
+| 3 | `test-entry-transition.ps1` | PASS (all tests, including the closed guard and the closed writer) |
+| 4 | Regression: 17d, 17d2, 17e-prep2, 17e-fix, 17f, workflow aliases | PASS (17d, 17d2; 58; 14; 50; 24 checks) |
+| 5 | Gate `run-gate.ps1 -Package d58-step15a` (run `d58-step15a-gate-15`) | PASS: checker 22 of 22, planner 20 of 20 identical to `wp0-run-2`; package tests passed |
+| 6 | Gate `run-gate.ps1 -Package wp3` (run `wp3-gate-6`) | Baseline compare PASS (22 of 22, 20 of 20 identical); package test `test-apply.ps1` FAIL, pre-existing (see Blockers) |
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `scripts\bridge-apply.ps1` | New switch `-OpenEntryTransitionGuard` (used only with `-PlanId`; `-Readback` and `-Rollback` refuse it with `E_SCHEMA`). New `Test-EntryTransitionPlanScope`: exactly one `ZZ_SPIKE_` workflow created whole, exactly two `ZZ_SPIKE_` states (no permissions, no actions, no alias), an empty `transitions` array, one `ZZ_SPIKE_` entry transition with only `name` and `to` into one of the two states; no value list, object type, property, class, group or person; the plan holds exactly these four creates and only the transition item is marked `entryTransition`. `Assert-EntryTransitionApplyGuard` now takes the plan as an optional second argument and opens only with the switch and that exact scope; a call with the blueprint alone stays closed. `Invoke-Create` checks independently: the switch, the scope accepted for this run, source = the marker 0, a created target state, no permissions. The journal marks the entry transition (`entryTransition = true`, `fromStateId = 0`, `fromRef = "0"`). Readback checks source 0, target, manual trigger mode, and the target state in the journal; it skips the no-state source in the journal-state check and refuses a mismatch between blueprint and journal on the entry flag. Ordinary transitions, the permission, groups and Set-permissions guards, and rollback are unchanged. |
+| `scripts\spikes\test-step18b-entry-transition.ps1` | New offline test, 59 checks: fixture and marker; scope (exact plan in scope, 27 refusals: ordinary transition beside the entry, transitions absent or null, zero, one or three states, states null, non-spike names, state permissions or action, extra entry field, target not a state, workflow reuse or alias, second workflow, class, property, group, extra plan item, entry flag missing or on a state, reuse plan item, entry item missing, empty plan, null plan or blueprint); guards with the switch closed and open; writer refusals; apply refused without the switch; dry run; apply with readback match; the written transition (source 0, target, manual, no ACL, nothing else); journal; readback mismatches (source, target, trigger mode, missing, entry flag, journal source); rollback and post-rollback readback; failure recovery (server refuses the transition write: failed journal without a transition entry, then rollback removes the partial workflow); switch refused outside `-PlanId`. |
+| `scripts\spikes\baselines\d58-step15a-gate-15\`, `wp3-gate-6\` | New gate run output (untracked, like earlier runs). |
+
+No schema, checker, planner, discovery, blueprint or PRD change. No vault or server connection.
+
+#### Reflection results
+
+No new COM member is used. The write uses `IStateTransition.FromState`, `ToState`, `Name`, `IWorkflowAdmin.StateTransitions`, `IStateTransitions.Add` and `IVaultWorkflowOperations.UpdateWorkflowAdmin`, all reflected earlier (Step 18a list) and already used for ordinary transitions. The marker 0 comes from Harry's read probe of 2026-11-22 09:44 (Admin entry transition returned with `FromState = 0`, `TriggerMode = 0`), not from the DLL.
+
+Discovery (task 5), read in code, not changed: `scripts\lib\discovery.ps1:260` records the raw `FromState` as `fromStateId`, so an entry transition shows `fromStateId = 0`. The link `transitionFromState` (line 375) then points to `state:0`, which is not a state record. This is a dangling link in the impact data, not an error. Left unchanged so the discovery baselines stay identical; a later step can label it.
+
+#### Blockers
+
+- `scripts\spikes\test-apply.ps1` (in the `wp3` package) fails with `E_API` on 12 checks. It fails the same way with the HEAD version of `bridge-apply.ps1` (Claude swapped HEAD in, ran the test, restored the 18b file and verified it byte-identical). Not caused by Step 18b. It is a stale harness, like the four recorded on 2026-11-21 20:15. Repairing it is a separate step.
+
+#### Not verified
+
+- Whether the server accepts `FromState = 0` through `StateTransitions.Add` and `UpdateWorkflowAdmin` (Step 18c).
+- Whether M-Files adds automatic items to a workflow with an entry transition (the apply records them if it does).
+- Whether the server keeps the entry transition name (Admin saved one with an empty name).
+
+#### Needs approval
+
+The Step 18c live cycle, by Harry's console approvals. Package (Admin online confirmed before each vault-connected command):
+
+Baseline: testVault holds 0 workflows (throw-away workflow removed and verified 2026-11-22 09:51).
+
+1. Claude, read only: plan and dry run.
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-check.ps1 -BlueprintPath '.\blueprints\spikes\entry-transition.json'
+pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath '.\blueprints\spikes\entry-transition.json'
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId {{ENTRY_PLAN_ID}}
+```
+Expected: four creates (workflow, two states, one transition shown as "(no state) -> ZZ_SPIKE_Draft"); dry run lists four creates, no error.
+
+2. Harry, console: approval and apply.
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{ENTRY_PLAN_ID}}
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId {{ENTRY_PLAN_ID}} -Apply -OpenEntryTransitionGuard -ApprovalFile ".\local\approvals\{{ENTRY_PLAN_ID}}.apply.json"
+```
+Expected: four items created, readback four `match`, journal status `complete`.
+
+3. Claude, read only: readback, discovery and the entry reader.
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback {{ENTRY_PLAN_ID}} -Json
+pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+pwsh -NoProfile -File .\scripts\spikes\read-entry-transitions.ps1
+```
+Expected: readback all `match`; the reader shows `TRANSITION name=ZZ_SPIKE_Entry fromStateId=0 toStateId=<ZZ_SPIKE_Draft id> triggerMode=0`. Harry may also look in Admin for the line from the start point.
+
+4. Harry, console: rollback.
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{ENTRY_PLAN_ID}} -Rollback
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback {{ENTRY_PLAN_ID}} -Apply -ApprovalFile ".\local\approvals\{{ENTRY_PLAN_ID}}.rollback.json"
+```
+
+5. Claude, read only: post-rollback readback and discovery.
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback {{ENTRY_PLAN_ID}} -Json
+pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+```
+Expected: every item `not present after rollback`; workflows 0; structure and counts equal to the start (metadata version excluded).
+
+### Report: Step 18c live cycle, plan refused (planner entry target defect), 2026-11-22 13:43:47 -05:00
+
+#### Harry action needed
+
+Step 1: approve a narrow fix in `scripts\bridge-plan.ps1` (described below, recommended), or decline. Reply "approve planner fix" or "no".
+Nothing to run now. Nothing was written to the vault.
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Admin online | Confirmed by Harry in chat |
+| 2 | `bridge-check.ps1` on `entry-transition.json` | PASS, 0 errors |
+| 3 | `bridge-plan.ps1` (read only, testVault) | FAIL: plan `5ff0f90d-7e2a-4fdb-acb8-5ecf0f77bfd9`, ok false; create 3, conflict 1; the entry transition item is `refuse` with `E_ENTRY_TRANSITION_INVALID` "Entry transition target 'ZZ_SPIKE_Draft' is not a unique state in workflow 'ZZ_SPIKE_EntryWorkflow'." |
+| 4 | Dry run, approval, apply | NOT RUN (stopped on the unexpected result) |
+
+#### Changes made
+
+This report only. No code change. The refused plan file is in `local\plans\` (git-ignored); it cannot be applied (ok false).
+
+#### Reflection results
+
+None new.
+
+Cause, read in code (Confirmed): `bridge-plan.ps1:1407` calls `Add-EntryTransitionDecision` with `$states`, which holds the states already in the vault workflow (`Get-WorkflowDetail`, line 1390). For a workflow the plan creates, that list is empty, so the target is never found. The check should use the blueprint states (`$entry.states`). The offline test `test-entry-transition.ps1` passed blueprint states straight to the function, so it did not catch the call site. Step 18b did not change the planner; the defect dates from WP3 (2026-11-15).
+
+Proposed fix (not made): at line 1407 pass `$entry.states` instead of `$states`; add one offline regression that runs the real planner call site for a created workflow (empty vault state list) and expects the item "(no state) -> ZZ_SPIKE_Draft". Then rerun `test-entry-transition.ps1`, `test-step18b-entry-transition.ps1`, `check-ascii.ps1` and the `d58-step15a` gate (checker 22 of 22, planner 20 of 20 identical to `wp0-run-2`), and restart Step 18c at the plan.
+
+#### Blockers
+
+Step 18c is blocked until the planner fix is approved and made.
+
+#### Not verified
+
+Everything after the plan.
+
+#### Needs approval
+
+The planner fix above. Recommended: approve; it is a one-argument change inside the D52 Step 18b scope (offline build of the entry transition path).
+
+### Report: Step 18c planner fix (entry transition target), offline, 2026-11-22 13:50:15 -05:00
+
+#### Harry action needed
+
+Step 1: confirm M-Files Admin is online. Claude then reruns the read-only plan and dry run for `entry-transition.json`, and gives the apply commands.
+
+#### Changes made
+
+On Harry's approval ("Approve planner fix"):
+
+| File | Change |
+|---|---|
+| `scripts\bridge-plan.ps1` | The `Add-EntryTransitionDecision` call site (line 1407) passes the blueprint states `@($entry.states)` instead of the vault state list. One comment line added. No other change. |
+| `scripts\spikes\test-entry-transition.ps1` | Two regressions: the planner call site passes `@($entry.states)` (AST check, fails on the old code), and a created workflow with no vault states plans "(no state) -> ZZ_SPIKE_Draft" with the real function and the real fixture. |
+
+| Check | Result |
+|---|---|
+| `check-ascii.ps1` after each edit | OK |
+| `test-entry-transition.ps1` | All tests passed (including the two new ones) |
+| `test-step18b-entry-transition.ps1` | 59 checks passed |
+| `test-step17d-permissions.ps1`, `test-step17f-set-permissions.ps1`, `test-workflow-aliases.ps1` | PASS (17d; 50; 24 checks) |
+| Gate `d58-step15a` (run `d58-step15a-gate-16`) | PASS: checker 22 of 22, planner 20 of 20 identical to `wp0-run-2` |
+
+No vault connection after the refused plan `5ff0f90d`. That plan stays refused and unused.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None. Step 18c resumes at the plan after Harry confirms Admin is online.
+
+#### Not verified
+
+The live plan, apply, readback and rollback.
+
+#### Needs approval
+
+None beyond the console approvals of the live cycle.
+
+### Report: ACME requirement investigation, is Property Calculator v2 needed, 2026-11-22 13:51:35 -05:00
+
+#### Harry action needed
+
+Step 1: decide D1 below (recommended: Property Calculator stays off the ACME path; no further Property Calculator work). Nothing to run.
+
+#### Changes made
+
+This report only. Offline: read `docs\ACME-REQUIREMENTS.md` 1.3.3, 1.3.4 (Tables 2 and 3), 1.3.8, 1.4.1; `docs\ACME-GAP-ANALYSIS.md`; `docs\ACME-REQUIREMENTS-MAP.md`; the demo status in `docs\stepsTodemo.md`. No vault connection, no code, no PRD change. No Property Calculator storage, write-path or mutation work was started (Harry's stop conditions).
+
+#### Reflection results
+
+Confirmed by offline reflection of `IngestionPropertiesMfiles\Interop.MFilesAPI.dll` (signatures only):
+
+| Member | Type, access |
+|---|---|
+| `IPropertyDef.AutomaticValueType` | `MFAutomaticValueType`, RW |
+| `MFAutomaticValueType` | `None=0`, `CalculatedWithPlaceholders=1`, `CalculatedWithVBScript=2`, `AutoNumberSimple=3`, `WithVBScript=4` |
+| `IPropertyDefAdmin.AutomaticValue` | `AutomaticValue`, RW |
+| `IAutomaticValue` | `ANSIncrement: Int32` (simple auto-number step), `CVSExpression: String` (placeholder expression), `ANVCode`, `CVVCode: String` (VBScript), `CalculationOrderNumber: Int32` |
+| `IPropertyDef.StaticFilter` | `SearchConditions`, RW (lookup filter on a property) |
+| `IPropertyDef.UpdateType` | `MFUpdateType` (read earlier, PROGRESS line 14193) |
+
+These are native M-Files property-definition features. Server behaviour is Not verified for all of them.
+
+**Result per open ACME requirement.**
+
+| Requirement (source) | Property Calculator needed? | Native alternative | Proven? | Class |
+|---|---|---|---|---|
+| Contract Number: unique, from 1, may be shared by both contract types (1.3.4) | No | One Integer or Text property with `AutoNumberSimple` (`ANSIncrement` 1), used by both classes, so one counter | No (no auto-number written or read yet; start value 1 Not verified) | Unnecessary |
+| Contract Title "Service Agreement - Subject - Customer" (1.3.4) | No | A Text property with `CalculatedWithPlaceholders` (`CVSExpression` with property placeholders), set as the class name property (the bridge already sets `namePropertyDef` for classes) | No | Unnecessary |
+| Contract Title "NDA - Employee - Customer" (1.3.4) | No | Same, a second title property for the NDA class (each class has its own name property) | No; lookup display values in placeholders Not verified | Unnecessary |
+| Contract Owner default = current user (1.3.4) | No | Candidates: Metadata Card configuration default (D63 write path proven; a default-value rule Not verified), or a VBScript automatic value calculated once (`UpdateType`, Not verified) | No | Unnecessary (Helpful only if both native routes fail) |
+| Document Date default = current date (1.3.4) | No | Same two candidates as above | No | Unnecessary (same condition) |
+| Contract Owner limited to Contract Managers (1.3.3) | No | `StaticFilter` on the Contract Owner property: Employee where Contract Manager = yes | No | Unnecessary |
+| 30 days before expiry, expired (1.3.8) | No | Workflow automatic transitions with `daysTo` criteria (designed in 17c; Step 17g builds the criteria write) | Configuration path in progress (17g) | Unnecessary |
+| Template inserts Customer, Subject, Contract Number (1.4.1) | No | M-Files Office add-in property fields in the Word template (manual template work) | No | Unnecessary |
+| Automatic values that need calculation, not workflow | Contract Number and the two titles only | As above | No | Unnecessary |
+
+Conclusion: no open ACME requirement needs Property Calculator v2. Every calculated-value item has a native property-definition or Metadata Card route. Property Calculator would at most be a fallback for the two defaults if both native routes fail.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+All server behaviour in the table; the exact bridge members to set (`AutomaticValue` sub-members, `UpdateType` values); Metadata Card default-value rules.
+
+#### Needs approval
+
+| # | Decision | Recommended answer |
+|---|---|---|
+| D1 | Keep Property Calculator v2 off the ACME path and stop further Property Calculator work? | Yes. PC-W1 stays as proven evidence; no modify, delete or storage work. |
+| D2 | Next step for 1.3.4: an offline design step for native automatic values (auto-number Contract Number, two placeholder titles as class name properties) and the Contract Owner filter, after Steps 18c and 17g? | Yes, as "Step 19a: automatic values and lookup filter, design review" (offline, docs only), in the same form as Step 17g-0. |
+| D3 | Defaults (current user, current date): try the Metadata Card default first? | Yes; check by reading the Metadata Card schema offline in Step 19a. |
+
+### Report: Step 18c live cycle, plan and dry run passed, 2026-11-22 13:53:27 -05:00
+
+#### Harry action needed
+
+Step 1: in an interactive PowerShell 7 console at the repository root, approve and apply (type testVault when asked):
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId d625ee81-2e6b-4080-809b-8aac95ffcf98
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId d625ee81-2e6b-4080-809b-8aac95ffcf98 -Apply -OpenEntryTransitionGuard -ApprovalFile ".\local\approvals\d625ee81-2e6b-4080-809b-8aac95ffcf98.apply.json"
+```
+
+Paste back the apply output (items, readback lines, errors, warnings). The approval is single-use and expires after 15 minutes.
+
+#### Changes made
+
+None to files except this report. Read-only vault work after Harry confirmed M-Files Admin online:
+
+| # | Check | Result |
+|---|---|---|
+| 1 | `bridge-plan.ps1` on `entry-transition.json` | PASS: plan `d625ee81-2e6b-4080-809b-8aac95ffcf98`, ok true, create 4, conflict 0; transition item "(no state) -> ZZ_SPIKE_Draft" |
+| 2 | Dry run `bridge-apply.ps1 -PlanId d625ee81...` | PASS: ok true, four "would create", no error, `W_DRY_RUN` only |
+| 3 | Counts before (apply) | value lists 18, object types 7, properties 96, classes 7, workflows 0, metadata version 600 |
+| 4 | Baseline discovery | `local\discovery\34a0893d-0728-469c-a4b4-57aee9914b8b`: value lists 11, object types 7, property definitions 96, classes 7, workflows 0, user groups 2, named ACLs 4, unavailable reads 0, unresolved links 0, nodes 127, links 196 |
+
+#### Reflection results
+
+None new.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Apply, readback, rollback (next steps).
+
+#### Needs approval
+
+The console approval and apply above.
+
+### Report: Step 18c live cycle, apply and readback passed, 2026-11-22 13:57:08 -05:00
+
+#### Harry action needed
+
+Step 1 (optional): in M-Files Admin, open `ZZ_SPIKE_EntryWorkflow` and confirm the line from the start point into `ZZ_SPIKE_Draft`. Do not change anything.
+Step 2: in an interactive PowerShell 7 console at the repository root, approve and run the rollback (type testVault when asked):
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId d625ee81-2e6b-4080-809b-8aac95ffcf98 -Rollback
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback d625ee81-2e6b-4080-809b-8aac95ffcf98 -Apply -ApprovalFile ".\local\approvals\d625ee81-2e6b-4080-809b-8aac95ffcf98.rollback.json"
+```
+
+Paste back the rollback output.
+
+#### Changes made
+
+None to files except this report.
+
+Apply by Harry (output pasted in chat): ok true; workflow `ZZ_SPIKE_EntryWorkflow` id 119, states `ZZ_SPIKE_Draft` 143 and `ZZ_SPIKE_Done` 144, entry transition `ZZ_SPIKE_Entry` id 34; readback four `match`; counts before workflows 0, metadata version 600; after workflows 1, metadata version 604; observation: no automatic states or transitions after the workflow shell (0 and 0).
+
+Claude, read only after apply:
+
+| # | Check | Result |
+|---|---|---|
+| 1 | `bridge-apply.ps1 -Readback d625ee81...` | PASS, ok true, four `match` |
+| 2 | `read-entry-transitions.ps1` | `TRANSITION name=ZZ_SPIKE_Entry fromStateId=0 toStateId=143 triggerMode=0`: the server stored the bridge-written entry transition with source 0, target `ZZ_SPIKE_Draft`, manual, and kept its name |
+| 3 | Discovery `local\discovery\72476a5e-3590-4473-955b-d8831e7f5361` | value lists 11, object types 7, property definitions 96, classes 7, workflows 1, user groups 2, named ACLs 4, unavailable reads 0, unresolved links 1, nodes 131, links 201 |
+
+The one unresolved link is the expected `transitionFromState` link to `state:0` (predicted in the Step 18b report; discovery records the raw source). Not an error.
+
+#### Reflection results
+
+None new. Confirmed live: `IStateTransitions.Add` with `FromState = 0` and `UpdateWorkflowAdmin` create an entry transition; the server keeps its `Name`.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Admin visual check (optional Step 1); rollback and post-rollback state.
+
+#### Needs approval
+
+The console rollback approval above.
+
+### Report: Step 18c live cycle complete, baseline restored, 2026-11-22 13:58:58 -05:00
+
+#### Harry action needed
+
+Step 1: confirm the maturity level for the entry transition (level 4 proposed).
+Step 2: say whether to commit the Step 18b and 18c work (and the earlier uncommitted files). Nothing is committed.
+
+#### Changes made
+
+- `docs\stepsTodemo.md`: entry transition tracker row (line 315) notes the passed live cycle, level 4 proposed; new row in the proven scope register (plan `d625ee81`).
+- This report.
+
+Rollback by Harry (output pasted in chat): ok true; workflow 119 removed, states 143 and 144 and transition 34 removed with it; observation "workflow children gone after workflow removal" stillFound 0; countsCheck against journal countsBefore match true, delta none; counts after: workflows 0, metadata version 605.
+
+Claude, read only after rollback:
+
+| # | Check | Result |
+|---|---|---|
+| 1 | `bridge-apply.ps1 -Readback d625ee81...` | PASS: four items `not present after rollback` |
+| 2 | Discovery `local\discovery\fafad510-4f4b-4051-8fe3-86d6259f065e` | value lists 11, object types 7, property definitions 96, classes 7, workflows 0, user groups 2, named ACLs 4, unavailable reads 0, unresolved links 0, nodes 127, links 196 |
+| 3 | Compared with the pre-apply discovery `34a0893d...` | Identical on every count; metadata version 600 to 605 (excluded by rule) |
+
+Step 18c summary: plan `d625ee81` (create 4), dry run, apply with `-OpenEntryTransitionGuard`, readback 4 match, entry reader `ZZ_SPIKE_Entry fromStateId=0 toStateId=143 triggerMode=0`, discovery (1 expected unresolved link to `state:0`), rollback, readback absent, discovery at baseline.
+
+#### Reflection results
+
+None new.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Admin visual check of the entry line (optional, not reported). Permissions on the entry transition (design candidate 2, not in scope).
+
+#### Needs approval
+
+Maturity level (Step 1) and commit (Step 2).
+
+### Report: Entry transition level 4 confirmed, 2026-11-22 14:00:03 -05:00
+
+#### Harry action needed
+
+NONE. Next ACME step when Harry chooses: Step 17g (offline build, EUR 50,000 routing); its prompt is in the report "Step 17g-0 decisions recorded".
+
+#### Changes made
+
+`docs\stepsTodemo.md`: entry transition tracker row set to Green, level 4 (Harry confirmed 2026-11-22, plan `d625ee81`); proven scope register row marked level 4. This report.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+None. Commit remains Harry's call (nothing committed).
+
+### Report: Step 17g, 2026-11-22 14:18:27 -05:00
+
+# Step 17g: Automatic transitions with one property-value criterion (offline build), PRD D52 Step 17g extension
+
+#### Harry action needed
+
+Step 1: approve the design of `blueprints\spikes\transition-routing.json` (reply "Approve design"). Claude then sets `approval.design` true.
+Step 2: confirm M-Files Admin is online for the live cycle. Order and commands are in "Needs approval".
+
+No command is needed now.
+
+| # | Check | Result |
+|---|---|---|
+| 1 | ASCII check after every `.ps1` edit | PASS (`check-ascii.ps1`: OK); parse check of the three bridge scripts: 0 errors |
+| 2 | New test `test-step17g-transition-criteria.ps1` | PASS, 73 checks |
+| 3 | Regression: entry transition, 18b, 17d, 17d2, 17e-prep2, 17e-fix, 17f, workflow aliases | PASS (all; 59, 58, 14, 50, 24 checks where counted) |
+| 4 | Gate `run-gate.ps1 -Package d58-step15a` (run `d58-step15a-gate-17`) | PASS: checker 22 of 22, planner 20 of 20 identical to `wp0-run-2`; package tests passed |
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `scripts\bridge-check.ps1` | New `Test-PlainTransitionCriterion` and `Get-TransitionCriterionError`. For an automatic transition whose condition has no `function` and no `trigger`: property required and declared once in `propertyDefs` (else `E_MISSING_DEPENDENCY`), Integer or Floating (else `E_UNSUPPORTED`), operator one of `= != > < >= <=` and a numeric value of the property's type (else `E_SCHEMA`). The permission-spike rule now allows an automatic transition only when it has such a criterion and no permissions. `daysTo` and trigger conditions are unchanged. |
+| `scripts\bridge-plan.ps1` | New `Add-WorkflowCriteriaPlans`, called after `Add-WorkflowPermissionPlans`. It writes `condition { property, operator, conditionType (1 to 6), dataType, value }` into the plan item of a transition the plan creates; a reused transition with a criterion is refused (`E_UNSUPPORTED`, no comparison); an undeclared or non-numeric property is refused (`E_MISSING_DEPENDENCY`). |
+| `scripts\bridge-apply.ps1` | New switch `-OpenTransitionCriteriaGuard` (only with `-PlanId`). New `Test-TransitionCriteriaPlanScope` (exact shape: one `ZZ_SPIKE_` Integer or Floating property created; one `ZZ_SPIKE_` workflow created with four states; two automatic transitions, each with one criterion on that property, no permissions, planned criterion equal to the blueprint; two manual transitions with spike-group permissions planned; the two groups-only spike groups reuse-only and resolved; exactly 12 plan items) and `Assert-TransitionCriteriaApplyGuard` (`E_TRANSITION_CRITERIA_GUARD_CLOSED`). New `New-TransitionCriteria` (one `SearchCondition`: `Expression.DataPropertyValuePropertyDef`, `ConditionType`, `TypedValue.SetValue(<data type>, value)`, added to `SearchConditions`; returned with a unary comma so the collection is not unrolled). `Invoke-Create` checks independently (switch, accepted scope, planned criterion, resolved property ID, no permissions on an automatic transition), then sets `TriggerMode = 4` and `TriggerCriteria`. Inside the opened criteria scope the Step 17d permission writer is reused unchanged for the manual transitions. The apply loop resolves the criterion property by name to the ID created in the same run. The journal records `condition { property, propertyId, operator, conditionType, dataType, value }`. New `Test-TransitionCriteriaReadback` reads `TriggerCriteria` by direct assignment, enumerates it once, and compares count (1), expression type (1, property value), property ID, operator, data type and value; transition readback expects mode 4 with a journaled criterion and 0 otherwise. `Test-WorkflowScope` allows `condition` and `permissions` on transitions only inside the exact criteria scope. Rollback is unchanged (workflow, then property). Ordinary, entry-transition, permission, groups and Set-permissions paths are unchanged. |
+| `blueprints\spikes\transition-routing.json` | New fixture: property `ZZ_SPIKE_ContractValue` (Floating, alias `ZZ_SPIKE.ContractValue`, create); workflow `ZZ_SPIKE_WF_Routing` with `ZZ_SPIKE_Route`, `ZZ_SPIKE_AwaitExec`, `ZZ_SPIKE_AwaitMgr`, `ZZ_SPIKE_Signed`; automatic `ZZ_SPIKE_RouteExec` (`> 50000`) and `ZZ_SPIKE_RouteMgr` (`<= 50000`); manual `ZZ_SPIKE_SignExec` (`ZZ_SPIKE_Permission_Editors`, stand-in for Executive Management) and `ZZ_SPIKE_SignMgr` (`ZZ_SPIKE_Permission_Readers`, stand-in for Contract Managers); groups reuse. `approval.design` false. |
+| `scripts\spikes\test-step17g-transition-criteria.ps1` | New offline test, 73 checks: schema and checker (fixture accepted; 9 refusals; Integer case; three proven spike blueprints still accepted); planner (criterion carried, `<=` maps to 6, reuse refused, undeclared refused, Integer kept integral); scope (exact plan in scope, other scopes do not claim it, 25 refusals including null and empty collections); writer refusals; criteria builder returns the collection; apply refused without the switch; dry run; apply with readback match on all 10 items; stored criteria and ACLs; journal; 8 readback mismatches (value, operator, property, data type, manual mode, missing, empty, two criteria) and restore; blueprint and journal criterion mismatch; rollback order workflow then property; post-rollback absence; switch refused outside `-PlanId`. |
+| `scripts\spikes\test-step17d-permissions.ps1`, `scripts\spikes\test-workflow-aliases.ps1` | Import lists extended with the new scope functions (`Test-WorkflowScope` now calls `Test-TransitionCriteriaPlanScope`). No assertion changed. |
+| `scripts\spikes\baselines\d58-step15a-gate-17\` | New gate run output (untracked). |
+
+No schema, discovery or PRD change. No vault or server connection.
+
+#### Reflection results
+
+No new COM member beyond the Step 17a and 17g-0 lists: `IStateTransition.TriggerMode`, `TriggerCriteria`; `ISearchConditions.Add`, `GetEnumerator`; `ISearchCondition.Expression`, `ConditionType`, `TypedValue`; `IExpression.DataPropertyValuePropertyDef`, `Type`; `ITypedValue.SetValue`, `DataType`, `Value`; `MFConditionType` 3 and 6; `MFDatatypeFloating=3`; `MFASTModeCriteriaFulfilled=4`. The construction follows `scripts\create-workflow-from-spec.ps1:268-279` (reference). Server acceptance and the stored shape are Not verified until the live cycle.
+
+`GetExpressionAsText` is not used: it needs `PropertyDefs` and `ObjTypes` collections, not worth the extra reads for the readback; the structured comparison covers the criterion.
+
+#### Blockers
+
+None for the build. The live cycle needs Harry's design approval of the fixture and the console approvals.
+
+#### Not verified
+
+- Whether the server stores `TriggerCriteria` with expression type 1 after setting `DataPropertyValuePropertyDef`, and the shape of `TypedValue.Value` on readback (Floating as double).
+- Whether a manual transition returns `TriggerCriteria` as null or as an empty collection (readback does not read criteria on manual transitions).
+- Runtime routing on an object (not in scope; needs its own D52 decision).
+
+#### Needs approval
+
+1. Design approval of `blueprints\spikes\transition-routing.json`.
+2. Live cycle (after design approval; M-Files Admin confirmed online before each vault-connected command). Order: groups plan, routing plan; rollback routing, then groups.
+
+Groups (proven plan shape, Step 17e-prep2):
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath '.\blueprints\spikes\state-permissions-groups.json'
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{GROUP_PLAN_ID}}
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId {{GROUP_PLAN_ID}} -Apply -OpenGroupGuard -ApprovalFile ".\local\approvals\{{GROUP_PLAN_ID}}.apply.json"
+```
+
+Routing (Claude plans and dry-runs; Harry approves and applies):
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath '.\blueprints\spikes\transition-routing.json'
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId {{ROUTING_PLAN_ID}}
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{ROUTING_PLAN_ID}}
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId {{ROUTING_PLAN_ID}} -Apply -OpenTransitionCriteriaGuard -ApprovalFile ".\local\approvals\{{ROUTING_PLAN_ID}}.apply.json"
+```
+Expected: plan create 10 with 2 group skips; the two automatic transitions carry a planned criterion; apply readback 10 `match`.
+
+Claude, read only: `bridge-apply.ps1 -Readback {{ROUTING_PLAN_ID}} -Json` and `bridge-discover.ps1 -VaultName testVault`. Harry may also open `ZZ_SPIKE_WF_Routing` in Admin and look at the two dashed lines and their criteria.
+
+Rollback (Harry), routing first, then groups:
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{ROUTING_PLAN_ID}} -Rollback
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback {{ROUTING_PLAN_ID}} -Apply -ApprovalFile ".\local\approvals\{{ROUTING_PLAN_ID}}.rollback.json"
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{GROUP_PLAN_ID}} -Rollback
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback {{GROUP_PLAN_ID}} -Apply -OpenGroupGuard -ApprovalFile ".\local\approvals\{{GROUP_PLAN_ID}}.rollback.json"
+```
+Then Claude: readback of both plans (all absent) and discovery equal to the start (workflows 0, user groups 2, property definitions 96).
+
+### Report: Step 17g design approval recorded, 2026-11-22 14:20:28 -05:00
+
+#### Harry action needed
+
+Step 1: confirm M-Files Admin is online. Claude then plans and dry-runs the groups plan (`state-permissions-groups.json`); Harry approves and applies it with `-OpenGroupGuard` in the console.
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `blueprints\spikes\transition-routing.json` | `approval` set to design true, approvedBy Harry, date 2026-11-22, on Harry's chat approval ("Approve design"). Nothing else changed. |
+
+`bridge-check.ps1` on the fixture: ok, 0 errors. `test-step17g-transition-criteria.ps1`: 73 passed (the fixture check accepts design true with an approver and a date). No `.ps1` changed; gate not rerun.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Any live behaviour.
+
+#### Needs approval
+
+The console approvals of the live cycle.
+
+### Report: Step 17g live cycle, groups plan ready, 2026-11-22 14:22:03 -05:00
+
+#### Harry action needed
+
+Step 1: in an interactive PowerShell 7 console at the repository root, approve and apply the groups plan (type testVault when asked):
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId 92a9c1a0-de42-4eaf-a7bb-2c3544c80d78
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId 92a9c1a0-de42-4eaf-a7bb-2c3544c80d78 -Apply -OpenGroupGuard -ApprovalFile ".\local\approvals\92a9c1a0-de42-4eaf-a7bb-2c3544c80d78.apply.json"
+```
+
+Paste back the apply output.
+
+#### Changes made
+
+None to files except this report. Read only, after Harry confirmed M-Files Admin online: groups plan `92a9c1a0-de42-4eaf-a7bb-2c3544c80d78` from `state-permissions-groups.json`: ok true, create 2 (`ZZ_SPIKE_Permission_Readers`, `ZZ_SPIKE_Permission_Editors`), conflict 0. Dry run: ok true, two "would create", `W_DRY_RUN` only. Counts before: value lists 18, object types 7, properties 96, classes 7, workflows 0, metadata version 605.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Apply of the groups and everything after.
+
+#### Needs approval
+
+The console approval above.

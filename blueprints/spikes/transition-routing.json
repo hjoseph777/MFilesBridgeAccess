@@ -1,0 +1,50 @@
+{
+  "version": "1.0",
+  "target": { "vaultName": "testVault" },
+  "approval": { "design": true, "approvedBy": "Harry", "date": "2026-11-22" },
+  "valueLists": [],
+  "objectTypes": [],
+  "propertyDefs": [
+    { "name": "ZZ_SPIKE_ContractValue", "alias": "ZZ_SPIKE.ContractValue", "dataType": "Floating", "mode": "create", "source": "Designed" }
+  ],
+  "workflows": [
+    {
+      "name": "ZZ_SPIKE_WF_Routing",
+      "mode": "create",
+      "source": "Designed",
+      "states": [
+        { "id": "route", "name": "ZZ_SPIKE_Route", "x": 0, "y": 0, "source": "Designed" },
+        { "id": "awaitExec", "name": "ZZ_SPIKE_AwaitExec", "x": 200, "y": -100, "source": "Designed" },
+        { "id": "awaitMgr", "name": "ZZ_SPIKE_AwaitMgr", "x": 200, "y": 100, "source": "Designed" },
+        { "id": "signed", "name": "ZZ_SPIKE_Signed", "x": 400, "y": 0, "source": "Designed" }
+      ],
+      "transitions": [
+        {
+          "name": "ZZ_SPIKE_RouteExec", "from": "route", "to": "awaitExec", "automatic": true, "source": "Designed",
+          "condition": { "property": "ZZ_SPIKE_ContractValue", "operator": ">", "value": 50000 }
+        },
+        {
+          "name": "ZZ_SPIKE_RouteMgr", "from": "route", "to": "awaitMgr", "automatic": true, "source": "Designed",
+          "condition": { "property": "ZZ_SPIKE_ContractValue", "operator": "<=", "value": 50000 }
+        },
+        {
+          "name": "ZZ_SPIKE_SignExec", "from": "awaitExec", "to": "signed", "automatic": false, "source": "Designed",
+          "permissions": [
+            { "group": "ZZ_SPIKE_Permission_Editors", "read": "Allow", "edit": "Allow", "delete": "NotSet", "changePermissions": "NotSet" }
+          ]
+        },
+        {
+          "name": "ZZ_SPIKE_SignMgr", "from": "awaitMgr", "to": "signed", "automatic": false, "source": "Designed",
+          "permissions": [
+            { "group": "ZZ_SPIKE_Permission_Readers", "read": "Allow", "edit": "Allow", "delete": "NotSet", "changePermissions": "NotSet" }
+          ]
+        }
+      ]
+    }
+  ],
+  "classes": [],
+  "usersAndGroups": [
+    { "group": "ZZ_SPIKE_Permission_Readers", "members": [], "mode": "reuse" },
+    { "group": "ZZ_SPIKE_Permission_Editors", "members": [], "mode": "reuse" }
+  ]
+}

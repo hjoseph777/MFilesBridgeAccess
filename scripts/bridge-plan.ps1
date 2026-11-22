@@ -1184,6 +1184,43 @@ function Add-WorkflowPermissionPlans($Blueprint, $SecurityChanges, $Decisions) {
     }
 }
 
+# Step 17g (PRD D52): an automatic transition with one property-value criterion (no function, no trigger).
+# The plan item carries the criterion; the property is a blueprint propertyDef resolved by name at apply time.
+# Only a transition created by this plan may carry a criterion; a reused one is refused (no comparison).
+function Add-WorkflowCriteriaPlans($Blueprint, $Decisions) {
+    $conditionTypes = @{ '=' = 1; '!=' = 2; '>' = 3; '<' = 4; '>=' = 5; '<=' = 6 }
+    foreach ($workflow in @($Blueprint.workflows)) {
+        foreach ($transition in @($workflow.transitions)) {
+            if ($transition -isnot [System.Collections.IDictionary] -or -not $transition.Contains('condition') -or
+                -not ($transition.Contains('automatic') -and $transition.automatic -eq $true)) { continue }
+            $condition = $transition.condition
+            if ($condition -isnot [System.Collections.IDictionary] -or $condition.Contains('function') -or $condition.Contains('trigger')) { continue }
+            $key = "$($workflow.name)/$($transition.name)"
+            $decisionsForChild = @($Decisions | Where-Object { $_.item.kind -ceq 'transition' -and $_.item.key -ceq $key })
+            if ($decisionsForChild.Count -ne 1 -or $decisionsForChild[0].item.action -cne 'create') {
+                Add-Error 'E_UNSUPPORTED' 'A transition criterion requires a transition created by this plan.' "transition.$key"
+                continue
+            }
+            $propertyName = Normalize-BridgeName ([string]$condition.property)
+            $declared = @(@($Blueprint.propertyDefs) | Where-Object {
+                $_ -is [System.Collections.IDictionary] -and (Test-BridgeNameEqual ([string]$_.name) $propertyName)
+            })
+            $operator = [string]$condition.operator
+            if ($declared.Count -ne 1 -or [string]$declared[0].dataType -cnotin @('Integer', 'Floating') -or
+                -not $conditionTypes.ContainsKey($operator)) {
+                Add-Error 'E_MISSING_DEPENDENCY' "Criterion property '$propertyName' is not one declared Integer or Floating property, or the operator is unsupported." "transition.$key.condition"
+                continue
+            }
+            $dataType = [string]$declared[0].dataType
+            $value = if ($dataType -ceq 'Integer') { [long]$condition.value } else { [double]$condition.value }
+            $decisionsForChild[0].item.condition = [ordered]@{
+                property = Normalize-BridgeName ([string]$declared[0].name); operator = $operator
+                conditionType = [int]$conditionTypes[$operator]; dataType = $dataType; value = $value
+            }
+        }
+    }
+}
+
 # Step 17f (PRD D52): state "Set permissions" action with fixed groups, resolved like Step 17d permissions.
 function Add-WorkflowSetPermissionsPlans($Blueprint, $SecurityChanges, $Decisions) {
     foreach ($workflow in @($Blueprint.workflows)) {
@@ -1404,7 +1441,8 @@ try {
                     $decisions.Add((Add-Decision 'transition' $transition $transitions $vault $resolved $entry.name $decision.item.action))
                 }
                 if ($entry -is [System.Collections.IDictionary] -and $entry.Contains('entryTransition')) {
-                    $decisions.Add((Add-EntryTransitionDecision $entry.entryTransition $states $transitions $vault $resolved $entry.name $decision.item.action))
+                    # Step 18c fix (2026-11-22): the target is a blueprint state; the vault list is empty for a created workflow.
+                    $decisions.Add((Add-EntryTransitionDecision $entry.entryTransition @($entry.states) $transitions $vault $resolved $entry.name $decision.item.action))
                 }
             }
         }
@@ -1446,6 +1484,7 @@ try {
         }
     }
     Add-WorkflowPermissionPlans $blueprint $securityChanges $decisions
+    Add-WorkflowCriteriaPlans $blueprint $decisions
     Add-WorkflowSetPermissionsPlans $blueprint $securityChanges $decisions
     Add-WorkflowNotificationPlans $blueprint $inventory $securityChanges $peopleByName $decisions
     if (@($result.errors | Where-Object {

@@ -138,6 +138,24 @@ try {
         $failures.Add("plan item did not show the entry transition: $($decision.item | ConvertTo-Json -Compress)")
     } else { Write-Output 'PASS: plan item shows (no state) -> Draft' }
 
+    # Step 18c regression (2026-11-22): the planner call site must pass the blueprint states. For a workflow the
+    # plan creates, the vault state list is empty, and the live plan refused the entry transition.
+    $callSites = @($plannerAst.FindAll({
+        param($node)
+        $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -ceq 'Add-EntryTransitionDecision'
+    }, $true))
+    $callArgs = if ($callSites.Count -eq 1) { @($callSites[0].CommandElements | Select-Object -Skip 1) } else { @() }
+    if ($callSites.Count -ne 1 -or $callArgs.Count -lt 2 -or $callArgs[1].Extent.Text -cne '@($entry.states)') {
+        $failures.Add("planner call site does not pass the blueprint states: $(@($callSites | ForEach-Object { $_.Extent.Text }) -join ' | ')")
+    } else { Write-Output 'PASS: planner call site passes the blueprint states' }
+    $fixtureForPlan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($fixturePath)) -AsHashtable
+    $fixtureWorkflow = $fixtureForPlan.workflows[0]
+    $created = Add-EntryTransitionDecision $fixtureWorkflow.entryTransition @($fixtureWorkflow.states) @() $null @{} ([string]$fixtureWorkflow.name) 'create'
+    if ($created.item.action -cne 'create' -or -not $created.item.entryTransition -or
+        $created.item.reason -cne '(no state) -> ZZ_SPIKE_Draft' -or $created.item.toRef -cne 'ZZ_SPIKE_Draft') {
+        $failures.Add("created workflow: entry item was not planned: $($created.item | ConvertTo-Json -Compress)")
+    } else { Write-Output 'PASS: created workflow with no vault states plans (no state) -> ZZ_SPIKE_Draft' }
+
     $applyTokens = $null
     $applyErrors = $null
     $applyAst = [System.Management.Automation.Language.Parser]::ParseFile($apply, [ref]$applyTokens, [ref]$applyErrors)

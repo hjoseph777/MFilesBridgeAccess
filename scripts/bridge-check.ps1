@@ -44,6 +44,40 @@ function Add-Warning([string]$Code, [string]$Message, [string]$Where) {
     $result.warnings.Add([ordered]@{ code = $Code; message = $Message; where = $Where })
 }
 
+# Step 17g (PRD D52): a condition without function and trigger is a property-value criterion.
+function Test-PlainTransitionCriterion($Condition) {
+    return $Condition -is [System.Collections.IDictionary] -and -not $Condition.Contains('function') -and -not $Condition.Contains('trigger')
+}
+
+# The criterion property must be declared in the blueprint as Integer or Floating, the value a number of that
+# type, and the operator one of the six comparisons. Returns $null when the criterion is valid.
+function Get-TransitionCriterionError($Condition, $Blueprint) {
+    $operators = @('=', '!=', '>', '<', '>=', '<=')
+    if (-not $Condition.Contains('property') -or $Condition['property'] -isnot [string] -or [string]::IsNullOrWhiteSpace($Condition['property'])) {
+        return @{ code = 'E_SCHEMA'; message = 'A transition criterion requires a property name.' }
+    }
+    if (-not $Condition.Contains('operator') -or $operators -cnotcontains [string]$Condition['operator']) {
+        return @{ code = 'E_SCHEMA'; message = 'A transition criterion requires one of the operators = != > < >= <=.' }
+    }
+    $propertyKey = Get-BridgeNameKey (Normalize-BridgeName ([string]$Condition['property']))
+    $declared = @(@($Blueprint['propertyDefs']) | Where-Object {
+        $_ -is [System.Collections.IDictionary] -and (Get-BridgeNameKey (Normalize-BridgeName ([string]$_['name']))) -ceq $propertyKey
+    })
+    if ($declared.Count -ne 1) {
+        return @{ code = 'E_MISSING_DEPENDENCY'; message = "Criterion property '$($Condition['property'])' must be declared once in propertyDefs." }
+    }
+    $dataType = [string]$declared[0]['dataType']
+    if ($dataType -cnotin @('Integer', 'Floating')) {
+        return @{ code = 'E_UNSUPPORTED'; message = "Criterion property '$($Condition['property'])' must be Integer or Floating, not '$dataType'." }
+    }
+    $value = if ($Condition.Contains('value')) { $Condition['value'] } else { $null }
+    $isNumber = $value -is [int] -or $value -is [long] -or $value -is [double] -or $value -is [decimal]
+    if (-not $isNumber -or ($dataType -ceq 'Integer' -and -not ($value -is [int] -or $value -is [long]))) {
+        return @{ code = 'E_SCHEMA'; message = "Criterion value must be a number of type $dataType." }
+    }
+    return $null
+}
+
 function Add-Item([string]$Kind, $Entry, [string]$Where) {
     $name = Normalize-BridgeName ([string]$Entry['name'])
     $nameKey = Get-BridgeNameKey $name
@@ -277,6 +311,13 @@ foreach ($workflow in $blueprint['workflows']) {
         } elseif ($condition -and -not $transition['automatic']) {
             Add-Error 'E_SCHEMA' 'A condition requires an automatic transition.' "workflows.$($workflow['name']).transitions.$($transition['name'])"
         }
+        # Step 17g (PRD D52): a property-value criterion (no function, no trigger) on an automatic transition.
+        if ($transition['automatic'] -and (Test-PlainTransitionCriterion $condition)) {
+            $criterionReason = Get-TransitionCriterionError $condition $blueprint
+            if ($criterionReason) {
+                Add-Error $criterionReason.code $criterionReason.message "workflows.$($workflow['name']).transitions.$($transition['name']).condition"
+            }
+        }
     }
 }
 
@@ -399,7 +440,9 @@ if ($hasWorkflowPermissions) {
             Add-Error 'E_UNSUPPORTED' 'Permission spikes cannot contain entry transitions.' "workflows.$($workflow['name'])"
         }
         foreach ($transition in $workflow['transitions']) {
-            if ($transition.Contains('automatic') -and $transition['automatic']) {
+            # Step 17g: an automatic transition with a property-value criterion and no permissions is allowed.
+            if ($transition.Contains('automatic') -and $transition['automatic'] -and
+                ($transition.Contains('permissions') -or -not (Test-PlainTransitionCriterion $transition['condition']))) {
                 Add-Error 'E_UNSUPPORTED' 'Permission spikes cannot contain automatic transitions.' "workflows.$($workflow['name']).transitions.$($transition['name'])"
             }
         }

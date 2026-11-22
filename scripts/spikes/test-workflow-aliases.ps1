@@ -33,7 +33,8 @@ $planPath = Join-Path $repoRoot 'scripts\bridge-plan.ps1'
 $applyPath = Join-Path $repoRoot 'scripts\bridge-apply.ps1'
 $functions = @(Import-ProductionFunctions $planPath @('Get-WorkflowDetail', 'Get-VaultStateAliases', 'Test-StateAliasConflict')) +
     @(Import-ProductionFunctions $applyPath @('New-BridgeError', 'Get-Aliases', 'Get-EntryAlias', 'Get-StateNotificationSnapshot',
-        'Get-WorkflowSnapshot', 'Invoke-Create', 'Test-AliasReadback', 'Test-WorkflowReadback', 'Test-WorkflowScope'))
+        'Get-WorkflowSnapshot', 'Invoke-Create', 'Test-AliasReadback', 'Test-WorkflowReadback', 'Test-WorkflowScope',
+        'Test-TransitionCriteriaPlanScope', 'Get-GroupsOnlySpikeNames'))
 foreach ($f in $functions) { . $f }
 
 $script:result = [ordered]@{ errors = [System.Collections.Generic.List[object]]::new() }

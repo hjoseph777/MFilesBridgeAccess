@@ -1,0 +1,48 @@
+{
+  "version": "1.0",
+  "target": {
+    "vaultName": "testVault"
+  },
+  "approval": {
+    "design": true,
+    "approvedBy": "Harry",
+    "date": "2026-11-21"
+  },
+  "valueLists": [],
+  "objectTypes": [
+    {
+      "name": "Document",
+      "plural": "Documents",
+      "mode": "reuse",
+      "source": "Designed",
+      "evidence": "Built-in type. The PRD D65 spike class is created under it. Not created or changed."
+    }
+  ],
+  "propertyDefs": [
+    {
+      "name": "ZZ_SPIKE_Prop_PcText",
+      "alias": "ZZ_SPIKE.PropPcText",
+      "mode": "create",
+      "dataType": "Text",
+      "source": "Designed"
+    }
+  ],
+  "workflows": [],
+  "classes": [
+    {
+      "name": "ZZ_SPIKE_Class_PcRule",
+      "alias": "ZZ_SPIKE.ClassPcRule",
+      "mode": "create",
+      "objectType": "Document",
+      "properties": [
+        {
+          "name": "ZZ_SPIKE_Prop_PcText",
+          "required": false
+        }
+      ],
+      "workflow": null,
+      "workflowMode": "default",
+      "source": "Designed"
+    }
+  ]
+}
