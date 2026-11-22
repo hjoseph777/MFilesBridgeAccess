@@ -1215,3 +1215,7 @@ Rules for every step:
 2. Reuse the proven helpers unchanged. If a change touches a proven path, say which path and why. Re-run only that path's offline tests and the gates. A live repeat needs Harry's decision.
 3. New branches (for example a new principal kind) get new tests. They do not copy or re-test the old branch.
 4. If this register is wrong or out of date, report it. Do not repeat work to check it.
+
+Closure (Step 17e-prep, 2026-11-21 18:01 -05:00): Step 17a2 closed as partial. The planner error-list fix and the class-association comparison fix were carried into Step 17d (done). No separate remediation stream is opened.
+
+Group creation scope (Step 17e-prep reflection, 2026-11-21): the bridge creates a `userGroup` only in two fixed shapes: the Step 15a notification plan (one empty group, one workflow; rollback removes the group after the workflow) and the D58 PersonGroup profile (one person, one group, one membership; rollback retains the group). A standalone groups-only plan is refused (`E_USER_GROUP_APPLY_GUARD_CLOSED`, or `E_PROVISIONING_FIRST_PASS_SCOPE` with the provisioning guard open), and its readback and rollback guards are closed. No path was added.

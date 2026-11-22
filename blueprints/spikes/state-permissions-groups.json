@@ -1,0 +1,14 @@
+{
+  "version": "1.0",
+  "target": { "vaultName": "testVault" },
+  "approval": { "design": true, "approvedBy": "Harry", "date": "2026-11-21" },
+  "valueLists": [],
+  "objectTypes": [],
+  "propertyDefs": [],
+  "workflows": [],
+  "classes": [],
+  "usersAndGroups": [
+    { "group": "ZZ_SPIKE_Permission_Readers", "members": [] },
+    { "group": "ZZ_SPIKE_Permission_Editors", "members": [] }
+  ]
+}

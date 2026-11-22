@@ -39,7 +39,8 @@ $applyFunctions = Import-ProductionFunctions $applyPath @(
     'Test-NotificationGroupPlanScope', 'Get-Aliases', 'Get-StateNotificationSnapshot', 'Get-WorkflowSnapshot',
     'Set-WorkflowStateNotification', 'Get-ResolvedWorkflowNotification', 'Test-WorkflowReadback',
     'Get-UserGroupJournalEntries', 'Test-NotificationGroupJournalScope', 'Assert-UserGroupReadbackGuard',
-    'Assert-UserGroupRollbackGuard', 'Get-RollbackTargets', 'Invoke-Remove'
+    'Assert-UserGroupRollbackGuard', 'Get-RollbackTargets', 'Invoke-Remove',
+    'Get-GroupsOnlySpikeNames', 'Test-GroupsOnlyJournalScope'
 )
 foreach ($function in @($planFunctions) + @($applyFunctions)) { . $function }
 

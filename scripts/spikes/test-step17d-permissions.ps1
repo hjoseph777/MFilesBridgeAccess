@@ -42,7 +42,8 @@ Import-Functions (Join-Path $root 'scripts\bridge-plan.ps1') @('Add-SecurityChan
 Import-Functions (Join-Path $root 'scripts\bridge-apply.ps1') @(
     'New-BridgeError', 'Test-PermissionPlanScope', 'Assert-PermissionApplyGuard',
     'New-WorkflowPermissionAcl', 'Get-WorkflowPermissionSnapshot', 'Test-WorkflowPermissionReadback',
-    'Get-RollbackTargets', 'Invoke-ApplyPlan', 'Invoke-Create', 'Get-EntryAlias'
+    'Get-RollbackTargets', 'Invoke-ApplyPlan', 'Invoke-Create', 'Get-EntryAlias',
+    'Get-GroupsOnlySpikeNames', 'Test-GroupsOnlyPlanScope'
 )
 $fixturePath = Join-Path $root 'blueprints\spikes\state-permissions.json'
 $raw = [IO.File]::ReadAllText($fixturePath)

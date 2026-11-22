@@ -21242,3 +21242,470 @@ The previously reflected ACL members were reused; no new DLL reflection was need
 #### Needs approval
 
 No command is required of Harry for this offline step. A later Step 17e live cycle and the fixture's design approval require Harry's separate decisions; the proposed commands remain in the Step 17d report and must not be run yet. Harry confirms M-Files Admin is online before any future vault-connecting command.
+
+### Report: Step 17d and 17d2 commit, 2026-11-21 17:55:31 -05:00
+
+#### Harry action needed
+
+NONE. This report is a post-commit change and is not included in the commit.
+
+#### Changes made
+
+Confirmed: staged Harry's requested paths and created commit `6340fe1`, "Step 17d and 17d2: fixed-group permissions offline, two collection fixes, register and docs", with the required Copilot co-author trailer. No push was made.
+
+#### Reflection results
+
+No vault connection or COM reflection. A local credential-pattern scan of the requested tracked additions and untracked files found no matches; the staged diff whitespace check passed. The scan is not proof that all secrets are absent.
+
+#### Blockers
+
+None for the commit. The earlier untracked `scripts\spikes\baselines\d58-step15a-gate-8` and `scripts\spikes\baselines\wp3-gate-5` were outside the requested staging paths and remain untracked.
+
+#### Not verified
+
+No new tests were run for this commit; the Step 17d2 report records the offline validation.
+
+#### Needs approval
+
+No command is required of Harry now. Live permission use still needs the separate decision recorded in the Step 17d2 report.
+
+### Report: Step 17e-prep, 2026-11-21 18:01:06 -05:00
+
+Step 17e-prep: spike group fixture and approval package (offline only). Entry condition met: Step 17d2 done, commit `6340fe1` exists. The proven scope register in `docs\stepsTodemo.md` was read first. No vault or server connection, no MCP bridge tool, no PRD or ARCHITECTURE edit, no `approval.design` set to true.
+
+#### Harry action needed
+
+Step 1: in M-Files Admin, open testVault > User groups and say whether `ZZ_SPIKE_Permission_Readers` and `ZZ_SPIKE_Permission_Editors` exist, and whether they have members. This is a look in the Admin tool, not a bridge command. Paste back: "exist: yes/no, members: none/<count>".
+Step 2 (only if they do not exist): choose the group route, A, B or C (decision 1 below).
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `docs\stepsTodemo.md` | Added the 17a2 closure line and the group-creation scope finding below the proven scope register rules. |
+| `docs\PROGRESS.md` | This report, including the 17a2 closure record. |
+
+Closure record: Step 17a2 closed as partial. The planner error-list fix and the class-association comparison fix were carried into Step 17d (done). No separate remediation stream is opened.
+
+Not written: `blueprints\spikes\state-permissions-groups.json`. Task 2 hit its stop condition (no standalone group-creation path), so tasks 3 and 4 were not done. No `.ps1` file changed, so `check-ascii.ps1` and `run-gate.ps1` were not run.
+
+#### Reflection results
+
+Question: can the bridge create an empty user group in testVault today, in a plan of its own?
+
+| # | Check | Finding | Label |
+|---|---|---|---|
+| 1 | PRD D55 | Covers user groups at vault level: groups and memberships follow the standard pipeline with a SECURITY CHANGES section. Condition (c) requires security changes in a plan separate from metadata and workflow changes. | Confirmed (text read) |
+| 2 | `schema\blueprint-1.0.schema.json` | `usersAndGroups[]` with `group`, `members`, optional `mode` (`reuse` only) and `membersComplete`. No declared mode means create-or-reuse. A two-group, empty-members blueprint is expressible. | Confirmed (text read) |
+| 3 | `scripts\bridge-check.ps1` | Accepts `usersAndGroups`; emits `userGroup` items; refuses members on a reuse-only group. | Confirmed (code read) |
+| 4 | `scripts\bridge-plan.ps1` | Plans `userGroup` items as create when absent, skip when present, refuse on ambiguity or a missing reuse-only group, under SECURITY CHANGES. | Confirmed (code read) |
+| 5 | `scripts\bridge-apply.ps1` apply routing | A plan with security items is routed by shape. (a) `Test-NotificationGroupPlanScope`: exactly one group, one workflow with one notification action naming that group, five create items. (b) `Test-PermissionPlanScope`: two reuse-only groups with action `skip`; a `create` is out of scope. (c) Anything else goes to `Assert-UserGroupApplyGuard`: refused with `E_USER_GROUP_APPLY_GUARD_CLOSED`; with the provisioning guard open, `Test-ProvisioningFirstPassPlanShape` refuses it with `E_PROVISIONING_FIRST_PASS_SCOPE` (one person, no group), or under `-ProvisioningProfile PersonGroup` requires exactly one person, one group and one membership. | Confirmed (code read) |
+| 6 | `scripts\bridge-apply.ps1` readback and rollback guards | `Assert-UserGroupReadbackGuard` and `Assert-UserGroupRollbackGuard` accept a `userGroup` journal only in the notification shape; any other `userGroup` journal is refused with `E_USER_GROUP_READBACK_GUARD_CLOSED` or `E_USER_GROUP_ROLLBACK_GUARD_CLOSED`. | Confirmed (code read) |
+| 7 | Existing offline test | `scripts\spikes\test-user-groups.ps1` asserts `E_USER_GROUP_APPLY_GUARD_CLOSED` for a generic group apply. | Confirmed (code read); the test was not run in this step |
+| 8 | Interop members | `UserGroupOperations.AddUserGroupAdmin`, `GetUserGroupAdmin`, `GetUserGroupList`, `RemoveUserGroupAdmin` are used by the proven 15a3 path, already reflected in Steps 17a and 17c (register row). Not reflected again. | Confirmed by register; no new reflection |
+
+Result: D55 covers user groups, but the bridge has no path to create two empty groups in a plan of their own. Stop condition of task 2 met. No path was added.
+
+Group existence: the newest saved discovery file under `local\discovery\` does not contain either name. That file is a SQL add-in discovery, not a group inventory, so this is not evidence of absence. The last structure discovery after 15a3 (`4eab9228`) counted 3 user groups at baseline; names are not recorded here. Existence on testVault: Not verified.
+
+Task 5, does journal-based rollback remove a bridge-created group:
+
+| Shape | Answer | Label |
+|---|---|---|
+| Step 15a notification shape | Yes. Rollback of plan `ba95832e` removed workflow 114, then group 105; final discovery `4eab9228` back at baseline (userGroups 3). | Confirmed (PROGRESS.md Step 15a3 rollback report) |
+| D58 PersonGroup profile | No, by design. The empty owned group is retained (`rollbackStatus retained`); the membership is removed and the accounts are disabled or deleted under D62. | Confirmed (code read, `scripts\lib\provisioning-person-group.ps1`) |
+| Standalone groups-only plan | No path exists; the rollback guard refuses the journal. | Not verified |
+
+#### Blockers
+
+1. No standalone group-creation path (task 2 stop). Fixture `state-permissions-groups.json` not written.
+2. `state-permissions.json` declares both groups `mode: reuse`; its plan refuses if either group is missing (`E_MISSING_DEPENDENCY`). The 17e permissions cycle cannot run until both groups exist.
+3. Carried from 17d2: the permission path is offline-proven only; live use still needs Harry's D52 decision.
+
+#### Not verified
+
+- Existence and membership of `ZZ_SPIKE_Permission_Readers` and `ZZ_SPIKE_Permission_Editors` on testVault.
+- `test-user-groups.ps1` was not run in this step.
+- Any rollback of a groups-only journal.
+
+#### Needs approval
+
+Approval package. Nothing below is authorized yet. Before every vault-connecting command, Harry confirms M-Files Admin tools are online; if not, stop.
+
+(a) Decisions Harry must make
+
+| # | Decision | Options | Recommended |
+|---|---|---|---|
+| 1 | How the two groups come to exist (only if Harry's Step 1 says they do not) | **B.** Narrow D52 extension for an offline build step 17e-prep2: a groups-only scope in `bridge-apply.ps1` for exactly two empty `ZZ_SPIKE_` groups, its own guard switch, readback, and a rollback that removes them only if empty and journal-owned (reuses the proven 15a removal call). Then a live groups cycle. Cost: one offline build step plus one live cycle. Keeps D55(c) and the groups-first order. **A.** Harry creates the two empty groups by hand in M-Files Admin and deletes them by hand after 17e. Cost: no code; the groups are not bridge-owned, so no bridge rollback and no bridge capability claim. **C.** Fold group creation into the permissions plan, as in 15a. Cost: one build step and one live cycle; needs a D55(c) exception like 15a's and breaks the groups-first order. | B |
+| 2 | D52 text for the 17e live cycle | Proposed: "Narrow extension approved by Harry, <date>: demo Step 17e may run a human-run testVault cycle of the approved ZZ_SPIKE_ blueprint `blueprints\spikes\state-permissions.json` (check, plan, approve, apply with `-OpenPermissionGuard`, readback, discovery, rollback, readback, discovery), with the two `ZZ_SPIKE_Permission_` groups reused and unchanged. Same guards, journal, rollback, name and GUID check as the rest of D52. No property-based principal, no automatic transition, no precondition, no user, login, group or membership change. This extension changes no other phase gate." | Approve after decision 1 is settled |
+| 3 | Design approval, `state-permissions.json` | Harry sets `approval.design` true with `approvedBy` and date. | After decision 2 |
+| 4 | Design approval, `state-permissions-groups.json` | Route B only; the file is written in 17e-prep2. | Route B only |
+| 5 | D55 approval for group creation | Route B: a plan of two group creates under SECURITY CHANGES, approved in the console with `bridge-approve.ps1` and typed `testVault`. Route A: none (hand creation). | Route B |
+
+(b) Order: groups first (plan G), then the permissions cycle (plan P). Rollback in reverse: P, then G.
+
+(c) Commands. The route B guard switch is built in 17e-prep2, so it is shown as a placeholder.
+
+Groups (route B only, after 17e-prep2):
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-check.ps1 -BlueprintPath '.\blueprints\spikes\state-permissions-groups.json'
+pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath '.\blueprints\spikes\state-permissions-groups.json'
+$GroupPlanId = '{{GROUP_PLAN_ID}}'
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId $GroupPlanId
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId $GroupPlanId -Apply -OpenGroupGuard -ApprovalFile ".\local\approvals\$GroupPlanId.apply.json"
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback $GroupPlanId
+```
+
+Permissions cycle (any route, after the groups exist; unchanged from the Step 17d report):
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-check.ps1 -BlueprintPath '.\blueprints\spikes\state-permissions.json'
+pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath '.\blueprints\spikes\state-permissions.json'
+$PlanId = '{{PERMISSION_PLAN_ID}}'
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId $PlanId
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId $PlanId -Apply -OpenPermissionGuard -ApprovalFile ".\local\approvals\$PlanId.apply.json"
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback $PlanId
+pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+```
+
+At each approval prompt Harry types `testVault`. Any refusal, mismatch or unexpected result stops the cycle.
+
+(d) What readback must show for each group (`ZZ_SPIKE_Permission_Readers`, `ZZ_SPIKE_Permission_Editors`):
+
+| Point | After group apply (G) | During permissions cycle (P) | After G rollback |
+|---|---|---|---|
+| Found by name | exactly one match | exactly one match, plan action `skip` | absent |
+| Members | empty | empty, unchanged | n/a |
+| Vault ID | equals the journal `afterState` ID | equals the plan `vaultId` | n/a |
+| Ownership | `bridgeCreated`, `priorAbsence`, `rollbackOwned` true | not in P's journal as created | n/a |
+| Permission entries | n/a | Readers: read Allow on `ZZ_SPIKE_Draft`. Editors: read and edit Allow on `ZZ_SPIKE_Ready` and on `ZZ_SPIKE_Move` | n/a |
+
+(e) Rollback sequence. Permissions plan first:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId $PlanId -Rollback
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback $PlanId -Apply -ApprovalFile ".\local\approvals\$PlanId.rollback.json"
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback $PlanId
+pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+```
+
+Expected: workflow `ZZ_SPIKE_WF_Permissions` and its states, transition and ACLs removed; both groups still present and empty.
+
+Then the group plan (route B only):
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId $GroupPlanId -Rollback
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback $GroupPlanId -Apply -OpenGroupGuard -ApprovalFile ".\local\approvals\$GroupPlanId.rollback.json"
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Readback $GroupPlanId
+pwsh -NoProfile -File .\scripts\bridge-discover.ps1 -VaultName testVault
+```
+
+Expected: both groups absent; final discovery equal to the pre-cycle baseline (userGroups back to its start count). Route A: Harry deletes the two groups by hand in M-Files Admin after P's rollback.
+
+### Report: Step 17e-prep, group check and route decision, 2026-11-21 19:32:46 -05:00
+
+#### Harry action needed
+
+Step 1: approve, change or decline the proposed D52 extension text below for Step 17e-prep2. Because the text goes into `docs\PRD.md`, also say whether Claude may add it there (CLAUDE.md rule 9) or whether Harry adds it.
+Step 2: once approved, start Step 17e-prep2 with the prompt below.
+
+#### Changes made
+
+Docs only (`docs\PROGRESS.md`, this report). No code, blueprint, schema or PRD change. No vault connection by Claude. No `.ps1` changed, so `check-ascii.ps1` and the gate were not run.
+
+| Item | Result | Label |
+|---|---|---|
+| Group check in M-Files Admin (Harry, screenshot of testVault > User Groups) | `ZZ_SPIKE_Permission_Readers` and `ZZ_SPIKE_Permission_Editors` do not exist. Present: `All internal and external users`, `All internal users`, `ZZ_SPIKE_Reviewers`. | Confirmed by Harry |
+| Count against last structure discovery | 3 groups, equal to the `4eab9228` baseline count (userGroups 3). | Confirmed (screenshot and report) |
+| `ZZ_SPIKE_Reviewers` origin | Declared in `blueprints\spikes\provision-person-group.json`; the D58 PersonGroup rollback retains the owned empty group by design. Not a 17e item; not touched. | Confirmed (blueprint and code read); emptiness Not verified (screenshot shows no members column) |
+| Route for the two groups | Harry chose route B. | Decision recorded |
+
+#### Reflection results
+
+None new. The Step 17e-prep reflection stands: no groups-only create, readback or rollback path exists today.
+
+#### Blockers
+
+17e-prep2 cannot start until Harry approves its D52 extension. Building the groups-only path without it would add a path that the 17d extension excluded ("no user, login or group creation or change").
+
+#### Not verified
+
+Members of `ZZ_SPIKE_Reviewers`.
+
+#### Needs approval
+
+Proposed D52 extension text (for Harry to approve; not added to the PRD):
+
+"Narrow extension approved by Harry, <date>: demo Step 17e-prep2 may run offline implementation and fake-adapter testing, and a later human-run testVault cycle, of a groups-only security plan that creates exactly two empty ZZ_SPIKE_ user groups, `ZZ_SPIKE_Permission_Readers` and `ZZ_SPIKE_Permission_Editors`, declared in `blueprints\spikes\state-permissions-groups.json`. Scope: (a) a closed scope guard in `scripts\bridge-apply.ps1`, opened by an explicit switch, that accepts only a plan of exactly these two `userGroup` create items with no members and no other item; (b) apply, journal, readback and rollback for that plan; rollback removes each group only when it is journal-owned, its name matches, and it has no members, otherwise it keeps the group and reports; (c) the same name and GUID check, dry-run default, `bridge-approve.ps1` approval with typed testVault, and SECURITY CHANGES section as the rest of D52 and D55. Reuse the proven `AddUserGroupAdmin` and `RemoveUserGroupAdmin` calls from Step 15a. No membership, user, login, permission, workflow or metadata change in this plan; no change to the Step 15a, PersonGroup or Step 17d paths. This extension changes no other phase gate; checker 22 of 22 and planner 20 of 20 stay byte-identical to wp0-run-2."
+
+Prompt for Step 17e-prep2 (to run after approval):
+
+```
+Read the "Proven scope register: do not repeat" in docs/stepsTodemo.md first. Do not repeat any proven scope or test.
+
+Step 17e-prep2: groups-only creation path (offline only)
+
+Entry condition: Harry approved the Step 17e-prep2 D52 extension and it is in docs/PRD.md.
+Do not run any command or MCP tool that connects to a vault. Do not set any approval.design value to true.
+
+Tasks:
+1. State the step before any write.
+2. Write blueprints/spikes/state-permissions-groups.json: only ZZ_SPIKE_Permission_Readers and ZZ_SPIKE_Permission_Editors, members [], no mode (create), approval.design false, all other arrays empty.
+3. In scripts/bridge-apply.ps1, add a closed groups-only scope guard (own switch) beside Test-NotificationGroupPlanScope, and matching readback and rollback journal guards. Rollback removes a group only when journal-owned, name-matched and empty. Do not change the 15a, PersonGroup or 17d paths; say which shared helper you touch and why.
+4. New fake-adapter test: guard closed, wrong shapes refused (one group, three groups, members, extra item, non-ZZ_SPIKE_ name), create and journal, readback match and mismatch, rollback order and the non-empty-group refusal, post-rollback readback.
+5. Run scripts/check-ascii.ps1 after every .ps1 edit, the new test, test-user-groups.ps1, test-step17d2-lifecycle.ps1, and run-gate.ps1 -Package d58-step15a (checker 22/22, planner 20/20 byte-identical to wp0-run-2).
+6. Validate state-permissions-groups.json offline with the schema validator.
+7. Update the 17e approval package in docs/PROGRESS.md with the real switch name in place of -OpenGroupGuard.
+
+Report with the Appendix D template and stop. Harry starts the next step.
+```
+
+### Report: Step 17e-prep, D52 extension added, 2026-11-21 19:39:49 -05:00
+
+#### Harry action needed
+
+Step 1: start Step 17e-prep2 with the prompt in the previous report ("group check and route decision").
+
+#### Changes made
+
+On Harry's request ("Approve, add to PRD"), the approved Step 17e-prep2 narrow extension was appended to the D52 row in `docs\PRD.md`, word for word as drafted, dated 2026-11-21. No other PRD text changed. No code, blueprint or schema change; no vault connection; no `.ps1` changed, so `check-ascii.ps1` and the gate were not run.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None. The Step 17e-prep2 entry condition is now met.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+None for this record. Step 17e-prep2 writes no vault; its later live groups cycle and the design approval of `state-permissions-groups.json` remain Harry's separate decisions.
+
+### Report: Step 17e-prep2, 2026-11-21 20:03:39 -05:00
+
+Step 17e-prep2: groups-only creation path (offline only). Entry condition met: the Step 17e-prep2 D52 extension is in `docs\PRD.md`. The proven scope register was read first. No vault or server connection, no MCP bridge tool, no `approval.design` set to true, no commit.
+
+#### Harry action needed
+
+NONE for this offline step. Before any live run: (1) review this step; (2) set `approval.design` true in `blueprints\spikes\state-permissions-groups.json` (design approval, decision 4 of the Step 17e-prep package); (3) confirm M-Files Admin tools are online before the first command. The live commands are in the Step 17e-prep report; `{{GROUP_GUARD_SWITCH}}` there is now `-OpenGroupGuard`.
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `blueprints\spikes\state-permissions-groups.json` | New. Only `ZZ_SPIKE_Permission_Readers` and `ZZ_SPIKE_Permission_Editors`, `members: []`, no `mode` (create), all other arrays empty, `approval.design` false. |
+| `scripts\bridge-apply.ps1` | New switch `-OpenGroupGuard`. New functions `Get-GroupsOnlySpikeNames` (the two names, fixed in code), `Test-GroupsOnlyPlanScope`, `Assert-GroupsOnlyApplyGuard`, `Test-GroupsOnlyJournalScope`. Routing in `Invoke-ApplyPlan`: an exact groups-only plan goes to the standard apply path; `-Apply` without the switch fails `E_GROUP_GUARD_CLOSED` before any connection; the dry run needs no switch. `Invoke-RollbackPlan`: `-Apply` on a groups-only journal without the switch fails `E_GROUP_GUARD_CLOSED` before connecting; dry run needs no switch. `Invoke-Main`: the switch is refused with `-Readback` or `-Status`. |
+| `scripts\spikes\test-step17e-prep2-groups.ps1` | New fake-adapter test, 58 checks. |
+| `scripts\spikes\test-step17d-permissions.ps1`, `test-d58-step15a.ps1`, `test-d58-step13b3.ps1` | Import lists only: added `Get-GroupsOnlySpikeNames` and the new scope function each harness now reaches. No assertion changed. |
+| `docs\PROGRESS.md` | `{{GROUP_GUARD_SWITCH}}` replaced by `-OpenGroupGuard` in the Step 17e-prep package; this report. |
+
+Shared paths touched, and why:
+
+| Proven path | Touch | Why | Re-tested by |
+|---|---|---|---|
+| `Invoke-ApplyPlan` security routing (15a, 17d, provisioning) | Adds a third `-not $groupsOnlyPlan` condition beside the notification and permission checks | Send the exact groups-only plan to the standard path instead of the closed provisioning guard | Gate (15a, 15a3), 17d, 17d2, new test |
+| `Assert-UserGroupReadbackGuard`, `Assert-UserGroupRollbackGuard` | One added line each: accept an in-scope groups-only journal | Mirror the 15a notification exception | Gate (15a), 13b3, new test |
+| `Invoke-RollbackPlan` | One added switch check before connecting | Rollback write needs the explicit switch | 13b3, new test |
+
+Not changed: `Invoke-Create` (the proven 15a `AddUserGroupAdmin` branch is reused), `Test-Readback`, `Test-InUse` (member refusal), `Invoke-Remove` (`RemoveUserGroupAdmin`), `Get-RollbackTargets`, journal format, the 15a, PersonGroup and 17d scope functions, the planner and checker.
+
+Journal shape (corrects the Step 17e-prep table (d)): each group entry is `kind userGroup`, `key` and `name` equal to the group name, `vaultId`, `seq`, `rollback: true`. The `bridgeCreated`, `priorAbsence` and `rollbackOwned` fields belong to the provisioning journal and are not used here. Readback checks: found once by name, the name resolves to the journal `vaultId`, members empty. Rollback removes in reverse `seq` order (Editors, then Readers), each only after a name check by ID and an empty-members check; a group with members stops the rollback with `E_IN_USE` and is kept.
+
+#### Reflection results
+
+No new COM member is used. `AddUserGroupAdmin`, `GetUserGroupAdmin`, `GetUserGroupList`, `RemoveUserGroupAdmin` are the members already proven live in Step 15a3 and listed in the register. Not reflected again.
+
+#### Test results
+
+| Command | Result | Label |
+|---|---|---|
+| `pwsh -NoProfile -File .\scripts\check-ascii.ps1` | `OK` after every `.ps1` edit | Confirmed |
+| `pwsh -NoProfile -File .\scripts\spikes\test-step17e-prep2-groups.ps1` | 58 checks passed: schema; exact scope accepted; 16 wrong plan shapes refused (one group, three groups, member, membersComplete, reuse mode, other spike name, non-spike name, case-variant and exact duplicate, workflow, peopleToProvision, extra item, skip action, planned vault ID, membership item, security list mismatch); other scopes do not claim it; closed guard refuses apply and writes nothing; dry run writes nothing; non-matching group plans still fail `E_USER_GROUP_APPLY_GUARD_CLOSED` with the switch open; apply creates two empty groups, journal and readback match, foreign groups untouched; second apply refused; readback match and member mismatch; rollback dry run; rollback without switch refused; member keeps group (`E_IN_USE`); rollback removes Editors then Readers; post-rollback readback absent; renamed group refused (`E_NAME_CHECK`); partial apply (second create fails) journals one group and rolls it back; 11 journal-scope edge cases; switch refused with `-Readback` and `-Status` | Confirmed |
+| `pwsh -NoProfile -File .\scripts\spikes\run-gate.ps1 -Package d58-step15a` | PASS. Output `d58-step15a-gate-11`; `diff -rq` against `wp0-run-2` canonical (22) and plan-canonical (20): exit 0, no differences | Confirmed |
+| `test-step17d-permissions.ps1` | 36 passed | Confirmed |
+| `test-step17d2-lifecycle.ps1` | 35 passed | Confirmed |
+| `test-d58-step13b3.ps1` | 10 passed | Confirmed |
+| `Test-Json` on `state-permissions-groups.json` with `schema\blueprint-1.0.schema.json` | True | Confirmed |
+| `git diff --check -- scripts blueprints` | exit 0 | Confirmed |
+
+The first gate run failed in `test-d58-step15a.ps1` because its import list lacked the new function; its output folder `scripts\spikes\baselines\d58-step15a-gate-10` is a failed-run folder (untracked, not product code). `test-d58-step13b3.ps1` and `test-step17d-permissions.ps1` failed for the same reason before their import lists were updated.
+
+#### Blockers
+
+None for this offline step.
+
+#### Pre-existing findings (not caused by this step, not fixed)
+
+1. `test-user-groups.ps1` fails: `Assert-UserGroupApplyGuard` calls `Get-ProvisioningPlanItems`, which the harness never loads. It fails the same way at HEAD `6340fe1` in a clean worktree. Confirmed.
+2. `test-d58-step1.ps1`, `test-d58-step2.ps1`, `test-d58-step3.ps1` fail at HEAD as well (step 1: "usersAndGroups rejects null instead of iterating it ... got ok=True"). Stale harnesses. Confirmed failing at HEAD; cause of steps 2 and 3 not investigated.
+3. Guard defect: `Get-UserGroupJournalEntries` returns nothing unless `entries` is an array, but `Get-Journal` loads entries as a `List`. So `Assert-UserGroupReadbackGuard` and `Assert-UserGroupRollbackGuard` never refuse a journal loaded from disk; for real journals they are a no-op. `Test-NotificationGroupJournalScope` has the same array-only check. Confirmed by code read; not run against a real journal. This step does not rely on those guards: the groups-only rollback has its own switch check, and `Test-GroupsOnlyJournalScope` accepts both a List and an array. Fixing the shared guard touches the proven 15a path and needs Harry's decision.
+
+#### Not verified
+
+- Live M-Files behavior of the groups-only plan (create, readback, rollback) on testVault.
+- The planner output for this blueprint (plan items, SECURITY CHANGES wording); the test builds the plan shape from the planner code read, not from a planner run.
+- `bridge-check.ps1` on the new blueprint (not run; task required the schema validator only).
+
+#### Needs approval
+
+1. Design approval of `blueprints\spikes\state-permissions-groups.json` (decision 4).
+2. The live groups cycle G, then the permissions cycle P (decisions 2, 3 and 5 of the Step 17e-prep package). The D52 text for 17e-prep2 already covers the later human-run groups cycle; the 17e permissions cycle still needs its own D52 text (decision 2).
+3. Whether to fix pre-existing finding 3 (shared guard List handling), as its own step.
+
+### Report: Step 17e-prep2, design approval recorded, 2026-11-21 20:12:23 -05:00
+
+#### Harry action needed
+
+Step 1: before the live groups cycle G, confirm that M-Files Admin tools are online (CLAUDE.md rule 13). Then run the group commands in the Step 17e-prep report (section (c), route B), typing `testVault` at each approval prompt. Paste back the plan ID, the SECURITY CHANGES summary, the apply result and the readback result.
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `blueprints\spikes\state-permissions-groups.json` | `approval` set to design true, approvedBy Harry, date 2026-11-21, on Harry's chat approval ("Approve design"). Nothing else changed. |
+| `scripts\spikes\test-step17e-prep2-groups.ps1` | The fixture check now accepts design false, or design true with approvedBy and a date, instead of design false only. |
+
+`check-ascii.ps1`: OK. `test-step17e-prep2-groups.ps1`: 58 checks passed. `Test-Json` against the schema: True. The gate was not rerun: the change touches only the fixture and the new test, neither of which the gate runs.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None for the groups cycle G. The permissions cycle P still needs its own D52 text (decision 2) and the design approval of `state-permissions.json` (decision 3).
+
+#### Not verified
+
+Any live behavior. The planner output for this blueprint.
+
+#### Needs approval
+
+The live run of G, at the console with `bridge-approve.ps1` (D55 approval, decision 5). A chat reply is not that approval.
+
+### Report: Step 17e-prep2, recheck of pre-existing test failures, 2026-11-21 20:15:05 -05:00
+
+#### Harry action needed
+
+NONE. The live groups cycle G still waits for Harry's confirmation that M-Files Admin tools are online.
+
+#### Changes made
+
+None to code or tests. Harry asked whether the PC being offline explained the failures. These four tests were rerun with the PC online:
+
+| Test | Result | Cause |
+|---|---|---|
+| `test-user-groups.ps1` | Fails, same as before | `Get-ProvisioningPlanItems` is not loaded by the harness |
+| `test-d58-step1.ps1` | Fails, same as before | "usersAndGroups rejects null" expected E_SCHEMA, the checker now returns ok |
+| `test-d58-step2.ps1` | Fails, same as before | "existing login did not plan reuse, vault-user Create, and association" |
+| `test-d58-step3.ps1` | Fails, same as before | `Assert-UserGroupApplyGuard` expected E_USER_PROVISIONING_APPLY_GUARD_CLOSED, got none |
+
+None of these tests connects to a vault or a server, and all four fail the same way at HEAD `6340fe1`. The PC being offline is not the cause. Confirmed.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None for Step 17e. The four stale harnesses remain an open item.
+
+#### Not verified
+
+Why each stale harness's expectation diverged from current behavior (not investigated).
+
+#### Needs approval
+
+Whether to repair the four stale harnesses, as a separate step.
+
+### Report: Step 17e groups cycle G, check, plan and dry run, 2026-11-21 20:16:36 -05:00
+
+#### Harry action needed
+
+Step 1: in an interactive PowerShell 7 console at the repository root, approve the plan. Type `testVault` when prompted.
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId fb236413-60e3-498b-81bd-178c941315f7
+```
+
+Step 2: apply with the group guard open. Type `testVault` when prompted.
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId fb236413-60e3-498b-81bd-178c941315f7 -Apply -OpenGroupGuard -ApprovalFile ".\local\approvals\fb236413-60e3-498b-81bd-178c941315f7.apply.json"
+```
+
+Step 3: paste back the full apply output. Claude then runs the read-only readback and discovery.
+
+Do not run the rollback yet: groups stay in place for the permissions cycle P.
+
+#### Changes made
+
+None to code or blueprints. M-Files Admin tools confirmed online by Harry before any vault command. Commands run by Claude (read-only):
+
+| Command | Result | Label |
+|---|---|---|
+| `bridge-check.ps1 -BlueprintPath .\blueprints\spikes\state-permissions-groups.json` | ok; 2 userGroup items; no errors or warnings | Confirmed |
+| `bridge-plan.ps1 -BlueprintPath .\blueprints\spikes\state-permissions-groups.json` | ok; plan `fb236413-60e3-498b-81bd-178c941315f7`; summary create 2, reuse 0, implicit 0, conflict 0. SECURITY CHANGES: Groups SKIP 0, CREATE 2; Memberships ADD 0, REMOVE 0, RETAIN 0; Login accounts REUSE 0, CREATE 0; Vault users REUSE 0, CREATE 0. Both groups: action create, "No existing group name match.", rollback yes | Confirmed |
+| `bridge-apply.ps1 -PlanId fb236413-...` (dry run, no `-Apply`) | ok; dryRun true; both groups "dry run: would create"; W_DRY_RUN; nothing written. Counts before: value lists 18, object types 7, properties 96, classes 7, workflows 0, metadata version 577 | Confirmed |
+
+The dry run reached the standard path, so `Test-GroupsOnlyPlanScope` accepted the real planner output (any other group plan is refused there with `E_USER_GROUP_APPLY_GUARD_CLOSED`). This closes the earlier "planner output not verified" item.
+
+Note: the counts differ from the post-15a3 baseline (`18/7/95/7/0` then; properties 96 now) because of later work; the groups cycle is compared against these counts, not the old baseline. Group counts are not part of `Get-Counts`; discovery reports them (3 before G).
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+The live apply, readback and rollback.
+
+#### Needs approval
+
+The console approval in Step 1 (D55 approval for group creation, decision 5).
+### Report: Step 17e groups cycle G, apply not found, 2026-11-21 20:18:55 -05:00
+
+#### Harry action needed
+
+Step 1: paste the console output of `bridge-approve.ps1` and `bridge-apply.ps1` (it did not come through in chat), and say which folder the console was in.
+
+#### Changes made
+
+None. Read-only file checks only, no vault command.
+
+| Check | Result | Label |
+|---|---|---|
+| Journal `local\applied\fb236413-60e3-498b-81bd-178c941315f7.json` | Absent | Confirmed |
+| Approval files `local\approvals\fb236413*` | None; newest approval files are from plan `1338e2fc` (2026-11-21 14:10) | Confirmed |
+| Plan file `local\plans\fb236413-...json` | Present | Confirmed |
+
+In this repository, no approval was written and no apply ran for plan `fb236413`. Possible causes, not verified: the commands ran in another folder or clone, the approval or apply was refused, or the console output was lost.
+
+Copilot comment (forwarded by Harry): the four stale test failures are not 17e blockers and go to a backlog item "Repair Legacy D58 Test Suite". This agrees with the earlier recheck report; they stay an open item.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+Groups cycle G: the apply result is unknown in this repository. Readback and discovery wait until it is found.
+
+#### Not verified
+
+Whether the two groups now exist on testVault.
+
+#### Needs approval
+
+Commit of the current work (Hard rule 8), if Harry wants it.

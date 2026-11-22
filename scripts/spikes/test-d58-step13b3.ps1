@@ -27,7 +27,8 @@ if ($parseErrors.Count -gt 0) { throw 'bridge-apply.ps1 has syntax errors.' }
 foreach ($name in @(
         'New-BridgeError', 'ConvertTo-PlanGuid', 'Test-ClassAssociationListsEqual', 'Test-ClassAssociationListShape', 'Get-JournalAssociationList',
         'Get-CurrentRecord', 'Get-RollbackTargets', 'Test-ImplicitClassAssociationGoesWithParentObjectType',
-        'Invoke-Remove', 'Invoke-RollbackPlan', 'Add-RollbackSummary'
+        'Invoke-Remove', 'Invoke-RollbackPlan', 'Add-RollbackSummary',
+        'Get-GroupsOnlySpikeNames', 'Test-GroupsOnlyJournalScope'
     )) {
     $node = @($applyAst.FindAll({
         param($item)

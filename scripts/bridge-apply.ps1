@@ -8,6 +8,7 @@ param(
     [switch]$Json,
     [switch]$OpenProvisioningGuard,
     [switch]$OpenPermissionGuard,
+    [switch]$OpenGroupGuard,
     [ValidateSet('FirstPass', 'PersonGroup')][string]$ProvisioningProfile = 'FirstPass',
     [switch]$DeleteOwnedAccounts
 )
@@ -222,6 +223,68 @@ function Assert-PermissionApplyGuard($Plan, $Blueprint) {
     }
 }
 
+# Step 17e-prep2 (PRD D52): the only groups-only security plan. It creates exactly these two empty spike
+# groups and nothing else. The names are fixed here, not taken from the blueprint.
+function Get-GroupsOnlySpikeNames {
+    return @('ZZ_SPIKE_Permission_Readers', 'ZZ_SPIKE_Permission_Editors')
+}
+
+function Test-GroupsOnlyPlanScope($Plan, $Blueprint) {
+    if ($Plan -isnot [System.Collections.IDictionary] -or $Blueprint -isnot [System.Collections.IDictionary] -or
+        $Plan.items -isnot [array] -or $Blueprint.usersAndGroups -isnot [array] -or
+        $Blueprint.Contains('peopleToProvision')) { return $false }
+    foreach ($field in @('valueLists', 'objectTypes', 'propertyDefs', 'workflows', 'classes')) {
+        if ($Blueprint[$field] -isnot [array] -or $Blueprint[$field].Count -ne 0) { return $false }
+    }
+    $names = @(Get-GroupsOnlySpikeNames)
+    if ($Blueprint.usersAndGroups.Count -ne $names.Count) { return $false }
+    $seen = @{}
+    foreach ($group in $Blueprint.usersAndGroups) {
+        if ($group -isnot [System.Collections.IDictionary] -or $group.Count -ne 2 -or
+            -not $group.Contains('group') -or -not $group.Contains('members') -or
+            $group['group'] -isnot [string] -or $group['members'] -isnot [array] -or $group['members'].Count -ne 0 -or
+            $names -cnotcontains $group['group'] -or $seen.ContainsKey($group['group'])) { return $false }
+        $seen[$group['group']] = $true
+    }
+    $securityItems = @(Get-ProvisioningPlanItems $Plan)
+    foreach ($list in @(, @($Plan.items)) + @(, $securityItems)) {
+        if ($list.Count -ne $names.Count) { return $false }
+        foreach ($name in $names) {
+            $matches = @($list | Where-Object {
+                $_ -is [System.Collections.IDictionary] -and $_.kind -ceq 'userGroup' -and
+                $_.key -ceq $name -and $_.name -ceq $name -and $_.action -ceq 'create' -and -not $_.Contains('vaultId')
+            })
+            if ($matches.Count -ne 1) { return $false }
+        }
+    }
+    return $true
+}
+
+function Assert-GroupsOnlyApplyGuard($Plan, $Blueprint) {
+    if (-not $OpenGroupGuard -or -not (Test-GroupsOnlyPlanScope $Plan $Blueprint)) {
+        throw (New-BridgeError 'E_GROUP_GUARD_CLOSED' 'Groups-only apply requires -OpenGroupGuard and the exact Step 17e-prep2 spike scope.')
+    }
+}
+
+# Accepts a journal loaded from disk (entries as a List) or built in memory (entries as an array).
+# One entry is allowed so that a partial apply can still be read back and rolled back.
+function Test-GroupsOnlyJournalScope($Journal) {
+    if ($Journal -isnot [System.Collections.IDictionary] -or -not $Journal.Contains('entries') -or
+        $null -eq $Journal['entries']) { return $false }
+    $entries = @($Journal['entries'])
+    $names = @(Get-GroupsOnlySpikeNames)
+    if ($entries.Count -lt 1 -or $entries.Count -gt $names.Count) { return $false }
+    $seen = @{}
+    foreach ($entry in $entries) {
+        if ($entry -isnot [System.Collections.IDictionary] -or $entry.kind -cne 'userGroup' -or
+            $entry.rollback -isnot [bool] -or -not $entry.rollback -or
+            $names -cnotcontains [string]$entry.name -or [string]$entry.key -cne [string]$entry.name -or
+            [int]$entry.vaultId -le 0 -or $seen.ContainsKey([string]$entry.name)) { return $false }
+        $seen[[string]$entry.name] = $true
+    }
+    return $true
+}
+
 function Test-NotificationGroupPlanScope($Plan, $Blueprint) {
     if ($null -eq $Plan -or $null -eq $Blueprint -or
         $Blueprint -isnot [System.Collections.IDictionary]) { return $false }
@@ -361,6 +424,7 @@ function Assert-UserGroupReadbackGuard($Journal) {
     }
     if (@(Get-UserGroupJournalEntries $Journal).Count -gt 0) {
         if (Test-NotificationGroupJournalScope $Journal) { return }
+        if (Test-GroupsOnlyJournalScope $Journal) { return }
         throw (New-BridgeError 'E_USER_GROUP_READBACK_GUARD_CLOSED' 'User-group readback is disabled pending a separately approved live spike.')
     }
 }
@@ -382,6 +446,7 @@ function Assert-UserGroupRollbackGuard($Journal) {
     }
     if (@(Get-UserGroupJournalEntries $Journal).Count -gt 0) {
         if (Test-NotificationGroupJournalScope $Journal) { return }
+        if (Test-GroupsOnlyJournalScope $Journal) { return }
         throw (New-BridgeError 'E_USER_GROUP_ROLLBACK_GUARD_CLOSED' 'User-group rollback is disabled pending a separately approved live spike.')
     }
 }
@@ -2110,12 +2175,16 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
     $blueprint = $null
     $notificationGroupPlan = $false
     $permissionPlan = $false
+    $groupsOnlyPlan = $false
     $script:permissionScopePlan = $null
     $script:permissionScopeBlueprint = $null
     if ($securityItems.Count -gt 0) {
         $blueprint = Get-PlanBlueprint $plan
         if ($null -eq $blueprint) { return }
         $notificationGroupPlan = Test-NotificationGroupPlanScope $plan $blueprint
+        # Step 17e-prep2: the dry run is read-only and needs no switch; a write needs -OpenGroupGuard.
+        $groupsOnlyPlan = Test-GroupsOnlyPlanScope $plan $blueprint
+        if ($groupsOnlyPlan -and $DoApply) { Assert-GroupsOnlyApplyGuard $plan $blueprint }
         $permissionChildren = @(
             foreach ($workflow in @($blueprint.workflows)) {
                 if ($workflow -isnot [System.Collections.IDictionary]) { continue }
@@ -2130,7 +2199,7 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
             $script:permissionScopePlan = $plan
             $script:permissionScopeBlueprint = $blueprint
         }
-        if (-not $notificationGroupPlan -and -not $permissionPlan) {
+        if (-not $notificationGroupPlan -and -not $permissionPlan -and -not $groupsOnlyPlan) {
             Assert-UserGroupApplyGuard $plan
             if (-not $DoApply) {
                 Add-Error 'E_PROVISIONING_APPLY_REQUIRED' 'The guarded first pass requires -Apply and a bridge-approve.ps1 approval.' 'apply'
@@ -2140,7 +2209,7 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
             return
         }
     }
-    if (-not $notificationGroupPlan -and -not $permissionPlan) { Assert-UserGroupApplyGuard $plan }
+    if (-not $notificationGroupPlan -and -not $permissionPlan -and -not $groupsOnlyPlan) { Assert-UserGroupApplyGuard $plan }
     if ($null -ne (Get-Journal $Id)) {
         Add-Error 'E_PLAN_STALE' 'This plan was already applied (journal exists); nothing written. Make a fresh plan.' 'journal'
         return
@@ -2746,6 +2815,10 @@ function Invoke-RollbackPlan([string]$Id, [bool]$DoApply) {
         return
     }
     Assert-UserGroupRollbackGuard $journal
+    if ($DoApply -and -not $OpenGroupGuard -and (Test-GroupsOnlyJournalScope $journal)) {
+        Add-Error 'E_GROUP_GUARD_CLOSED' 'Groups-only rollback requires -OpenGroupGuard.' 'rollback'
+        return
+    }
     $vault = (Connect-BridgeVault).Vault
     if (-not (Test-ConnectedVault $vault 'target')) { return }
     $result.counts.before = Get-Counts $vault
@@ -3182,6 +3255,9 @@ function Invoke-Main {
         throw (New-BridgeError 'E_PROVISIONING_GUARD_INTERACTIVE' 'The provisioning guard requires an interactive PowerShell 7 console.')
     }
     $modes = @(@($PlanId, $Rollback, $Readback) | Where-Object { $_ })
+    if ($OpenGroupGuard -and ($Status -or $Readback)) {
+        throw (New-BridgeError 'E_SCHEMA' '-OpenGroupGuard is used only with -PlanId or -Rollback.')
+    }
     if ($Status) {
         if ($modes.Count -gt 0 -or $Apply -or $ApprovalFile) { throw (New-BridgeError 'E_SCHEMA' '-Status is read-only and takes no other mode, -Apply or -ApprovalFile.') }
         Invoke-StatusCheck
