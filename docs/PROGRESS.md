@@ -26046,3 +26046,29 @@ Nothing new.
 #### Needs approval
 
 None.
+
+### Report: Steps 17g to 17j commit, 2026-11-22 16:08:21 -05:00
+
+#### Harry action needed
+
+NONE.
+
+#### Changes made
+
+On Harry's request, local commit `cfac6e2` ("Steps 17g live, 17h, 17i, 17j: ACME workflow rules proven live with rollback"): schema, `bridge-apply.ps1`, `bridge-check.ps1`, `bridge-plan.ps1`; fixtures `state-preconditions.json`, `state-assignment.json`, `transition-expiry.json`; tests for 17h, 17i, 17j and two import-list updates; gate runs `d58-step15a-gate-18` to `-20`; `docs\PRD.md` (D52 extensions for 17h, 17i, 17j), `docs\PROGRESS.md`, `docs\stepsTodemo.md`. No push. Staged-diff whitespace check clean; credential-pattern scan matched only PowerShell parser token variables (not proof). Left out, untracked, as Harry decided: `d58-step15a-gate-10`, `wp3-gate-5`, `wp3-gate-6`. This report is committed separately.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+None.
