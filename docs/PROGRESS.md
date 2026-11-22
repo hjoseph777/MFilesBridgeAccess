@@ -22137,3 +22137,350 @@ The state permission result (group 1 instead of the planned groups) is unexplain
 
 1. State permission question (recommended order): (a) Harry's Admin check (Step 1); (b) an offline design review of `IStateAdmin.StateACL` against `ActionSetPermissions` and its definitions for ACME's "state changes who can edit" requirement, with reflection only. A live write is not proposed until (b) is done.
 2. Whether to roll back P and G now (transition permission proven at level 3, readback fixed) or keep them for item 1. Recommended: keep them until item 1 (a) is answered, because the live objects show what the server stored.
+### Report: Step 17e cycles and 17e-fix commit, 2026-11-21 21:04:44 -05:00
+
+#### Harry action needed
+
+Step 1 (still open, no command): report the permissions M-Files Admin shows on states `ZZ_SPIKE_Draft` and `ZZ_SPIKE_Ready` and on transition `ZZ_SPIKE_Move`.
+
+#### Changes made
+
+On Harry's request ("commit it, exclude gate-10 and wp3-gate-5"), created local commit `44ce6f1`, "Step 17e cycles and 17e-fix: permission readback unrolling fix, ACL diagnostic". Included: `blueprints\spikes\state-permissions.json`, `docs\PRD.md`, `docs\PROGRESS.md`, `scripts\bridge-apply.ps1`, `scripts\spikes\diag-workflow-acl.ps1`, `scripts\spikes\test-step17e-fix-readback.ps1`, gate baselines `d58-step15a-gate-12` and `-13` (both complete, canonical identical to `wp0-run-2`). Excluded and still untracked: `d58-step15a-gate-10`, `wp3-gate-5`. No push.
+
+#### Reflection results
+
+None. Staged-diff whitespace check exit 0; credential-pattern scan 0 matches (not proof that no secret exists).
+
+#### Blockers
+
+The state permission question (Step 17e-fix report) is open.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+None for the commit. This report is written after the commit and is not in it.
+
+### Report: Step 17e state permission design review (offline), 2026-11-21 21:09:35 -05:00
+
+Offline only: DLL reflection, the registered MFilesAPI type library help strings, the repository documents and Harry's M-Files Admin screenshot. No vault connection, no code change, no PRD edit. Plans `382b3f8c` (P) and `fb236413` (G) remain applied.
+
+#### Harry action needed
+
+Step 1: decide items 1 to 3 under "Needs approval".
+
+#### Changes made
+
+Docs only (this report). Scratch scripts (not in the repository) read the type library help strings.
+
+#### Reflection results
+
+ACME requirement (ACME-REQUIREMENTS.md, Confirmed by reading): section 1.3.6 (NDA signed internally) and 1.3.7 (Service Agreement signed by customer) require the Solution to prevent the editing of the signed contract; section 1.3.8 requires adding editing rights for the Contract Owner when the agreement is about to expire and when it has expired. Both are object permissions while the object is in a state.
+
+Type library help strings (Confirmed, registered MFilesAPI type library b9c079aa-92dd-4fb4-a0e0-aa3198955b45, version 1.0):
+
+| Member | M-Files help string |
+|---|---|
+| `IStateAdmin.StateACL` | The "move into this state" and "move out of this state" permissions for this state. |
+| `IStateAdmin.InOutPermissions` | The "move into this state" and "move out of this state" permissions for this state. |
+| `IStateAdmin.CheckInOutPermissions` | Whether those permissions are checked when performing a state transition that involves this state. |
+| `IStateAdmin.ActionSetPermissions` | Whether the 'Set permissions' action is enabled. |
+| `IStateAdmin.ActionSetPermissionsDefinition` | The definition of the 'Set permissions' action (type `AccessControlList`). |
+| `IStateAdmin.ActionSetPermissionsDetailedDefinition` | The definition of the 'Set permissions' action (type `ActionSetPermissions`). |
+| `IActionSetPermissions.Permissions` | The access control list set by this action. |
+| `IActionSetPermissions.DiscardsAutomaticPermissions` | Whether this action discards the automatic permissions. |
+| `IStateAdmin.TransitionsRequireEditAccessToObject` | Whether transitions involving this state require edit access to the object. |
+| `IStateAdmin.RestrictTransitions` | Deprecated. |
+| `IStateTransition.AccessControlList` | Transition permissions. |
+
+M-Files Admin (Confirmed by Harry, screenshot, both `ZZ_SPIKE_Draft` and `ZZ_SPIKE_Ready`): State Properties, Actions tab, "The actions specified below are carried out when an object moves into this state"; "Set permissions" unticked, default "Full control for all internal users"; sub-options "Do not use automatic permissions" and "Ignore the permissions of the latest checked-in version for this version". External comment forwarded by Harry (course material, not verified here): M-Files uses Actions, Set permissions to set or override object permissions in a workflow state, including read-only, and it can override other permission settings.
+
+Findings:
+
+1. The Step 17d design wrote the planned group to `StateACL`, the "move into / move out of" permission. It is not the object permission ACME needs. Confirmed by help strings.
+2. ACME's "prevent editing when signed" maps to the state "Set permissions" action: `ActionSetPermissions` true and an ACL in `ActionSetPermissionsDetailedDefinition.Permissions` (optionally `DiscardsAutomaticPermissions`). The mapping of the UI options to these members is by name and help string. Not verified live. The UI option "Ignore the permissions of the latest checked-in version" has no matched member yet. Not verified.
+3. The "add editing rights for the Contract Owner" clause (1.3.8) needs a property-based principal (pseudo-user from the Contract Owner property) in the Set permissions ACL. The key members exist (`IAccessControlEntryKey.IsPseudoUser`, `PseudoUserID` as `IndirectPropertyID`). Not verified; property-based principals are outside every current D52 extension.
+4. The live P result fits finding 1: the server holds group 1 (all internal users) with read and edit on both `StateACL` lists, not the planned groups. Why the written `StateACL` did not persist is Not verified; `InOutPermissions` has the same description and may be the member the server stores. The transition permission (fixed group) is stored and read back as planned (level 3).
+5. The EUR 50,000 rule (1.3.6) is a transition permission question; it uses `IStateTransition.AccessControlList`, which works, plus a value condition that is not designed yet.
+
+#### Blockers
+
+None for the review. The Step 17d `states[].permissions` field writes `StateACL`; it must not be presented as ACME state permissions.
+
+#### Not verified
+
+- Live enforcement of a Set permissions action (edit denied on a signed object; editing restored for the Contract Owner on expiry). This needs objects in the states, which no current extension allows.
+- Why `StateACL` did not persist, and the role of `InOutPermissions`.
+- The mapping of "Ignore the permissions of the latest checked-in version".
+
+#### Needs approval
+
+1. Roll back P and then G now (recommended). The live objects have answered the question; the transition permission is at level 3 and the groups-only path at level 3; rollback with readback takes both to level 4. Commands follow the Step 17e-prep package, P first, then G with `-OpenGroupGuard`.
+2. Step 17d `states[].permissions` (StateACL): (a) mark it "move into / move out of permissions, not proven" and keep it out of ACME blueprints (recommended); or (b) remove it in a later offline step.
+3. New design step for the state "Set permissions" action, offline first: a blueprint `states[].actions` entry of type `setPermissions` (beside the proven notification action), fixed group principals only, with `DiscardsAutomaticPermissions`; reflection, offline build and tests; then a live cycle that sets and reads back the action on a `ZZ_SPIKE_` state. Enforcement on a test object, and property-based principals for 1.3.8, would each need their own later decision. Needs a narrow D52 extension.
+### Report: Step 17e rollback of P and G, dry runs, 2026-11-21 21:10:43 -05:00
+
+#### Harry action needed
+
+Step 1: in one PowerShell 7 console, run the commands below in order. Type `testVault` at each prompt. P must be rolled back before G. If any command reports an error, stop and reply with it. Otherwise reply "done"; Claude reads the journals and transcript, and runs readback and discovery.
+
+```powershell
+Start-Transcript -Path "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess\local\17e-rollback-console.txt"
+Set-Location "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess"
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId 382b3f8c-7bc2-4b36-951d-7dc33246d310 -Rollback
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback 382b3f8c-7bc2-4b36-951d-7dc33246d310 -Apply -ApprovalFile ".\local\approvals\382b3f8c-7bc2-4b36-951d-7dc33246d310.rollback.json"
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId fb236413-60e3-498b-81bd-178c941315f7 -Rollback
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback fb236413-60e3-498b-81bd-178c941315f7 -Apply -OpenGroupGuard -ApprovalFile ".\local\approvals\fb236413-60e3-498b-81bd-178c941315f7.rollback.json"
+Stop-Transcript
+```
+
+#### Changes made
+
+None. Harry approved the rollback of P and G ("Yes, roll back"). Read-only dry runs by Claude (M-Files Admin online, confirmed by Harry this session):
+
+| Dry run | Result | Label |
+|---|---|---|
+| `-Rollback 382b3f8c-...` (P) | ok; would remove workflow 116; transition 30 and states 138, 137 "would go with its workflow"; nothing removed; counts workflows 1, metadata version 581 | Confirmed |
+| `-Rollback fb236413-...` (G) | ok; would remove `ZZ_SPIKE_Permission_Editors` 107, then `ZZ_SPIKE_Permission_Readers` 106; nothing removed | Confirmed |
+
+Both dry runs warn `W_COUNTS_DIFFER` (workflows +1): expected before any removal. For G, the extra workflow is P's; after P's rollback the counts should match G's journal.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+The live rollbacks.
+
+#### Needs approval
+
+The two console rollback approvals (Step 1).
+### Report: Step 17e rollback of P and G, results, 2026-11-21 21:14:20 -05:00
+
+#### Harry action needed
+
+NONE now. Optional: tick Step 17e in `docs\PHASES-CHECKLIST.md`, and ask for a commit. Next decisions are items 2 and 3 of the design review report (StateACL field; "Set permissions" action step).
+
+#### Changes made
+
+Live rollbacks on testVault by Harry, in the console (transcript `local\17e-rollback-console.txt`, git-ignored), P first, then G. `docs\stepsTodemo.md`: three rows added to the proven scope register (groups-only plan, transition permission, StateACL not proven).
+
+| Check | Result | Label |
+|---|---|---|
+| Approvals | `382b3f8c-...rollback.json` 21:12:39 and `fb236413-...rollback.json` 21:13:00, each with its single-use `.used` marker | Confirmed |
+| Rollback P `382b3f8c` | journal `rolledBack`; workflow 116 removed; states 137, 138 and transition 30 "removed with its workflow"; countsCheck match, delta none | Confirmed (journal and transcript) |
+| Rollback G `fb236413` | journal `rolledBack`; Editors 107 then Readers 106 removed; countsCheck match, delta none | Confirmed (journal and transcript) |
+| Counts after both | value lists 18, object types 7, properties 96, classes 7, workflows 0, metadata version 582 | Confirmed |
+| Readback P (read-only) | ok; workflow 116, states 137, 138, transition 30: match, "not present after rollback"; journal status rolledBack | Confirmed |
+| Readback G (read-only) | ok; groups 106 and 107: match, "not present after rollback"; journal status rolledBack | Confirmed |
+| Discovery (read-only) | valueLists 11, objectTypes 7, classes 7, workflows 0, userGroups 3, namedACLs 4, unavailableReads 0, unresolvedLinks 0, nodes 128, links 196. Equal to the state before G (after G: userGroups 5, nodes 130) | Confirmed |
+
+Maturity after this cycle:
+
+| Capability | Level | Evidence |
+|---|---|---|
+| Groups-only security plan (two empty spike groups) | 4 | `fb236413`: apply, readback, rollback, readback, discovery at baseline |
+| Transition permission, fixed group | 4 | `382b3f8c`: stored as planned, readback match (after Step 17e-fix), rollback, readback, discovery at baseline |
+| State `StateACL` | not proven | Written value did not persist; it is the "move into / move out of" permission, not ACME's object permission |
+| State "Set permissions" action (ACME edit lock) | 0 | Design review only |
+
+#### Reflection results
+
+None new.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+- Why the written `StateACL` did not persist.
+- Enforcement of any permission on an object (no object was created).
+
+#### Needs approval
+
+Items 2 and 3 of the design review report: the treatment of the `states[].permissions` field, and a narrow D52 extension for an offline-first "Set permissions" action step.
+### Report: Step 17f D52 text drafted ("Set permissions" state action), 2026-11-21 21:16:07 -05:00
+
+#### Harry action needed
+
+Step 1: approve, change or decline the D52 text below, and say whether Claude may add it to `docs\PRD.md`.
+Step 2: once it is in the PRD, start Step 17f with the prompt below.
+
+#### Changes made
+
+Docs only (this report). Harry's M-Files Admin screenshots after the rollback (Confirmed by Harry): User Groups shows `All internal and external users` 2, `All internal users` 1, `ZZ_SPIKE_Reviewers` 101; Workflows shows no items. `ZZ_SPIKE_Reviewers` is the D58 PersonGroup group, retained by that rollback by design; it existed before G and is not part of Step 17e.
+
+#### Reflection results
+
+None new. The members named below were reflected and documented by type library help strings in the Step 17e design review.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+Proposed D52 extension text (not added to the PRD):
+
+"Narrow extension approved by Harry, <date>: demo Step 17f may run offline implementation and fake-adapter testing, and a later human-run testVault cycle, of the workflow state 'Set permissions' action for one ZZ_SPIKE_ spike blueprint. Scope: (a) an optional `states[].actions` entry of type `setPermissions` in the blueprint, schema and checker, with fixed group principals resolved by name (read, edit, delete and change-permissions values Allow, Deny or NotSet) and an optional `discardAutomaticPermissions` Boolean; (b) plan, apply, journal, readback and rollback for the owned workflow of that blueprint, behind a closed scope guard opened by an explicit switch, writing only `IStateAdmin.ActionSetPermissions` and `IStateAdmin.ActionSetPermissionsDetailedDefinition` (`Permissions`, `DiscardsAutomaticPermissions`), each member checked by reflection first; (c) readback that reads the action and its ACL back from the server, with the ACL read by direct assignment (Step 17e-fix pattern), and a check of what the server stores in `ActionSetPermissionsDefinition`. The groups are the two `ZZ_SPIKE_Permission_` groups, reused (mode reuse) after the proven groups-only plan creates them in its own plan, and removed by that plan's rollback after the workflow. No property-based principal or pseudo-user, no object or document creation, no enforcement test, no write of `StateACL` or `InOutPermissions`, no other action type, no user, login or membership change. Enforcement on a test object and property-based principals (ACME 1.3.8) each need their own decision. Same name and GUID check, dry-run default, console approval with typed testVault, and journal as the rest of D52. This extension changes no other phase gate; checker 22 of 22 and planner 20 of 20 stay byte-identical to wp0-run-2."
+
+Prompt for Step 17f (to run after approval):
+
+```
+Read the "Proven scope register: do not repeat" in docs/stepsTodemo.md first. Do not repeat any proven scope or test.
+
+Step 17f: workflow state "Set permissions" action (offline build)
+
+Entry condition: the Step 17f D52 extension is in docs/PRD.md.
+Do not run any command or MCP tool that connects to a vault. Do not edit docs/PRD.md or docs/ARCHITECTURE.md. Do not set any approval.design value to true.
+
+Tasks:
+1. State the step before any write.
+2. Reflection first: confirm in Interop.MFilesAPI.dll every member used (IStateAdmin.ActionSetPermissions, ActionSetPermissionsDetailedDefinition, ActionSetPermissionsDefinition; IActionSetPermissions.Permissions, DiscardsAutomaticPermissions; ActionSetPermissionsClass), and the COM classes to create. Label each Confirmed or Not verified.
+3. Blueprint, schema and checker: optional states[].actions entry { type: "setPermissions", permissions: [group, read, edit, delete, changePermissions], discardAutomaticPermissions? }. Group principals only, resolved by name; duplicate, unknown and malformed entries refused. Keep the notification action unchanged.
+4. Planner: plan items carry the resolved group vaultIds, like Step 17d.
+5. Apply: behind a new closed switch, on a newly created ZZ_SPIKE_ state only, set ActionSetPermissions true and the detailed definition. Reuse New-WorkflowPermissionAcl. Journal the planned action.
+6. Readback: read the action back from the server by direct assignment; compare enabled flag, principals and values; record what ActionSetPermissionsDefinition holds. Rollback: unchanged (the workflow is removed whole).
+7. Write blueprints/spikes/state-set-permissions.json: one ZZ_SPIKE_ workflow, two states, one manual transition, one setPermissions action (Readers read Allow, edit Deny) on the second state, groups mode reuse, approval.design false.
+8. Tests: fakes that behave like the live COM objects (enumerable ACL, owners without a default member; see test-step17e-fix-readback.ps1). Cover scope refusals, create, journal, readback match and mismatch, and the closed switch.
+9. Run scripts/check-ascii.ps1 after every .ps1 edit, the new tests, test-step17d-permissions.ps1, test-step17d2-lifecycle.ps1, test-step17e-prep2-groups.ps1, test-step17e-fix-readback.ps1, and run-gate.ps1 -Package d58-step15a (checker 22/22, planner 20/20 byte-identical to wp0-run-2).
+10. Write the approval package in docs/PROGRESS.md: order (groups plan, then the 17f plan; rollback 17f, then groups), the exact commands with plan IDs as placeholders, and what each readback must show.
+
+Report with the Appendix D template and stop. Harry starts the next step.
+```
+
+Also open (design review item 2): mark the Step 17d `states[].permissions` field (`StateACL`) as "move into / move out of permissions, not proven" and keep it out of ACME blueprints (recommended), or remove it in a later step.
+### Report: ZZ_SPIKE_Reviewers (101) to be removed by hand, 2026-11-21 21:17:10 -05:00
+
+#### Harry action needed
+
+Step 1: in M-Files Admin, testVault > User Groups, delete `ZZ_SPIKE_Reviewers` (ID 101), then reply "done". Claude records it. No bridge command is involved.
+
+#### Changes made
+
+Docs only (this report). Harry decided to delete `ZZ_SPIKE_Reviewers` (101) by hand in M-Files Admin, because the group capability it served is proven (register: D58 PersonGroup; groups-only plan `fb236413`).
+
+| Check | Result | Label |
+|---|---|---|
+| Journal that owns the group | `local\applied\22d33e2c-...json`, profile PersonGroup, status `rolledBack`; entry kind `group`, action create, `rollbackStatus` retained, ID 101 | Confirmed |
+| Ownership | Created by the bridge (plan `22d33e2c`) and kept empty by that rollback by design | Confirmed (journal) |
+
+Effect on the record: after the manual delete, a readback of `22d33e2c` (PersonGroup) will report the group as absent instead of "retained and empty". That mismatch is expected and caused by this manual act, not by the bridge. The journal is not edited.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+The deletion (pending Harry).
+
+#### Needs approval
+
+The Step 17f D52 text drafted in the previous report is still waiting for Harry's decision.
+Addendum (2026-11-21 21:17:30 -05:00): Harry asked Claude to delete the group. Not done: CLAUDE.md hard rule 2 allows vault writes only through the bridge apply or rollback commands, and no bridge command removes this group (the PersonGroup rollback of `22d33e2c` retains it by design and has already run; the groups-only scope accepts only the two `ZZ_SPIKE_Permission_` names). A bridge path would need its own D52 extension. Recommended: Harry deletes it in M-Files Admin (Step 1 above).
+
+### Report: ZZ_SPIKE_Reviewers (101) removed by hand, verified, 2026-11-21 21:19:29 -05:00
+
+#### Harry action needed
+
+NONE for this item. The Step 17f D52 text is still waiting for Harry's decision.
+
+#### Changes made
+
+Manual act by Harry (not by the bridge): deleted user group `ZZ_SPIKE_Reviewers` (ID 101) in M-Files Admin. Claude did not write to the vault. `docs\stepsTodemo.md`: note added under the proven scope register.
+
+| Check | Result | Label |
+|---|---|---|
+| Deletion | Reported by Harry | Confirmed by Harry |
+| Discovery (Claude, read-only) | valueLists 11, objectTypes 7, classes 7, workflows 0, userGroups 2 (was 3), namedACLs 4, unavailableReads 0, unresolvedLinks 0, nodes 127 (was 128), links 196 | Confirmed |
+| Counts (`bridge-apply.ps1 -Status`, read-only) | value lists 18, object types 7, properties 96, classes 7, workflows 0, metadata version 582 (unchanged) | Confirmed |
+
+Record kept honest:
+- testVault now holds only the two built-in groups (`All internal and external users` 2, `All internal users` 1). No `ZZ_SPIKE_` group remains.
+- The journal of PersonGroup plan `22d33e2c` is not edited and still says the group was retained. A readback of that plan would now report the group absent; that is caused by this manual delete. The D58 PersonGroup proof (create, membership, readback, rollback) stands.
+- The groups-only path (`fb236413`) is unaffected; its own rollback removed its groups.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+The Step 17f D52 text (report "Step 17f D52 text drafted").
+### Report: Step 17f D52 extension added, 2026-11-21 21:21:29 -05:00
+
+#### Harry action needed
+
+Step 1: start Step 17f with the prompt in the report "Step 17f D52 text drafted".
+
+#### Changes made
+
+On Harry's request ("Approve, add to PRD"), the Step 17f narrow extension (workflow state 'Set permissions' action) was appended to the D52 row in `docs\PRD.md`, word for word as drafted, dated 2026-11-21. No other PRD text changed. No code, blueprint or vault change.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None. The Step 17f entry condition is met.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+Still open: design review item 2 (the Step 17d `states[].permissions` field, `StateACL`): mark it "move into / move out of permissions, not proven" and keep it out of ACME blueprints (recommended), or remove it later.
+
+### Report: demo status update, 2026-11-21 21:24:46 -05:00
+
+#### Harry action needed
+
+NONE. Optional: confirm levels for the rows marked "proven live, level for Harry to confirm".
+
+#### Changes made
+
+`docs\stepsTodemo.md`: coverage tracker rows updated with today's evidence (EUR 50,000 rule: permission half proven live; link 4: transition permission proven live, state object permission 0, StateACL finding; PDF and lock: mechanism corrected to the "Set permissions" action). New section "Status update (Claude, ...): how close we are to the demo": one row per Acme requirement, green-light criteria state, today's proven work, and the suggested order. No code, PRD or vault change. One read of a local discovery file: no `ZZ_SPIKE_` item remains.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+- Why the admin property count is 96 against 95 after Step 15a3.
+- Whether the Acme blueprint already carries the discard transitions decided on 2026-11-21 16:36.
+
+#### Needs approval
+
+None. Levels marked "for Harry to confirm" stay unconfirmed until Harry says so.
