@@ -273,6 +273,7 @@ Made by Harry. Do not reopen them in a step report. Raise a concern separately i
 | D4 | The bridge writes only to `testVault`. |
 | D5 | Harry installs all required add-ins. They will be installed on `testVault` before Phase 3. |
 | D6 | Property Calculator is out of scope. |
+| D6a | Narrow exception to D6 (Harry, 2026-11-21): read-only discovery and analysis of Property Calculator v2 may run before the Phase 1 gate to establish its configuration location, read path, schema, validation capability and write feasibility. This exception permits the relevant read-only investigation without satisfying the Phase 9 part A entry condition; it does not waive that condition for other work. It authorizes no vault or configuration writes, add-in reconfiguration, unchanged save, mutation or rollback. The safety rules in section 10 remain in force. Any implementation or live modification requires its own scope and approval. |
 | D7 | Scripts are stored as separate files beside the blueprint, never inline. Secrets inside them are replaced by named placeholders. |
 | D8 | Real secret values live only in a local file that is never committed. |
 | D9 | The blueprint has a formal schema file, and everything is validated against it. |
