@@ -1,0 +1,37 @@
+{
+  "version": "1.0",
+  "target": { "vaultName": "testVault" },
+  "approval": { "design": true, "approvedBy": "Harry", "date": "2026-11-21" },
+  "valueLists": [],
+  "objectTypes": [],
+  "propertyDefs": [],
+  "workflows": [
+    {
+      "name": "ZZ_SPIKE_WF_SetPermissions",
+      "mode": "create",
+      "source": "Designed",
+      "states": [
+        { "id": "draft", "name": "ZZ_SPIKE_Draft", "x": 0, "y": 0, "source": "Designed" },
+        {
+          "id": "signed", "name": "ZZ_SPIKE_Signed", "x": 200, "y": 0, "source": "Designed",
+          "actions": [
+            {
+              "type": "setPermissions",
+              "permissions": [
+                { "group": "ZZ_SPIKE_Permission_Readers", "read": "Allow", "edit": "Deny", "delete": "NotSet", "changePermissions": "NotSet" }
+              ]
+            }
+          ]
+        }
+      ],
+      "transitions": [
+        { "name": "ZZ_SPIKE_Sign", "from": "draft", "to": "signed", "automatic": false, "source": "Designed" }
+      ]
+    }
+  ],
+  "classes": [],
+  "usersAndGroups": [
+    { "group": "ZZ_SPIKE_Permission_Readers", "members": [], "mode": "reuse" },
+    { "group": "ZZ_SPIKE_Permission_Editors", "members": [], "mode": "reuse" }
+  ]
+}

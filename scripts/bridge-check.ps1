@@ -384,6 +384,15 @@ foreach ($workflow in $blueprint['workflows']) {
         }
     }
 }
+# Step 17f: a state "Set permissions" action is a permission spike too.
+foreach ($workflow in $blueprint['workflows']) {
+    foreach ($state in @($workflow['states'])) {
+        if ($state -is [System.Collections.IDictionary] -and $state['actions'] -is [array] -and
+            @($state['actions'] | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['type'] -ceq 'setPermissions' }).Count -gt 0) {
+            $hasWorkflowPermissions = $true
+        }
+    }
+}
 if ($hasWorkflowPermissions) {
     foreach ($workflow in $blueprint['workflows']) {
         if ($workflow.Contains('entryTransition')) {
@@ -432,6 +441,45 @@ foreach ($workflow in @($blueprint['workflows'])) {
             }
             if ($action['type'] -isnot [string] -or [string]::IsNullOrWhiteSpace([string]$action['type'])) {
                 Add-Error 'E_SCHEMA' 'State action type must be a nonempty string.' "$actionWhere.type"
+                continue
+            }
+            if ([string]$action['type'] -ceq 'setPermissions') {
+                # Step 17f (PRD D52): fixed groups only, each declared reuse-only.
+                foreach ($field in @($action.Keys)) {
+                    if ($field -cnotin @('type', 'permissions', 'discardAutomaticPermissions')) {
+                        Add-Error 'E_UNSUPPORTED' "Field '$field' on a set-permissions action is not supported." "$actionWhere.$field"
+                    }
+                }
+                if ($action.Contains('discardAutomaticPermissions') -and $action['discardAutomaticPermissions'] -isnot [bool]) {
+                    Add-Error 'E_SCHEMA' 'discardAutomaticPermissions must be a Boolean when supplied.' "$actionWhere.discardAutomaticPermissions"
+                }
+                $setPermissions = $action['permissions']
+                if ($setPermissions -isnot [array] -or $setPermissions.Count -eq 0) {
+                    Add-Error 'E_SCHEMA' 'A set-permissions action requires at least one permission entry.' "$actionWhere.permissions"
+                    continue
+                }
+                $seenSetGroups = @{}
+                foreach ($permission in $setPermissions) {
+                    if ($permission -isnot [System.Collections.IDictionary] -or $permission['group'] -isnot [string] -or
+                        [string]::IsNullOrWhiteSpace([string]$permission['group'])) {
+                        Add-Error 'E_SCHEMA' 'Each set-permissions entry must name a group.' "$actionWhere.permissions"
+                        continue
+                    }
+                    foreach ($field in @('read', 'edit', 'delete', 'changePermissions')) {
+                        if ([string]$permission[$field] -cnotin @('Allow', 'Deny', 'NotSet')) {
+                            Add-Error 'E_SCHEMA' "Set-permissions $field must be Allow, Deny or NotSet." "$actionWhere.permissions"
+                        }
+                    }
+                    $groupName = Normalize-BridgeName ([string]$permission['group'])
+                    $groupKey = Get-BridgeNameKey $groupName
+                    if ($seenSetGroups.ContainsKey($groupKey)) {
+                        Add-Error 'E_DUPLICATE' "Duplicate set-permissions group '$groupName'." "$actionWhere.permissions"
+                    }
+                    $seenSetGroups[$groupKey] = $true
+                    if (-not $permissionGroups.ContainsKey($groupKey)) {
+                        Add-Error 'E_MISSING_DEPENDENCY' "Set-permissions group '$groupName' must be declared reuse-only." "$actionWhere.permissions"
+                    }
+                }
                 continue
             }
             if ([string]$action['type'] -cne 'notification') {

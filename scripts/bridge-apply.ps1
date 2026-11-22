@@ -9,6 +9,7 @@ param(
     [switch]$OpenProvisioningGuard,
     [switch]$OpenPermissionGuard,
     [switch]$OpenGroupGuard,
+    [switch]$OpenSetPermissionsGuard,
     [ValidateSet('FirstPass', 'PersonGroup')][string]$ProvisioningProfile = 'FirstPass',
     [switch]$DeleteOwnedAccounts
 )
@@ -263,6 +264,114 @@ function Test-GroupsOnlyPlanScope($Plan, $Blueprint) {
 function Assert-GroupsOnlyApplyGuard($Plan, $Blueprint) {
     if (-not $OpenGroupGuard -or -not (Test-GroupsOnlyPlanScope $Plan $Blueprint)) {
         throw (New-BridgeError 'E_GROUP_GUARD_CLOSED' 'Groups-only apply requires -OpenGroupGuard and the exact Step 17e-prep2 spike scope.')
+    }
+}
+
+# Step 17f (PRD D52): the only plan that may write a state "Set permissions" action. One ZZ_SPIKE_ workflow
+# created whole (two states, one manual transition), exactly one setPermissions action on one state, fixed
+# groups only: the two groups-only spike groups, reuse-only and resolved (skip with vault IDs).
+function Test-SetPermissionsPlanScope($Plan, $Blueprint) {
+    $permissionValues = @('Allow', 'Deny', 'NotSet')
+    if ($Plan -isnot [System.Collections.IDictionary] -or $Blueprint -isnot [System.Collections.IDictionary] -or
+        $Plan.items -isnot [array] -or $Blueprint.workflows -isnot [array] -or $Blueprint.workflows.Count -ne 1 -or
+        $Blueprint.usersAndGroups -isnot [array] -or $Blueprint.Contains('peopleToProvision')) { return $false }
+    foreach ($field in @('valueLists', 'objectTypes', 'propertyDefs', 'classes')) {
+        if ($Blueprint[$field] -isnot [array] -or $Blueprint[$field].Count -ne 0) { return $false }
+    }
+    $names = @(Get-GroupsOnlySpikeNames)
+    if ($Blueprint.usersAndGroups.Count -ne $names.Count) { return $false }
+    $groups = @{}
+    foreach ($group in $Blueprint.usersAndGroups) {
+        if ($group -isnot [System.Collections.IDictionary] -or $group.Count -ne 3 -or $group['mode'] -cne 'reuse' -or
+            $group['members'] -isnot [array] -or $group['members'].Count -ne 0 -or $group['group'] -isnot [string] -or
+            $names -cnotcontains $group['group'] -or $groups.ContainsKey($group['group'])) { return $false }
+        $groups[$group['group']] = $true
+    }
+    $wf = $Blueprint.workflows[0]
+    if ($wf -isnot [System.Collections.IDictionary] -or -not ([string]$wf.name).StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or
+        $wf.mode -cne 'create' -or $wf.states -isnot [array] -or $wf.states.Count -ne 2 -or
+        $wf.transitions -isnot [array] -or $wf.transitions.Count -ne 1) { return $false }
+    foreach ($field in $wf.Keys) { if ($field -cnotin @('name', 'mode', 'source', 'evidence', 'states', 'transitions')) { return $false } }
+    $stateIds = @{}
+    $actionStates = [System.Collections.Generic.List[object]]::new()
+    foreach ($state in $wf.states) {
+        if ($state -isnot [System.Collections.IDictionary] -or -not ([string]$state.name).StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or
+            $state.id -isnot [string] -or [string]::IsNullOrWhiteSpace($state.id) -or $stateIds.ContainsKey($state.id)) { return $false }
+        foreach ($field in $state.Keys) { if ($field -cnotin @('id', 'name', 'x', 'y', 'source', 'evidence', 'mode', 'actions')) { return $false } }
+        if ($state.Contains('mode') -and $state.mode -cne 'create') { return $false }
+        $stateIds[$state.id] = $true
+        if ($state.Contains('actions')) { $actionStates.Add($state) }
+    }
+    if ($actionStates.Count -ne 1) { return $false }
+    $actionState = $actionStates[0]
+    if ($actionState.actions -isnot [array] -or $actionState.actions.Count -ne 1) { return $false }
+    $action = $actionState.actions[0]
+    if ($action -isnot [System.Collections.IDictionary] -or $action['type'] -cne 'setPermissions' -or
+        $action['permissions'] -isnot [array] -or $action['permissions'].Count -eq 0) { return $false }
+    foreach ($field in $action.Keys) { if ($field -cnotin @('type', 'permissions', 'discardAutomaticPermissions')) { return $false } }
+    if ($action.Contains('discardAutomaticPermissions') -and $action['discardAutomaticPermissions'] -isnot [bool]) { return $false }
+    $transition = $wf.transitions[0]
+    if ($transition -isnot [System.Collections.IDictionary] -or -not ([string]$transition.name).StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or
+        ($transition.Contains('automatic') -and $transition.automatic -cne $false) -or
+        -not $stateIds.ContainsKey([string]$transition.from) -or -not $stateIds.ContainsKey([string]$transition.to)) { return $false }
+    foreach ($field in $transition.Keys) { if ($field -cnotin @('name', 'from', 'to', 'automatic', 'source', 'evidence', 'mode')) { return $false } }
+    if ($transition.Contains('mode') -and $transition.mode -cne 'create') { return $false }
+
+    # Plan items: exactly the workflow, two states and the transition as creates, and the two groups as skips.
+    $groupIds = @{}
+    foreach ($name in $names) {
+        $planned = @($Plan.items | Where-Object {
+            $_ -is [System.Collections.IDictionary] -and $_.kind -ceq 'userGroup' -and $_.key -ceq $name -and $_.name -ceq $name -and $_.action -ceq 'skip'
+        })
+        if ($planned.Count -ne 1 -or -not $planned[0].Contains('vaultId') -or [int]$planned[0].vaultId -le 0) { return $false }
+        $groupIds[$name] = [int]$planned[0].vaultId
+    }
+    $expected = @(
+        @{ kind = 'workflow'; key = [string]$wf.name; name = [string]$wf.name }
+        foreach ($state in $wf.states) { @{ kind = 'state'; key = "$($wf.name)/$($state.name)"; name = [string]$state.name } }
+        @{ kind = 'transition'; key = "$($wf.name)/$($transition.name)"; name = [string]$transition.name }
+    )
+    if ($Plan.items.Count -ne ($expected.Count + $names.Count)) { return $false }
+    foreach ($want in $expected) {
+        $matches = @($Plan.items | Where-Object {
+            $_ -is [System.Collections.IDictionary] -and $_.kind -ceq $want.kind -and $_.key -ceq $want.key -and
+            $_.name -ceq $want.name -and $_.action -ceq 'create'
+        })
+        if ($matches.Count -ne 1 -or $matches[0].Contains('permissions') -or $matches[0].Contains('notificationActions')) { return $false }
+        $isActionState = $want.kind -ceq 'state' -and $want.name -ceq [string]$actionState.name
+        if (-not $isActionState) {
+            if ($matches[0].Contains('setPermissions')) { return $false }
+            continue
+        }
+        $plannedAction = $matches[0].setPermissions
+        if ($plannedAction -isnot [System.Collections.IDictionary] -or $plannedAction.permissions -isnot [array] -or
+            $plannedAction.permissions.Count -ne $action['permissions'].Count -or
+            $plannedAction.discardAutomaticPermissions -isnot [bool] -or
+            $plannedAction.discardAutomaticPermissions -ne ($action.Contains('discardAutomaticPermissions') -and $action['discardAutomaticPermissions'])) { return $false }
+        $seen = @{}
+        foreach ($permission in $action['permissions']) {
+            if ($permission -isnot [System.Collections.IDictionary] -or $permission.Count -ne 5 -or $permission['group'] -isnot [string] -or
+                -not $groups.ContainsKey($permission['group']) -or $seen.ContainsKey($permission['group'])) { return $false }
+            $seen[$permission['group']] = $true
+            $plannedEntry = @($plannedAction.permissions | Where-Object { $_ -is [System.Collections.IDictionary] -and $_.group -ceq $permission['group'] })
+            if ($plannedEntry.Count -ne 1 -or $plannedEntry[0].Count -ne 6 -or [int]$plannedEntry[0].vaultId -ne $groupIds[$permission['group']]) { return $false }
+            foreach ($field in @('read', 'edit', 'delete', 'changePermissions')) {
+                if ($permission[$field] -cnotin $permissionValues -or $plannedEntry[0][$field] -cne $permission[$field]) { return $false }
+            }
+        }
+    }
+    $securityItems = @(Get-ProvisioningPlanItems $Plan)
+    if ($securityItems.Count -ne $names.Count) { return $false }
+    foreach ($item in $securityItems) {
+        if ($item -isnot [System.Collections.IDictionary] -or $item.kind -cne 'userGroup' -or $item.action -cne 'skip' -or
+            -not $groupIds.ContainsKey([string]$item.name) -or [int]$item.vaultId -ne $groupIds[[string]$item.name]) { return $false }
+    }
+    return $true
+}
+
+function Assert-SetPermissionsApplyGuard($Plan, $Blueprint) {
+    if (-not $OpenSetPermissionsGuard -or -not (Test-SetPermissionsPlanScope $Plan $Blueprint)) {
+        throw (New-BridgeError 'E_SET_PERMISSIONS_GUARD_CLOSED' 'Set-permissions apply requires -OpenSetPermissionsGuard and the exact Step 17f spike scope.')
     }
 }
 
@@ -1128,8 +1237,111 @@ function Set-WorkflowStateNotification($Vault, [int]$WorkflowId, [string]$StateN
     [void]$Vault.WorkflowOperations.UpdateWorkflowAdmin($admin)
 }
 
+# Step 17f (PRD D52): the planned "Set permissions" action of one state, checked against the blueprint.
+function Get-ResolvedStateSetPermissions($Work) {
+    $actions = @($Work.entry.actions | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['type'] -ceq 'setPermissions' })
+    $planned = $null
+    if ($Work.planItem -is [System.Collections.IDictionary] -and $Work.planItem.Contains('setPermissions')) { $planned = $Work.planItem.setPermissions }
+    if ($actions.Count -eq 0 -and $null -eq $planned) { return $null }
+    if ($actions.Count -ne 1 -or $planned -isnot [System.Collections.IDictionary] -or $planned.permissions -isnot [array]) {
+        throw (New-BridgeError 'E_PLAN_STALE' "Set-permissions plan for state '$($Work.key)' does not match the blueprint.")
+    }
+    $blueprintPermissions = @($actions[0].permissions)
+    if ($blueprintPermissions.Count -eq 0 -or $blueprintPermissions.Count -ne $planned.permissions.Count) {
+        throw (New-BridgeError 'E_PLAN_STALE' "Set-permissions entries for state '$($Work.key)' do not match the plan.")
+    }
+    $discard = $actions[0].Contains('discardAutomaticPermissions') -and [bool]$actions[0].discardAutomaticPermissions
+    if ($planned.discardAutomaticPermissions -isnot [bool] -or $planned.discardAutomaticPermissions -ne $discard) {
+        throw (New-BridgeError 'E_PLAN_STALE' "Set-permissions discard flag for state '$($Work.key)' does not match the plan.")
+    }
+    $resolved = [System.Collections.Generic.List[object]]::new()
+    foreach ($permission in $blueprintPermissions) {
+        $name = Normalize-BridgeName ([string]$permission.group)
+        $match = @($planned.permissions | Where-Object { $_ -is [System.Collections.IDictionary] -and (Test-BridgeNameEqual ([string]$_.group) $name) })
+        if ($match.Count -ne 1 -or [int]$match[0].vaultId -le 0) {
+            throw (New-BridgeError 'E_MISSING_DEPENDENCY' "Set-permissions group '$name' has no resolved vault identity.")
+        }
+        foreach ($field in @('read', 'edit', 'delete', 'changePermissions')) {
+            if ([string]$match[0][$field] -cne [string]$permission[$field]) {
+                throw (New-BridgeError 'E_PLAN_STALE' "Set-permissions $field for group '$name' does not match the plan.")
+            }
+        }
+        $resolved.Add([ordered]@{
+            group = $name; vaultId = [int]$match[0].vaultId
+            read = [string]$permission.read; edit = [string]$permission.edit
+            delete = [string]$permission.delete; changePermissions = [string]$permission.changePermissions
+        })
+    }
+    return [ordered]@{ type = 'setPermissions'; permissions = @($resolved); discardAutomaticPermissions = $discard }
+}
+
+# Written after the state exists, in its own workflow update (the proven Step 15a notification pattern).
+function Set-WorkflowStateSetPermissions($Vault, [int]$WorkflowId, [string]$StateName, $Action) {
+    Assert-SetPermissionsApplyGuard $script:setPermissionsScopePlan $script:setPermissionsScopeBlueprint
+    $admin = $Vault.WorkflowOperations.GetWorkflowAdmin($WorkflowId)
+    $states = @($admin.States | Where-Object { Test-BridgeNameEqual ([string]$_.Name) $StateName })
+    if ($states.Count -ne 1) {
+        throw (New-BridgeError 'E_NAME_CHECK' "State '$StateName' was not found exactly once in workflow '$($admin.Workflow.Name)'.")
+    }
+    $state = $states[0]
+    if ([bool]$state.ActionSetPermissions) {
+        throw (New-BridgeError 'E_PLAN_STALE' "State '$StateName' already has a set-permissions action.")
+    }
+    $definition = New-WorkflowNotificationComObject 'ActionSetPermissionsClass'
+    $definition.Permissions = New-WorkflowPermissionAcl @($Action.permissions)
+    $definition.DiscardsAutomaticPermissions = [bool]$Action.discardAutomaticPermissions
+    $state.ActionSetPermissionsDetailedDefinition = $definition
+    $state.ActionSetPermissions = $true
+    [void]$Vault.WorkflowOperations.UpdateWorkflowAdmin($admin)
+}
+
+# Readback of the action from the server. Every COM value is taken by direct assignment (Step 17e-fix).
+function Test-StateSetPermissionsReadback($Vault, [int]$WorkflowId, [int]$StateId, $Entry, $SetActions) {
+    if (@($SetActions).Count -ne 1 -or -not $Entry.Contains('setPermissions') -or $Entry.setPermissions -isnot [System.Collections.IDictionary]) {
+        return 'blueprint and journal set-permissions actions differ'
+    }
+    $journalAction = $Entry.setPermissions
+    $blueprintAction = @($SetActions)[0]
+    $journalPermissions = @($journalAction.permissions | Where-Object { $null -ne $_ })
+    if (@($blueprintAction.permissions).Count -ne $journalPermissions.Count) { return 'blueprint and journal set-permissions entries differ' }
+    foreach ($permission in @($blueprintAction.permissions)) {
+        $match = @($journalPermissions | Where-Object { $_ -is [System.Collections.IDictionary] -and (Test-BridgeNameEqual ([string]$_.group) ([string]$permission.group)) })
+        if ($match.Count -ne 1) { return 'blueprint and journal set-permissions principals differ' }
+        foreach ($field in @('read', 'edit', 'delete', 'changePermissions')) {
+            if ([string]$match[0][$field] -cne [string]$permission[$field]) { return 'blueprint and journal set-permissions values differ' }
+        }
+    }
+    $blueprintDiscard = $blueprintAction.Contains('discardAutomaticPermissions') -and [bool]$blueprintAction.discardAutomaticPermissions
+    if ([bool]$journalAction.discardAutomaticPermissions -ne $blueprintDiscard) { return 'blueprint and journal discard flags differ' }
+    $admin = $Vault.WorkflowOperations.GetWorkflowAdmin($WorkflowId)
+    $states = @($admin.States | Where-Object { [int]$_.ID -eq $StateId })
+    if ($states.Count -ne 1) { return 'state not found for set-permissions readback' }
+    $state = $states[0]
+    if (-not [bool]$state.ActionSetPermissions) { return 'set-permissions action is disabled' }
+    $definition = $null
+    $definition = $state.ActionSetPermissionsDetailedDefinition
+    if ($null -eq $definition) { return 'set-permissions definition is unavailable' }
+    if ([bool]$definition.DiscardsAutomaticPermissions -ne [bool]$journalAction.discardAutomaticPermissions) {
+        return 'set-permissions discard flag differs'
+    }
+    $acl = $null
+    $acl = $definition.Permissions
+    $reason = Test-WorkflowPermissionReadback $acl $journalPermissions
+    if ($reason) { return "set-permissions $reason" }
+    # Record, without judging, what the older simple definition holds after the detailed one was written.
+    $observation = [ordered]@{ question = 'set-permissions simple definition'; stateId = $StateId }
+    try {
+        $simple = $null
+        $simple = $state.ActionSetPermissionsDefinition
+        $observation.entries = @(Get-WorkflowPermissionSnapshot $simple)
+    } catch { $observation.error = ([string]$_.Exception.Message).Substring(0, [Math]::Min(120, ([string]$_.Exception.Message).Length)) }
+    $result.observations.Add($observation)
+    return ''
+}
+
 function Get-ResolvedWorkflowNotification($Work, $Ids) {
-    $actions = @($Work.entry.actions | Where-Object { $null -ne $_ })
+    # Step 17f: set-permissions actions are resolved by Get-ResolvedStateSetPermissions.
+    $actions = @($Work.entry.actions | Where-Object { $null -ne $_ -and -not ($_ -is [System.Collections.IDictionary] -and $_['type'] -ceq 'setPermissions') })
     $plannedActions = @($Work.planItem.notificationActions | Where-Object { $null -ne $_ })
     if ($actions.Count -eq 0 -and $plannedActions.Count -eq 0) { return $null }
     if ($actions.Count -ne 1 -or $plannedActions.Count -ne 1 -or
@@ -1825,8 +2037,15 @@ function Test-WorkflowReadback($Vault, $Entry, $Work, $Journal) {
             $aliasReason = Test-AliasReadback $stateAdmin[0] $Work
             if ($aliasReason) { return $aliasReason }
         }
-        $expectedActions = @()
-        if ($null -ne $Work) { $expectedActions = @($Work.entry.actions | Where-Object { $null -ne $_ }) }
+        $allActions = @()
+        if ($null -ne $Work) { $allActions = @($Work.entry.actions | Where-Object { $null -ne $_ }) }
+        # Step 17f: the set-permissions action is read back on its own; the notification check below is unchanged.
+        $setActions = @($allActions | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['type'] -ceq 'setPermissions' })
+        if ($setActions.Count -gt 0 -or $Entry.Contains('setPermissions')) {
+            $setReason = Test-StateSetPermissionsReadback $Vault $workflowId $id $Entry $setActions
+            if ($setReason) { return $setReason }
+        }
+        $expectedActions = @($allActions | Where-Object { -not ($_ -is [System.Collections.IDictionary] -and $_['type'] -ceq 'setPermissions') })
         if ($expectedActions.Count -eq 0) {
             if ($Entry.Contains('notification')) { return 'journal has a notification action but the blueprint does not' }
             return ''
@@ -2181,8 +2400,11 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
     $notificationGroupPlan = $false
     $permissionPlan = $false
     $groupsOnlyPlan = $false
+    $setPermissionsPlan = $false
     $script:permissionScopePlan = $null
     $script:permissionScopeBlueprint = $null
+    $script:setPermissionsScopePlan = $null
+    $script:setPermissionsScopeBlueprint = $null
     if ($securityItems.Count -gt 0) {
         $blueprint = Get-PlanBlueprint $plan
         if ($null -eq $blueprint) { return }
@@ -2190,6 +2412,13 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
         # Step 17e-prep2: the dry run is read-only and needs no switch; a write needs -OpenGroupGuard.
         $groupsOnlyPlan = Test-GroupsOnlyPlanScope $plan $blueprint
         if ($groupsOnlyPlan -and $DoApply) { Assert-GroupsOnlyApplyGuard $plan $blueprint }
+        # Step 17f: the dry run is read-only and needs no switch; a write needs -OpenSetPermissionsGuard.
+        $setPermissionsPlan = Test-SetPermissionsPlanScope $plan $blueprint
+        if ($setPermissionsPlan -and $DoApply) { Assert-SetPermissionsApplyGuard $plan $blueprint }
+        if ($setPermissionsPlan) {
+            $script:setPermissionsScopePlan = $plan
+            $script:setPermissionsScopeBlueprint = $blueprint
+        }
         $permissionChildren = @(
             foreach ($workflow in @($blueprint.workflows)) {
                 if ($workflow -isnot [System.Collections.IDictionary]) { continue }
@@ -2204,7 +2433,7 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
             $script:permissionScopePlan = $plan
             $script:permissionScopeBlueprint = $blueprint
         }
-        if (-not $notificationGroupPlan -and -not $permissionPlan -and -not $groupsOnlyPlan) {
+        if (-not $notificationGroupPlan -and -not $permissionPlan -and -not $groupsOnlyPlan -and -not $setPermissionsPlan) {
             Assert-UserGroupApplyGuard $plan
             if (-not $DoApply) {
                 Add-Error 'E_PROVISIONING_APPLY_REQUIRED' 'The guarded first pass requires -Apply and a bridge-approve.ps1 approval.' 'apply'
@@ -2214,7 +2443,7 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
             return
         }
     }
-    if (-not $notificationGroupPlan -and -not $permissionPlan -and -not $groupsOnlyPlan) { Assert-UserGroupApplyGuard $plan }
+    if (-not $notificationGroupPlan -and -not $permissionPlan -and -not $groupsOnlyPlan -and -not $setPermissionsPlan) { Assert-UserGroupApplyGuard $plan }
     if ($null -ne (Get-Journal $Id)) {
         Add-Error 'E_PLAN_STALE' 'This plan was already applied (journal exists); nothing written. Make a fresh plan.' 'journal'
         return
@@ -2363,6 +2592,8 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
                 throw (New-BridgeError 'E_PLAN_STALE' "$($w.kind) '$($w.key)' now matches existing id $($hits[0].id); stopped before writing it.")
             }
             $notification = if ($w.kind -ceq 'state') { Get-ResolvedWorkflowNotification $w $ids } else { $null }
+            $setPermissions = $null
+            if ($w.kind -ceq 'state') { $setPermissions = Get-ResolvedStateSetPermissions $w }
             $propertiesBefore = if ($w.kind -ceq 'valueList') { @(Get-PropertyIds $vault) } else { @() }
             $newId = Invoke-Create $vault $w $parentId $targetId $secondId
             $extra = switch ($w.kind) {
@@ -2370,6 +2601,7 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
                 'state' {
                     $stateExtra = @{ workflowId = $parentId; stateRef = [string]$w.entry.id }
                     if ($null -ne $notification) { $stateExtra.notification = $notification }
+                    if ($null -ne $setPermissions) { $stateExtra.setPermissions = $setPermissions }
                     if ($w.entry.Contains('permissions')) { $stateExtra.permissions = @($w.planItem.permissions) }
                     $stateExtra
                 }
@@ -2391,6 +2623,9 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
             Add-Item $w.kind $w.key $w.name 'create' 'created' $newId
             if ($w.kind -ceq 'state' -and $null -ne $notification) {
                 Set-WorkflowStateNotification $vault $parentId $w.name $notification
+            }
+            if ($w.kind -ceq 'state' -and $null -ne $setPermissions) {
+                Set-WorkflowStateSetPermissions $vault $parentId $w.name $setPermissions
             }
             if ($w.kind -in @('workflow', 'state', 'transition')) {
                 $workflowId = if ($w.kind -ceq 'workflow') { $newId } else { $parentId }
@@ -3262,6 +3497,9 @@ function Invoke-Main {
     $modes = @(@($PlanId, $Rollback, $Readback) | Where-Object { $_ })
     if ($OpenGroupGuard -and ($Status -or $Readback)) {
         throw (New-BridgeError 'E_SCHEMA' '-OpenGroupGuard is used only with -PlanId or -Rollback.')
+    }
+    if ($OpenSetPermissionsGuard -and -not $PlanId) {
+        throw (New-BridgeError 'E_SCHEMA' '-OpenSetPermissionsGuard is used only with -PlanId.')
     }
     if ($Status) {
         if ($modes.Count -gt 0 -or $Apply -or $ApprovalFile) { throw (New-BridgeError 'E_SCHEMA' '-Status is read-only and takes no other mode, -Apply or -ApprovalFile.') }

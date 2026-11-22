@@ -159,6 +159,13 @@ function Finish-Result {
                 Write-Output ("notification: state={0}; subject={1}; message={2}; recipients={3}" -f
                     $item.key, $notification.subject, $notification.message, $recipients)
             }
+            if ($item.Contains('setPermissions') -and $null -ne $item.setPermissions) {
+                foreach ($permission in @($item.setPermissions.permissions | Where-Object { $null -ne $_ })) {
+                    Write-Output ("setPermissions: state={0}; group={1}; read={2}; edit={3}; delete={4}; changePermissions={5}; discardAutomaticPermissions={6}" -f
+                        $item.key, $permission.group, $permission.read, $permission.edit, $permission.delete,
+                        $permission.changePermissions, $item.setPermissions.discardAutomaticPermissions)
+                }
+            }
         }
         foreach ($errorItem in $result.errors) {
             Write-Output ("error: {0}; {1}; {2}" -f $errorItem.code, $errorItem.where, $errorItem.message)
@@ -710,6 +717,13 @@ function Get-Fingerprint($Vault, $Inventory, $Decisions) {
                 actions = @($decision.item.notificationActions)
             }) -Depth 20 -Compress))
         }
+        if ($decision.item.Contains('setPermissions')) {
+            $records.Add((ConvertTo-Json -InputObject ([ordered]@{
+                category = 'workflow-set-permissions'
+                key = [string]$decision.item.key
+                action = $decision.item.setPermissions
+            }) -Depth 20 -Compress))
+        }
         foreach ($candidate in $decision.candidates) {
             if ($candidate.kind -in @('valueList', 'objectType', 'propertyDef', 'workflow', 'class')) {
                 $record = [ordered]@{ category = 'matched'; kind = $candidate.kind; vaultId = $candidate.id
@@ -1170,10 +1184,59 @@ function Add-WorkflowPermissionPlans($Blueprint, $SecurityChanges, $Decisions) {
     }
 }
 
+# Step 17f (PRD D52): state "Set permissions" action with fixed groups, resolved like Step 17d permissions.
+function Add-WorkflowSetPermissionsPlans($Blueprint, $SecurityChanges, $Decisions) {
+    foreach ($workflow in @($Blueprint.workflows)) {
+        foreach ($state in @($workflow.states)) {
+            if ($state -isnot [System.Collections.IDictionary] -or -not $state.Contains('actions')) { continue }
+            $actions = @($state.actions | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['type'] -ceq 'setPermissions' })
+            if ($actions.Count -eq 0) { continue }
+            $stateKey = "$($workflow.name)/$($state.name)"
+            if ($actions.Count -ne 1) {
+                Add-Error 'E_UNSUPPORTED' 'Only one set-permissions action is supported on a state.' "state.$stateKey"
+                continue
+            }
+            $stateDecision = @($Decisions | Where-Object { $_.item.kind -ceq 'state' -and $_.item.key -ceq $stateKey })
+            if ($stateDecision.Count -ne 1 -or $stateDecision[0].item.action -cne 'create') {
+                Add-Error 'E_UNSUPPORTED' 'A set-permissions action requires a state created by this plan.' "state.$stateKey"
+                continue
+            }
+            $planned = [System.Collections.Generic.List[object]]::new()
+            foreach ($permission in @($actions[0].permissions)) {
+                $groupName = Normalize-BridgeName ([string]$permission.group)
+                $groups = @()
+                if ($null -ne $SecurityChanges) {
+                    $groups = @($SecurityChanges.items | Where-Object {
+                        $_.kind -ceq 'userGroup' -and $_.action -ceq 'skip' -and (Test-BridgeNameEqual ([string]$_.name) $groupName)
+                    })
+                }
+                if ($groups.Count -ne 1 -or -not $groups[0].Contains('vaultId') -or [int]$groups[0].vaultId -le 0) {
+                    Add-Error 'E_MISSING_DEPENDENCY' "Set-permissions group '$groupName' did not resolve exactly once." "state.$stateKey.actions"
+                    continue
+                }
+                $planned.Add([ordered]@{
+                    group = $groupName; vaultId = [int]$groups[0].vaultId
+                    read = [string]$permission.read; edit = [string]$permission.edit
+                    delete = [string]$permission.delete; changePermissions = [string]$permission.changePermissions
+                })
+            }
+            if ($planned.Count -eq @($actions[0].permissions).Count) {
+                $stateDecision[0].item.setPermissions = [ordered]@{
+                    permissions = @($planned)
+                    discardAutomaticPermissions = ($actions[0].Contains('discardAutomaticPermissions') -and [bool]$actions[0].discardAutomaticPermissions)
+                }
+            }
+        }
+    }
+}
+
 function Add-WorkflowNotificationPlans($Blueprint, $Inventory, $SecurityChanges, $PeopleByName, $Decisions) {
     foreach ($workflow in @($Blueprint.workflows)) {
         foreach ($state in @($workflow.states)) {
             if ($state -isnot [System.Collections.IDictionary] -or -not $state.Contains('actions')) { continue }
+            # Step 17f: set-permissions actions are planned by Add-WorkflowSetPermissionsPlans.
+            $notificationActions = @($state.actions | Where-Object { -not ($_ -is [System.Collections.IDictionary] -and $_['type'] -ceq 'setPermissions') })
+            if ($notificationActions.Count -eq 0) { continue }
             $stateKey = "$($workflow.name)/$($state.name)"
             $stateDecision = @($Decisions | Where-Object {
                 $_.item.kind -ceq 'state' -and $_.item.key -ceq $stateKey
@@ -1184,7 +1247,7 @@ function Add-WorkflowNotificationPlans($Blueprint, $Inventory, $SecurityChanges,
             }
 
             $plannedActions = [System.Collections.Generic.List[object]]::new()
-            foreach ($action in @($state.actions)) {
+            foreach ($action in $notificationActions) {
                 $plannedRecipients = [System.Collections.Generic.List[object]]::new()
                 foreach ($recipientNameValue in @($action.recipients)) {
                     $recipientName = Normalize-BridgeName ([string]$recipientNameValue)
@@ -1383,6 +1446,7 @@ try {
         }
     }
     Add-WorkflowPermissionPlans $blueprint $securityChanges $decisions
+    Add-WorkflowSetPermissionsPlans $blueprint $securityChanges $decisions
     Add-WorkflowNotificationPlans $blueprint $inventory $securityChanges $peopleByName $decisions
     if (@($result.errors | Where-Object {
         $_.code -in @('E_NOTIFICATION_RECIPIENT', 'E_NOTIFICATION_RECIPIENT_NOT_FOUND', 'E_UNSUPPORTED', 'E_MISSING_DEPENDENCY')

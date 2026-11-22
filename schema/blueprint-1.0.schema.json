@@ -167,7 +167,10 @@
         "permissions": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/groupPermission" } },
         "actions": {
           "type": "array", "maxItems": 1,
-          "items": { "$ref": "#/definitions/notificationAction" }
+          "items": { "anyOf": [
+            { "$ref": "#/definitions/notificationAction" },
+            { "$ref": "#/definitions/setPermissionsAction" }
+          ] }
         },
         "source": { "$ref": "#/definitions/source" },
         "evidence": { "$ref": "#/definitions/evidence" }
@@ -185,6 +188,15 @@
           "type": "array", "minItems": 1,
           "items": { "$ref": "#/definitions/nonempty" }
         }
+      }
+    },
+    "setPermissionsAction": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "permissions"],
+      "properties": {
+        "type": { "const": "setPermissions" },
+        "permissions": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/groupPermission" } },
+        "discardAutomaticPermissions": { "type": "boolean" }
       }
     },
     "transition": {

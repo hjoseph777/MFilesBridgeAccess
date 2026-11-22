@@ -22484,3 +22484,417 @@ None.
 #### Needs approval
 
 None. Levels marked "for Harry to confirm" stay unconfirmed until Harry says so.
+
+### Report: docs commit 9732cbb, 2026-11-21 21:29:23 -05:00
+
+#### Harry action needed
+
+NONE.
+
+#### Changes made
+
+On Harry's request, local commit `9732cbb` ("Docs: Step 17e rollback, StateACL design review, Step 17f D52, demo status"): `docs\PRD.md`, `docs\PROGRESS.md`, `docs\stepsTodemo.md`. Excluded and untracked: `d58-step15a-gate-10`, `wp3-gate-5`. No push. Staged-diff whitespace check exit 0; credential-pattern scan 0 matches (not proof).
+
+Copilot comment on the demo status (forwarded by Harry; suggestions, not decisions): reclassify Metadata Card configuration as proven read, write, readback and rollback with a productization gap; treat the property count as an open observation (as recorded); proposed order entry transition, EUR 50,000 rule, parallel review, date trigger. Not applied to `stepsTodemo.md`: Harry has not asked for the change. Claude's note: the edit lock is not built (the `StateACL` attempt used the wrong member); only the transition permission is proven live.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+Whether to apply the Copilot wording changes, and which step comes first (17f edit lock, or the entry transition).
+
+### Report: Property Calculator discovery entry review, 2026-11-21 21:40:35
+
+#### Harry action needed
+
+Step 1: decide how D6 and D56 apply to this read-only investigation and whether a narrow early-read exception to the Phase 9 part A entry gate is intended. Recommended: explicitly authorize the discovery-only scope and its entry conditions; no vault or configuration writes. No command needs to be run at this stop.
+
+#### Changes made
+
+This report only. No PRD, tracker, script, schema, blueprint, test, vault or add-in change. No vault connection or MCP vault call.
+
+#### Reflection results
+
+No new COM reflection.
+
+Historical reports, not newly verified: the Configuration Domains registry listed a Property Calculator v2 domain and its domain descriptor declared configuration and schema read operations. A prior configuration read returned an empty JSON object; a later report recorded a declared save operation. These observations do not establish where configuration is stored, why the object was empty, or whether validation, save, readback or rollback works. A prior derived-namespace probe did not find keys in its tested pairs; this is not an exhaustive search.
+
+#### Blockers
+
+- Confirmed by reading the PRD: D6 says Property Calculator is out of scope, while D56 names property calculator analysis as a possible demonstration capability. Their application to this investigation needs a decision; do not silently amend either decision.
+- Confirmed by reading the PRD and checklist: Phase 9 part A requires the Phase 1 gate, and the Phase 1 checklist entries are not marked done. Whether a separate approved early-read exception covers this specific investigation is not established.
+- Before any subsequent vault-connected command or MCP tool, Harry must confirm that M-Files Admin tools are online. No such confirmation has been obtained for this investigation.
+
+#### Not verified
+
+Storage location, namespace and configuration key, length and hash; schema contents and validation capability; rule inventory and meaning; supported write and rollback routes; and the reason for the empty response. No current live discovery, schema read, validation, write, readback or rollback was performed. The user-requested Property Calculator 0-4 scale is distinct from D56's maturity scale; neither is newly assessed here.
+
+#### Needs approval
+
+Harry's scope and entry-gate decision above. No PRD extension or live modification is proposed in this discovery phase. The requested PRD and tracker updates are deferred pending the decision and evidence. After the decision, Harry starts the next step; no live command is prescribed at this stop.
+
+### Report: Property Calculator discovery decision, 2026-11-21 21:42:44
+
+#### Harry action needed
+
+Start the next step with the PRD scope and entry conditions resolved. Before a vault-connected command or MCP tool, confirm that M-Files Admin tools are online.
+
+#### Changes made
+
+Harry selected authorization of a discovery-only scope and early-read exception. This decision is recorded here only; the PRD and tracker were not changed. No vault connection or configuration write.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+The PRD still states D6 and the Phase 9 part A entry condition. The request places PRD extension after discovery, so this report does not amend the PRD or presume its entry condition has been met.
+
+#### Not verified
+
+All Property Calculator discovery findings and runtime capabilities remain as listed in the preceding report. M-Files Admin online status is not confirmed.
+
+#### Needs approval
+
+No vault write is authorized. The next step needs a resolution of how to record and apply Harry's exception while respecting the requested PRD timing.
+
+### Report: Property Calculator discovery exception, 2026-11-21 21:44:12
+
+#### Harry action needed
+
+Step 1: start the read-only discovery step. Before any vault-connected command or MCP tool, confirm whether M-Files Admin tools are online. No command is required for this documentation step.
+
+#### Changes made
+
+Harry chose to record the narrow discovery-only exception in the PRD before discovery. Added D6a: it permits Property Calculator v2 read-only investigation before the Phase 1 gate without waiving other Phase 9 conditions; it permits no vault or configuration writes or add-in reconfiguration. Added a status note to `docs\stepsTodemo.md`; no maturity level changed. No script, schema, blueprint, test, vault or add-in changed.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+The previous D6 and Phase 9 entry conflict is resolved for the narrow discovery-only scope by D6a. Admin-online confirmation is still required before connecting to a vault.
+
+#### Not verified
+
+Storage location, read path, schema, validation, rule inventory, write feasibility and rollback. Historical observations remain historical; no live discovery was run in this step.
+
+#### Needs approval
+
+Any later implementation or live modification requires its own scope and approval. No vault write is authorized.
+
+### Report: Step 17f, workflow state "Set permissions" action (offline build), 2026-11-21 21:52:56 -05:00
+
+Step 17f: workflow state "Set permissions" action. Entry condition met (Step 17f D52 extension in the PRD). The proven scope register was read first. No vault or server connection, no PRD or ARCHITECTURE edit, no `approval.design` set to true. Harry's entry-transition probe can run at any time in parallel; it does not touch this step.
+
+#### Harry action needed
+
+Step 1: decide the design approval of `blueprints\spikes\state-set-permissions.json` (Needs approval, item 1). Nothing live runs before it.
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `schema\blueprint-1.0.schema.json` | State `actions` items are now `notificationAction` or the new `setPermissionsAction` (`type` "setPermissions", `permissions` as `groupPermission` entries, optional `discardAutomaticPermissions` Boolean). Still at most one action per state. |
+| `scripts\bridge-check.ps1` | A set-permissions action marks a permission spike (no entry or automatic transitions). Its fields, values, duplicate groups and reuse-only group declaration are checked. The notification branch is unchanged. |
+| `scripts\bridge-plan.ps1` | New `Add-WorkflowSetPermissionsPlans`: resolves each group to the vault ID of its `skip` group item and writes `setPermissions` on the state plan item; refuses a state the plan does not create or an unresolved group. `Add-WorkflowNotificationPlans` now skips set-permissions actions (other action types behave as before). The fingerprint includes the planned action. The plan display prints a `setPermissions:` line. |
+| `scripts\bridge-apply.ps1` | New switch `-OpenSetPermissionsGuard` (refused without `-PlanId`). New `Test-SetPermissionsPlanScope` and `Assert-SetPermissionsApplyGuard` (one `ZZ_SPIKE_` workflow created whole, two states, one manual transition, exactly one set-permissions action, only the two `ZZ_SPIKE_Permission_` groups, reuse-only and resolved). New `Get-ResolvedStateSetPermissions`, `Set-WorkflowStateSetPermissions` (writes `ActionSetPermissionsDetailedDefinition` with `Permissions` from the proven `New-WorkflowPermissionAcl` and `DiscardsAutomaticPermissions`, then `ActionSetPermissions` true, in a separate workflow update after the state exists, as the proven notification pattern), `Test-StateSetPermissionsReadback` (reads the action back by direct assignment, compares enabled flag, discard flag, principals and values; records the simple `ActionSetPermissionsDefinition` as an observation). Routing in `Invoke-ApplyPlan`; journal field `setPermissions` on the state entry; readback hook in `Test-WorkflowReadback`. `Get-ResolvedWorkflowNotification` ignores set-permissions actions. |
+| `blueprints\spikes\state-set-permissions.json` | New. Workflow `ZZ_SPIKE_WF_SetPermissions`: states `ZZ_SPIKE_Draft` and `ZZ_SPIKE_Signed`, manual transition `ZZ_SPIKE_Sign`; on `ZZ_SPIKE_Signed` one set-permissions action, `ZZ_SPIKE_Permission_Readers` read Allow, edit Deny, delete NotSet, change permissions NotSet; both groups `mode: reuse`; `approval.design` false. |
+| `scripts\spikes\test-step17f-set-permissions.ps1` | New, 50 checks. |
+| `scripts\spikes\test-step17d-permissions.ps1` | Import list only: the two new scope functions. No assertion changed. |
+
+Shared paths touched: `Invoke-ApplyPlan` routing (one more scope beside notification, permission and groups-only); `Get-ResolvedWorkflowNotification` (filter); `Test-WorkflowReadback` (state actions split before the unchanged notification check); `Add-WorkflowNotificationPlans` (filter). Re-tested by the gate (15a, 15a3), 17d, 17d2, 17e-prep2, 17e-fix and 13b3 tests. Not changed: `StateACL` write, rollback, journal format for other items, checker and planner output for blueprints without a set-permissions action.
+
+#### Reflection results
+
+Confirmed in `Interop.MFilesAPI.dll`: `ActionSetPermissionsClass` exists with a public constructor; `IActionSetPermissions.Permissions` (AccessControlList) and `DiscardsAutomaticPermissions` (Boolean) are readable and writable; `IStateAdmin.ActionSetPermissions` (Boolean), `ActionSetPermissionsDetailedDefinition` (ActionSetPermissions) and `ActionSetPermissionsDefinition` (AccessControlList) are readable and writable. Meanings from the type library help strings (Step 17e design review). Not verified: how the server reconciles the detailed and the simple definition; the readback records the simple one without judging it.
+
+#### Test results
+
+| Command | Result | Label |
+|---|---|---|
+| `check-ascii.ps1` after every `.ps1` edit | OK | Confirmed |
+| `test-step17f-set-permissions.ps1` | 50 passed: schema; checker accepts the fixture and refuses 7 bad variants; the proven notification blueprint still checks; planner resolves group 106 and refuses an unresolved group and a reused state; scope accepts the exact plan and refuses 15 variants; apply refused with the switch closed; dry run writes nothing; apply writes the action only on `ZZ_SPIKE_Signed` (group 106 read Allow, edit Deny), no `StateACL`; journal; readback match, then mismatch on edit value, disabled action and discard flag; writer refuses an existing action and a closed switch; rollback and post-rollback readback; the switch refused with `-Readback` and `-Rollback`. Fakes behave like the live COM objects (no default member, enumerable ACL) | Confirmed |
+| `test-step17d-permissions.ps1` (36), `test-step17d2-lifecycle.ps1` (35), `test-step17e-prep2-groups.ps1` (58), `test-step17e-fix-readback.ps1` (14), `test-d58-step13b3.ps1` (10), `test-d58-step15a3.ps1` (13) | all pass | Confirmed |
+| `run-gate.ps1 -Package d58-step15a` | PASS; `d58-step15a-gate-14` canonical (22) and plan-canonical (20) identical to `wp0-run-2` | Confirmed |
+| `Test-Json` and `bridge-check.ps1` on the fixture | True; ok, 0 errors | Confirmed |
+| `git diff --check -- scripts schema blueprints` | exit 0 | Confirmed |
+
+`d58-step15a-gate-14` is a new untracked gate output folder (passing run).
+
+#### Blockers
+
+None for the offline build.
+
+#### Not verified
+
+- Server acceptance of the action, the stored definition, and the simple definition after the write.
+- Enforcement on an object (no object is created; out of scope).
+- Property-based principals (ACME 1.3.8; out of scope).
+
+#### Needs approval
+
+1. Design approval of `blueprints\spikes\state-set-permissions.json`.
+2. The live cycle is covered by the Step 17f D52 text. Order and commands (before every vault-connecting command, Harry confirms M-Files Admin is online; Claude runs the read-only check, plans, dry runs, readbacks and discovery; Harry runs the approvals and writes in one console with a transcript, typing `testVault` at each prompt):
+
+Groups first (a dependency fixture, a repeat of the proven groups-only plan, not a new proof):
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath '.\blueprints\spikes\state-permissions-groups.json'
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{GROUP_PLAN_ID}}
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId {{GROUP_PLAN_ID}} -Apply -OpenGroupGuard -ApprovalFile ".\local\approvals\{{GROUP_PLAN_ID}}.apply.json"
+```
+
+Then the action:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath '.\blueprints\spikes\state-set-permissions.json'
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{SET_PLAN_ID}}
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId {{SET_PLAN_ID}} -Apply -OpenSetPermissionsGuard -ApprovalFile ".\local\approvals\{{SET_PLAN_ID}}.apply.json"
+```
+
+What the readback must show: workflow, both states and the transition `match`; on `ZZ_SPIKE_Signed`, the action enabled, discard false, one entry group 106 read Allow (1), edit Deny (0), delete and change permissions NotSet (2); an observation of the simple definition. Harry's Admin check: State Properties of `ZZ_SPIKE_Signed`, Actions tab, "Set permissions" ticked with Readers read allowed and edit denied; `ZZ_SPIKE_Draft` unticked.
+
+Rollback, action first, then groups:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{SET_PLAN_ID}} -Rollback
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback {{SET_PLAN_ID}} -Apply -ApprovalFile ".\local\approvals\{{SET_PLAN_ID}}.rollback.json"
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{GROUP_PLAN_ID}} -Rollback
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback {{GROUP_PLAN_ID}} -Apply -OpenGroupGuard -ApprovalFile ".\local\approvals\{{GROUP_PLAN_ID}}.rollback.json"
+```
+
+Expected after both: readbacks "not present after rollback"; discovery workflows 0, user groups 2, nodes 127.
+
+3. Still open from the design review: the Step 17d `states[].permissions` field (`StateACL`).
+### Report: Step 17f design approval recorded, 2026-11-21 21:54:30 -05:00
+
+#### Harry action needed
+
+Step 1: confirm that M-Files Admin tools are online. Claude then makes the read-only plan for the groups (dependency) and for the action, and runs the dry runs; Harry then runs the approvals and writes in the console.
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `blueprints\spikes\state-set-permissions.json` | `approval` set to design true, approvedBy Harry, date 2026-11-21, on Harry's chat approval ("Approve design"). Nothing else changed. |
+| `scripts\spikes\test-step17f-set-permissions.ps1` | The fixture check accepts design false, or design true with an approver and a date. |
+
+`check-ascii.ps1`: OK. `test-step17f-set-permissions.ps1`: 50 passed. `bridge-check.ps1` on the fixture: ok, 0 errors. Gate not rerun: only the fixture and the new test changed, neither is in the gate.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Any live behavior.
+
+#### Needs approval
+
+The console approvals of the live cycle.
+
+### Report: Step 17f live cycle, groups plan ready, 2026-11-21 21:55:22 -05:00
+
+#### Harry action needed
+
+Step 1: in one PowerShell 7 console, run the commands below. Type `testVault` at each prompt. Then reply "done"; Claude reads the journal, runs the readback, and makes the Step 17f action plan.
+
+```powershell
+Start-Transcript -Path "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess\local\17f-groups-console.txt"
+Set-Location "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess"
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId 86ce08ca-7d01-4e3a-90d7-fdc37b499978
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId 86ce08ca-7d01-4e3a-90d7-fdc37b499978 -Apply -OpenGroupGuard -ApprovalFile ".\local\approvals\86ce08ca-7d01-4e3a-90d7-fdc37b499978.apply.json"
+Stop-Transcript
+```
+
+#### Changes made
+
+None. M-Files Admin online, confirmed by Harry. Read-only by Claude: groups plan `86ce08ca-7d01-4e3a-90d7-fdc37b499978` (`state-permissions-groups.json`): ok; create 2, conflict 0; SECURITY CHANGES Groups CREATE 2, memberships, logins and vault users 0. Dry run: ok; both groups "would create"; nothing written; counts value lists 18, object types 7, properties 96, classes 7, workflows 0, metadata version 582. Confirmed. This groups plan is a dependency fixture for Step 17f, a repeat of the proven groups-only shape, not a new proof.
+
+The Step 17f action plan is made after the groups exist (its groups are reuse-only).
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+The live apply.
+
+#### Needs approval
+
+The console approval of plan `86ce08ca` (Step 1).
+### Report: Step 17f live cycle, groups applied, action plan ready, 2026-11-21 21:58:32 -05:00
+
+#### Harry action needed
+
+Step 1: in one PowerShell 7 console, run the commands below. Type `testVault` at each prompt. Then reply "done"; Claude reads the journal, runs readback and discovery. Optional afterwards: in M-Files Admin, State Properties of `ZZ_SPIKE_Signed`, Actions tab: "Set permissions" should be ticked; report what the permissions dialog shows.
+
+```powershell
+Start-Transcript -Path "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess\local\17f-action-console.txt"
+Set-Location "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess"
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId 610bd667-662b-4ca3-9fcb-fb4a3bda97aa
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId 610bd667-662b-4ca3-9fcb-fb4a3bda97aa -Apply -OpenSetPermissionsGuard -ApprovalFile ".\local\approvals\610bd667-662b-4ca3-9fcb-fb4a3bda97aa.apply.json"
+Stop-Transcript
+```
+
+#### Changes made
+
+Live write by Harry (console, transcript `local\17f-groups-console.txt`): groups plan `86ce08ca`.
+
+| Check | Result | Label |
+|---|---|---|
+| Groups journal `86ce08ca` | `complete`; `ZZ_SPIKE_Permission_Readers` 108, `ZZ_SPIKE_Permission_Editors` 109, both rollback true | Confirmed |
+| Groups readback (Claude, read-only) | ok; 108 and 109 match | Confirmed |
+| Action plan `610bd667-662b-4ca3-9fcb-fb4a3bda97aa` (Claude, read-only) | ok; create 4 (workflow `ZZ_SPIKE_WF_SetPermissions`, states `ZZ_SPIKE_Draft`, `ZZ_SPIKE_Signed`, transition `ZZ_SPIKE_Sign`), conflict 0; groups SKIP 2 (108, 109); `setPermissions: state=.../ZZ_SPIKE_Signed; group=ZZ_SPIKE_Permission_Readers; read=Allow; edit=Deny; delete=NotSet; changePermissions=NotSet; discardAutomaticPermissions=False` | Confirmed |
+| Action dry run (read-only) | ok; groups "skip: not written"; 4 items "would create"; nothing written; counts workflows 0, metadata version 582. Reached the standard path, so `Test-SetPermissionsPlanScope` accepted the real planner output | Confirmed |
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+The live apply of the action.
+
+#### Needs approval
+
+The console approval of plan `610bd667` (Step 1).
+### Report: Step 17f live cycle, action applied and read back, 2026-11-21 22:01:31 -05:00
+
+#### Harry action needed
+
+Step 1 (optional, no command): in M-Files Admin, State Properties of `ZZ_SPIKE_Signed`, Actions tab: confirm "Set permissions" is ticked and report what its permissions show; `ZZ_SPIKE_Draft` should stay unticked.
+Step 2: then reply "roll back"; Claude prepares the rollback (action plan first, then groups).
+
+#### Changes made
+
+Live write by Harry (console, transcript `local\17f-action-console.txt`): plan `610bd667-662b-4ca3-9fcb-fb4a3bda97aa` with `-OpenSetPermissionsGuard`. No code change.
+
+| Check | Result | Label |
+|---|---|---|
+| Journal | `complete`; workflow `ZZ_SPIKE_WF_SetPermissions` 117; state `ZZ_SPIKE_Draft` 139; state `ZZ_SPIKE_Signed` 140 with `setPermissions` Readers (108) read Allow, edit Deny, delete NotSet, change permissions NotSet, discard false; transition `ZZ_SPIKE_Sign` 31 | Confirmed |
+| Counts (journal) | after: workflows 1, metadata version 587 (582 before); others unchanged | Confirmed |
+| Readback (Claude, read-only) | ok; workflow 117, states 139 and 140, transition 31: match. The state 140 readback read the action from the server: enabled, discard false, one entry group 108 read 1 (Allow), edit 0 (Deny), delete 2, change permissions 2 (NotSet) | Confirmed |
+| Observation: simple definition (`ActionSetPermissionsDefinition`) | one entry group 108, read 1, edit 0, delete 2, change permissions 2: the server holds the same ACL in both definitions | Confirmed |
+| Discovery (read-only) | workflows 1, userGroups 4, valueLists 11, objectTypes 7, classes 7, namedACLs 4, unavailableReads 0, unresolvedLinks 0, nodes 133, links 201 | Confirmed |
+
+Unlike `StateACL` (Step 17e), the "Set permissions" action written after the state exists was stored as planned. The observation output nests the entry list one level deeper than needed (`[[...]]`); cosmetic, values correct.
+
+Maturity: state "Set permissions" action, fixed group: level 3 (applied once, readback matched). Level 4 after rollback and post-rollback readback.
+
+#### Reflection results
+
+None new.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+- Enforcement on an object: that an object entering `ZZ_SPIKE_Signed` really becomes read-only for Readers (no object exists; needs its own decision).
+- What M-Files Admin shows for the action (pending Harry's optional check).
+
+#### Needs approval
+
+The rollback of `610bd667`, then of `86ce08ca`.
+### Report: Step 17f rollback, dry runs, 2026-11-21 22:02:41 -05:00
+
+#### Harry action needed
+
+Step 1: in one PowerShell 7 console, run the commands below in order (action plan first, then groups). Type `testVault` at each prompt. If any command reports an error, stop and reply with it; otherwise reply "done".
+
+```powershell
+Start-Transcript -Path "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess\local\17f-rollback-console.txt"
+Set-Location "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess"
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId 610bd667-662b-4ca3-9fcb-fb4a3bda97aa -Rollback
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback 610bd667-662b-4ca3-9fcb-fb4a3bda97aa -Apply -ApprovalFile ".\local\approvals\610bd667-662b-4ca3-9fcb-fb4a3bda97aa.rollback.json"
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId 86ce08ca-7d01-4e3a-90d7-fdc37b499978 -Rollback
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback 86ce08ca-7d01-4e3a-90d7-fdc37b499978 -Apply -OpenGroupGuard -ApprovalFile ".\local\approvals\86ce08ca-7d01-4e3a-90d7-fdc37b499978.rollback.json"
+Stop-Transcript
+```
+
+#### Changes made
+
+None. Harry approved the rollback ("Yes, roll back"). Read-only dry runs by Claude: `610bd667` would remove workflow 117, with transition 31 and states 140, 139 going with it; `86ce08ca` would remove groups 109, then 108. Nothing removed. Confirmed.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+The live rollbacks.
+
+#### Needs approval
+
+The two console rollback approvals (Step 1).
+### Report: Step 17f rollback, results, 2026-11-21 22:05:33 -05:00
+
+#### Harry action needed
+
+NONE now. Optional: confirm the level of the state "Set permissions" action (level 4 by the evidence below), and ask for a commit.
+
+#### Changes made
+
+Live rollbacks by Harry (console, transcript `local\17f-rollback-console.txt`), action plan first, then groups. `docs\stepsTodemo.md`: proven scope register row added (state "Set permissions" action, level 4); coverage tracker rows (link 4; PDF and lock) updated.
+
+| Check | Result | Label |
+|---|---|---|
+| Rollback `610bd667` | journal `rolledBack`; workflow 117 removed; states 139, 140 and transition 31 removed with the workflow | Confirmed |
+| Rollback `86ce08ca` | journal `rolledBack`; groups 108 and 109 removed | Confirmed |
+| Readbacks (read-only) | both ok; every item "not present after rollback" | Confirmed |
+| Counts | value lists 18, object types 7, properties 96, classes 7, workflows 0, metadata version 588 | Confirmed |
+| Discovery (read-only) | valueLists 11, objectTypes 7, classes 7, workflows 0, userGroups 2, namedACLs 4, unavailableReads 0, unresolvedLinks 0, nodes 127, links 196: equal to the baseline after the `ZZ_SPIKE_Reviewers` removal | Confirmed |
+
+Step 17f summary: the state "Set permissions" action for a fixed group was checked, planned, applied, read back from the server, discovered, rolled back, read back and discovered at baseline. Maturity by the evidence: level 4 (Harry confirms).
+
+What this means for ACME (1.3.6, 1.3.7 "prevent editing once signed"): the bridge can now configure the mechanism. Not yet shown: that M-Files enforces it on an object entering the state (no object was created), and the Contract Owner rule of 1.3.8 (needs a property-based principal).
+
+#### Reflection results
+
+None new.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+- Enforcement on an object.
+- Property-based principals (pseudo-users) in the action.
+
+#### Needs approval
+
+1. Next step choice (from the demo status order): entry transition (Step 18b, after Harry's read-only probe), the EUR 50,000 routing, or an enforcement check on a test object for the edit lock (needs its own D52 decision; object creation is content).
+2. Still open: the Step 17d `states[].permissions` (`StateACL`) field.
