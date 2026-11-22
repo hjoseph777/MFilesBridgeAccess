@@ -21709,3 +21709,62 @@ Whether the two groups now exist on testVault.
 #### Needs approval
 
 Commit of the current work (Hard rule 8), if Harry wants it.
+### Report: Step 17e-prep and 17e-prep2 commit, 2026-11-21 20:21:38 -05:00
+
+#### Harry action needed
+
+Step 1 (still open): paste the console output of `bridge-approve.ps1` and `bridge-apply.ps1` for plan `fb236413`, and say which folder the console was in.
+
+#### Changes made
+
+On Harry's request ("commit it, exclude gate-10 and wp3-gate-5"), created local commit `41ef3be`, "Step 17e-prep and 17e-prep2: groups-only spike path, D52 extension, docs". Included: `docs\PRD.md`, `docs\PROGRESS.md`, `docs\stepsTodemo.md`, `scripts\bridge-apply.ps1`, `blueprints\spikes\state-permissions-groups.json`, `scripts\spikes\test-step17e-prep2-groups.ps1`, the import-list edits in `test-d58-step13b3.ps1`, `test-d58-step15a.ps1` and `test-step17d-permissions.ps1`, and the gate baselines `d58-step15a-gate-8` and `d58-step15a-gate-11` (both complete, 22 and 20 files, canonical identical to `wp0-run-2`). Excluded and still untracked: `d58-step15a-gate-10` and `wp3-gate-5`. No push.
+
+#### Reflection results
+
+None. Staged-diff whitespace check: exit 0. Credential-pattern scan of the staged diff: 0 matches (not proof that no secret exists).
+
+#### Blockers
+
+Groups cycle G apply result still unknown in this repository.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+None for the commit. This report is written after the commit and is not in it.
+
+### Report: Step 17e groups cycle G, vault state recheck, 2026-11-21 20:23:06 -05:00
+
+#### Harry action needed
+
+Step 1: in an interactive PowerShell 7 console at the repository root, run `bridge-approve.ps1 -PlanId fb236413-60e3-498b-81bd-178c941315f7` and type `testVault`. Paste the full output, including the last lines, before running the apply.
+
+#### Changes made
+
+None to code or docs other than this report. Harry reported running the approve and apply from the repository root.
+
+| Check | Result | Label |
+|---|---|---|
+| Folder dependence | `bridge-approve.ps1` and `bridge-apply.ps1` write under `local\` relative to the script, not the console folder | Confirmed (code read) |
+| Files under `local\` changed in the last two hours | Only `local\plans\fb236413-...json` (Claude's plan, 20:15) | Confirmed |
+| Read-only plan rerun (M-Files Admin online, confirmed by Harry this session) | New plan `c98560ff-73eb-4060-a68f-9cb905159566`: Groups SKIP 0, CREATE 2; both "No existing group name match." | Confirmed |
+
+Result: neither group exists on testVault, and no approval was written. The approve did not complete (refused, cancelled, or not reached), so the apply could not run. Plan `c98560ff` is an unused read-only plan; `fb236413` remains the plan to approve.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+Groups cycle G not applied.
+
+#### Not verified
+
+Why the approve did not complete (no output available).
+
+#### Needs approval
+
+The console approval of plan `fb236413`.
