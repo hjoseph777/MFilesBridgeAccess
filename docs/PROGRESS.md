@@ -24565,3 +24565,31 @@ Apply of the groups and everything after.
 #### Needs approval
 
 The console approval above.
+
+### Report: Steps 18b, 18c and 17g commit, 2026-11-22 14:24:16 -05:00
+
+#### Harry action needed
+
+Step 1 (still open): approve and apply the Step 17g groups plan `92a9c1a0-de42-4eaf-a7bb-2c3544c80d78` in the console and paste the output (commands in the report "Step 17g live cycle, groups plan ready").
+
+#### Changes made
+
+On Harry's request, local commit `14516c4` ("Steps 18b, 18c and 17g: entry transition proven live, transition criteria build"): bridge-apply, bridge-check, bridge-plan; entry-transition and transition-routing fixtures; tests for 18b and 17g and the two import-list updates; Property Calculator PC-W1 files (fixtures, probe, spike, test); gate runs `d58-step15a-gate-15`, `-16`, `-17`; `docs\PRD.md` (D52 extensions for 17g and 18b/18c, D65 row), `docs\PROGRESS.md`, `docs\stepsTodemo.md`. No push. Staged-diff whitespace check exit 0; credential-pattern scan matched only the spike's own secret-detection code (not proof).
+
+Left out, untracked: `d58-step15a-gate-10`, `wp3-gate-5` (left out as before), `wp3-gate-6` (run whose package test `test-apply.ps1` failed, pre-existing). This report is not in the commit.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+None.
