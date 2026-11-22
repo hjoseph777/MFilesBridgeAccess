@@ -1,0 +1,32 @@
+{
+  "version": "1.0",
+  "target": { "vaultName": "testVault" },
+  "approval": { "design": true, "approvedBy": "Harry", "date": "2026-11-22" },
+  "valueLists": [],
+  "objectTypes": [],
+  "propertyDefs": [
+    { "name": "ZZ_SPIKE_EffectiveDate", "alias": "ZZ_SPIKE.EffectiveDate", "dataType": "Date", "mode": "create", "source": "Designed" },
+    { "name": "ZZ_SPIKE_ExpirationDate", "alias": "ZZ_SPIKE.ExpirationDate", "dataType": "Date", "mode": "create", "source": "Designed" }
+  ],
+  "workflows": [
+    {
+      "name": "ZZ_SPIKE_WF_Required",
+      "mode": "create",
+      "source": "Designed",
+      "states": [
+        { "id": "draft", "name": "ZZ_SPIKE_Draft", "x": 0, "y": 0, "source": "Designed" },
+        {
+          "id": "signed", "name": "ZZ_SPIKE_Signed", "x": 200, "y": 0, "source": "Designed",
+          "preconditions": [
+            { "property": "ZZ_SPIKE_EffectiveDate", "operator": "isNotMissing" },
+            { "property": "ZZ_SPIKE_ExpirationDate", "operator": "isNotMissing" }
+          ]
+        }
+      ],
+      "transitions": [
+        { "name": "ZZ_SPIKE_Sign", "from": "draft", "to": "signed", "automatic": false, "source": "Designed" }
+      ]
+    }
+  ],
+  "classes": []
+}

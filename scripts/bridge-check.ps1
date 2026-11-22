@@ -78,6 +78,37 @@ function Get-TransitionCriterionError($Condition, $Blueprint) {
     return $null
 }
 
+# Step 17j (PRD D52): a days-to date criterion. The property must be declared once as Date, the operator one of
+# the six comparisons, the value an integer; no trigger and no other field. Returns $null when valid.
+function Get-DateCriterionError($Condition, $Blueprint) {
+    $operators = @('=', '!=', '>', '<', '>=', '<=')
+    foreach ($field in @($Condition.Keys)) {
+        if ($field -cnotin @('property', 'function', 'operator', 'value')) {
+            return @{ code = 'E_UNSUPPORTED'; message = "Field '$field' is not supported on a days-to criterion." }
+        }
+    }
+    if ([string]$Condition['function'] -cne 'daysTo') { return @{ code = 'E_UNSUPPORTED'; message = 'Only the daysTo function is supported.' } }
+    if ($Condition['property'] -isnot [string] -or [string]::IsNullOrWhiteSpace($Condition['property'])) {
+        return @{ code = 'E_SCHEMA'; message = 'A days-to criterion requires a property name.' }
+    }
+    if ($operators -cnotcontains [string]$Condition['operator']) {
+        return @{ code = 'E_SCHEMA'; message = 'A days-to criterion requires one of the operators = != > < >= <=.' }
+    }
+    $propertyKey = Get-BridgeNameKey (Normalize-BridgeName ([string]$Condition['property']))
+    $declared = @(@($Blueprint['propertyDefs']) | Where-Object {
+        $_ -is [System.Collections.IDictionary] -and (Get-BridgeNameKey (Normalize-BridgeName ([string]$_['name']))) -ceq $propertyKey
+    })
+    if ($declared.Count -ne 1) {
+        return @{ code = 'E_MISSING_DEPENDENCY'; message = "Days-to property '$($Condition['property'])' must be declared once in propertyDefs." }
+    }
+    if ([string]$declared[0]['dataType'] -cne 'Date') {
+        return @{ code = 'E_UNSUPPORTED'; message = "Days-to property '$($Condition['property'])' must be a Date." }
+    }
+    $value = $Condition['value']
+    if (-not ($value -is [int] -or $value -is [long])) { return @{ code = 'E_SCHEMA'; message = 'A days-to value must be an integer.' } }
+    return $null
+}
+
 function Add-Item([string]$Kind, $Entry, [string]$Where) {
     $name = Normalize-BridgeName ([string]$Entry['name'])
     $nameKey = Get-BridgeNameKey $name
@@ -311,11 +342,58 @@ foreach ($workflow in $blueprint['workflows']) {
         } elseif ($condition -and -not $transition['automatic']) {
             Add-Error 'E_SCHEMA' 'A condition requires an automatic transition.' "workflows.$($workflow['name']).transitions.$($transition['name'])"
         }
+        # Step 17i (PRD D52): an assignment trigger is allAssignmentsCompleted only, out of a state that has a
+        # create-assignment action.
+        if ($transition['automatic'] -and $condition -is [System.Collections.IDictionary] -and $condition.Contains('trigger')) {
+            $fromStates = @(@($workflow['states']) | Where-Object { $_ -is [System.Collections.IDictionary] -and [string]$_['id'] -ceq [string]$transition['from'] })
+            $hasAssignment = $fromStates.Count -eq 1 -and $fromStates[0]['actions'] -is [array] -and
+                @($fromStates[0]['actions'] | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['type'] -ceq 'createAssignment' }).Count -eq 1
+            if ([string]$condition['trigger'] -cne 'allAssignmentsCompleted' -or -not $hasAssignment -or $condition.Count -ne 1) {
+                Add-Error 'E_UNSUPPORTED' 'An assignment trigger must be allAssignmentsCompleted, alone, on a transition out of a state with a create-assignment action.' "workflows.$($workflow['name']).transitions.$($transition['name']).condition"
+            }
+        }
+        # Step 17j (PRD D52): a days-to date criterion on an automatic transition.
+        if ($transition['automatic'] -and $condition -is [System.Collections.IDictionary] -and $condition.Contains('function')) {
+            $dateReason = Get-DateCriterionError $condition $blueprint
+            if ($dateReason) {
+                Add-Error $dateReason.code $dateReason.message "workflows.$($workflow['name']).transitions.$($transition['name']).condition"
+            }
+        }
         # Step 17g (PRD D52): a property-value criterion (no function, no trigger) on an automatic transition.
+        # (Step 17h state preconditions are checked after this loop.)
         if ($transition['automatic'] -and (Test-PlainTransitionCriterion $condition)) {
             $criterionReason = Get-TransitionCriterionError $condition $blueprint
             if ($criterionReason) {
                 Add-Error $criterionReason.code $criterionReason.message "workflows.$($workflow['name']).transitions.$($transition['name']).condition"
+            }
+        }
+    }
+}
+
+# Step 17h (PRD D52): state preconditions "is not missing"; each property declared once in propertyDefs,
+# no property twice on one state.
+foreach ($workflow in @($blueprint['workflows'])) {
+    if ($workflow -isnot [System.Collections.IDictionary]) { continue }
+    foreach ($state in @($workflow['states'])) {
+        if ($state -isnot [System.Collections.IDictionary] -or -not $state.Contains('preconditions')) { continue }
+        $where = "workflows.$($workflow['name']).states.$($state['name']).preconditions"
+        $seenPreconditionProperties = @{}
+        foreach ($precondition in @($state['preconditions'])) {
+            if ($precondition -isnot [System.Collections.IDictionary] -or [string]$precondition['operator'] -cne 'isNotMissing' -or
+                $precondition['property'] -isnot [string] -or [string]::IsNullOrWhiteSpace($precondition['property'])) {
+                Add-Error 'E_SCHEMA' 'A precondition requires a property name and the operator isNotMissing.' $where
+                continue
+            }
+            $propertyKey = Get-BridgeNameKey (Normalize-BridgeName ([string]$precondition['property']))
+            if ($seenPreconditionProperties.ContainsKey($propertyKey)) {
+                Add-Error 'E_DUPLICATE' "Duplicate precondition property '$($precondition['property'])'." $where
+            }
+            $seenPreconditionProperties[$propertyKey] = $true
+            $declared = @(@($blueprint['propertyDefs']) | Where-Object {
+                $_ -is [System.Collections.IDictionary] -and (Get-BridgeNameKey (Normalize-BridgeName ([string]$_['name']))) -ceq $propertyKey
+            })
+            if ($declared.Count -ne 1) {
+                Add-Error 'E_MISSING_DEPENDENCY' "Precondition property '$($precondition['property'])' must be declared once in propertyDefs." $where
             }
         }
     }
@@ -521,6 +599,38 @@ foreach ($workflow in @($blueprint['workflows'])) {
                     $seenSetGroups[$groupKey] = $true
                     if (-not $permissionGroups.ContainsKey($groupKey)) {
                         Add-Error 'E_MISSING_DEPENDENCY' "Set-permissions group '$groupName' must be declared reuse-only." "$actionWhere.permissions"
+                    }
+                }
+                continue
+            }
+            if ([string]$action['type'] -ceq 'createAssignment') {
+                # Step 17i (PRD D52): a separate assignment to fixed groups, each declared reuse-only.
+                foreach ($field in @($action.Keys)) {
+                    if ($field -cnotin @('type', 'title', 'description', 'assignees')) {
+                        Add-Error 'E_UNSUPPORTED' "Field '$field' on a create-assignment action is not supported." "$actionWhere.$field"
+                    }
+                }
+                if ($action['title'] -isnot [string] -or [string]::IsNullOrWhiteSpace([string]$action['title'])) {
+                    Add-Error 'E_SCHEMA' 'A create-assignment action requires a title.' "$actionWhere.title"
+                }
+                $assignees = $action['assignees']
+                if ($assignees -isnot [array] -or $assignees.Count -eq 0) {
+                    Add-Error 'E_SCHEMA' 'A create-assignment action requires at least one assignee group.' "$actionWhere.assignees"
+                    continue
+                }
+                $seenAssignees = @{}
+                foreach ($assignee in $assignees) {
+                    if ($assignee -isnot [string] -or [string]::IsNullOrWhiteSpace($assignee)) {
+                        Add-Error 'E_SCHEMA' 'Each assignee must be a nonempty group name.' "$actionWhere.assignees"
+                        continue
+                    }
+                    $assigneeKey = Get-BridgeNameKey (Normalize-BridgeName $assignee)
+                    if ($seenAssignees.ContainsKey($assigneeKey)) {
+                        Add-Error 'E_DUPLICATE' "Duplicate assignee group '$assignee'." "$actionWhere.assignees"
+                    }
+                    $seenAssignees[$assigneeKey] = $true
+                    if (-not $permissionGroups.ContainsKey($assigneeKey)) {
+                        Add-Error 'E_MISSING_DEPENDENCY' "Assignee group '$assignee' must be declared reuse-only." "$actionWhere.assignees"
                     }
                 }
                 continue

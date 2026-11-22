@@ -169,8 +169,20 @@
           "type": "array", "maxItems": 1,
           "items": { "anyOf": [
             { "$ref": "#/definitions/notificationAction" },
-            { "$ref": "#/definitions/setPermissionsAction" }
+            { "$ref": "#/definitions/setPermissionsAction" },
+            { "$ref": "#/definitions/createAssignmentAction" }
           ] }
+        },
+        "preconditions": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["property", "operator"],
+            "properties": {
+              "property": { "$ref": "#/definitions/nonempty" },
+              "operator": { "enum": ["isNotMissing"] }
+            }
+          }
         },
         "source": { "$ref": "#/definitions/source" },
         "evidence": { "$ref": "#/definitions/evidence" }
@@ -188,6 +200,16 @@
           "type": "array", "minItems": 1,
           "items": { "$ref": "#/definitions/nonempty" }
         }
+      }
+    },
+    "createAssignmentAction": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "title", "assignees"],
+      "properties": {
+        "type": { "const": "createAssignment" },
+        "title": { "$ref": "#/definitions/nonempty" },
+        "description": { "type": "string" },
+        "assignees": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/nonempty" } }
       }
     },
     "setPermissionsAction": {

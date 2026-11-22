@@ -12,6 +12,9 @@ param(
     [switch]$OpenSetPermissionsGuard,
     [switch]$OpenEntryTransitionGuard,
     [switch]$OpenTransitionCriteriaGuard,
+    [switch]$OpenPreconditionGuard,
+    [switch]$OpenAssignmentGuard,
+    [switch]$OpenDateCriteriaGuard,
     [ValidateSet('FirstPass', 'PersonGroup')][string]$ProvisioningProfile = 'FirstPass',
     [switch]$DeleteOwnedAccounts
 )
@@ -36,6 +39,9 @@ $ApprovalMinutes = 15
 $script:consumedApproval = $null
 $script:entryTransitionScopeOpen = $false
 $script:criteriaScopeOpen = $false
+$script:preconditionScopeOpen = $false
+$script:assignmentScopeOpen = $false
+$script:dateCriteriaScopeOpen = $false
 $SupportedKinds = @('valueList', 'value', 'objectType', 'propertyDef', 'implicitClassAssociation', 'workflow', 'state', 'transition', 'class', 'userGroup')
 # Property 0 (name or title) and the 11 system properties; class readback ignores them.
 $SystemPropertyIds = @(0, 20, 21, 22, 23, 24, 25, 30, 31, 32, 89, 101)
@@ -556,6 +562,444 @@ function New-TransitionCriteria($Condition, [int]$PropertyId) {
     return , $criteria
 }
 
+# Step 17j (PRD D52, 2026-11-22): the only plan that may write a days-to date criterion. One ZZ_SPIKE_ Date property
+# created by the plan; one ZZ_SPIKE_ workflow created whole with three states (no actions, permissions or
+# preconditions) and exactly two transitions, both automatic with one daysTo criterion on that property. No groups.
+function Test-DateCriteriaPlanScope($Plan, $Blueprint) {
+    $conditionTypes = @{ '=' = 1; '!=' = 2; '>' = 3; '<' = 4; '>=' = 5; '<=' = 6 }
+    if ($Plan -isnot [System.Collections.IDictionary] -or $Blueprint -isnot [System.Collections.IDictionary] -or
+        $Plan.items -isnot [array] -or $Blueprint.workflows -isnot [array] -or $Blueprint.workflows.Count -ne 1 -or
+        $Blueprint.propertyDefs -isnot [array] -or $Blueprint.propertyDefs.Count -ne 1 -or
+        $Blueprint.Contains('peopleToProvision')) { return $false }
+    foreach ($field in @('valueLists', 'objectTypes', 'classes')) {
+        if ($Blueprint[$field] -isnot [array] -or $Blueprint[$field].Count -ne 0) { return $false }
+    }
+    if ($Blueprint.Contains('usersAndGroups') -and ($Blueprint.usersAndGroups -isnot [array] -or $Blueprint.usersAndGroups.Count -ne 0)) { return $false }
+    $property = $Blueprint.propertyDefs[0]
+    if ($property -isnot [System.Collections.IDictionary] -or $property.name -isnot [string] -or
+        -not $property.name.StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or
+        [string]$property.dataType -cne 'Date' -or $property.mode -cne 'create') { return $false }
+    foreach ($field in $property.Keys) { if ($field -cnotin @('name', 'alias', 'dataType', 'mode', 'source', 'evidence')) { return $false } }
+    $wf = $Blueprint.workflows[0]
+    if ($wf -isnot [System.Collections.IDictionary] -or $wf.name -isnot [string] -or
+        -not $wf.name.StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or $wf.mode -cne 'create' -or
+        $wf.states -isnot [array] -or $wf.states.Count -ne 3 -or $wf.transitions -isnot [array] -or $wf.transitions.Count -ne 2) { return $false }
+    foreach ($field in $wf.Keys) { if ($field -cnotin @('name', 'mode', 'source', 'evidence', 'states', 'transitions')) { return $false } }
+    $stateIds = @{}
+    foreach ($state in $wf.states) {
+        if ($state -isnot [System.Collections.IDictionary] -or $state.name -isnot [string] -or
+            -not $state.name.StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or
+            $state.id -isnot [string] -or [string]::IsNullOrWhiteSpace($state.id) -or $stateIds.ContainsKey($state.id)) { return $false }
+        foreach ($field in $state.Keys) { if ($field -cnotin @('id', 'name', 'x', 'y', 'source', 'evidence', 'mode')) { return $false } }
+        if ($state.Contains('mode') -and $state.mode -cne 'create') { return $false }
+        $stateIds[$state.id] = $true
+    }
+    foreach ($transition in $wf.transitions) {
+        if ($transition -isnot [System.Collections.IDictionary] -or $transition.name -isnot [string] -or
+            -not $transition.name.StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or
+            -not ($transition.Contains('automatic') -and $transition.automatic -eq $true) -or $transition.Contains('permissions') -or
+            -not $stateIds.ContainsKey([string]$transition.from) -or -not $stateIds.ContainsKey([string]$transition.to)) { return $false }
+        foreach ($field in $transition.Keys) { if ($field -cnotin @('name', 'from', 'to', 'automatic', 'condition', 'source', 'evidence', 'mode')) { return $false } }
+        if ($transition.Contains('mode') -and $transition.mode -cne 'create') { return $false }
+        $condition = $transition.condition
+        if ($condition -isnot [System.Collections.IDictionary] -or $condition.Count -ne 4 -or [string]$condition.function -cne 'daysTo' -or
+            -not (Test-BridgeNameEqual ([string]$condition.property) ([string]$property.name)) -or
+            -not $conditionTypes.ContainsKey([string]$condition.operator) -or
+            -not ($condition.value -is [int] -or $condition.value -is [long])) { return $false }
+        $items = @($Plan.items | Where-Object { $_ -is [System.Collections.IDictionary] -and $_.kind -ceq 'transition' -and $_.key -ceq "$($wf.name)/$($transition.name)" })
+        if ($items.Count -ne 1) { return $false }
+        $planned = $items[0].condition
+        if ($planned -isnot [System.Collections.IDictionary] -or [string]$planned.function -cne 'daysTo' -or [int]$planned.dataFunction -ne 6 -or
+            -not (Test-BridgeNameEqual ([string]$planned.property) ([string]$property.name)) -or
+            [string]$planned.operator -cne [string]$condition.operator -or
+            [int]$planned.conditionType -ne [int]$conditionTypes[[string]$condition.operator] -or
+            [string]$planned.dataType -cne 'Integer' -or [long]$planned.value -ne [long]$condition.value -or
+            $items[0].Contains('permissions') -or $items[0].Contains('trigger')) { return $false }
+    }
+    $expected = @(
+        @(@{ kind = 'propertyDef'; key = [string]$property.name }) + @(@{ kind = 'workflow'; key = [string]$wf.name }) +
+        @($wf.states | ForEach-Object { @{ kind = 'state'; key = "$($wf.name)/$($_.name)" } }) +
+        @($wf.transitions | ForEach-Object { @{ kind = 'transition'; key = "$($wf.name)/$($_.name)" } })
+    )
+    if ($Plan.items.Count -ne $expected.Count) { return $false }
+    foreach ($want in $expected) {
+        $matches = @($Plan.items | Where-Object {
+            $_ -is [System.Collections.IDictionary] -and $_.kind -ceq $want.kind -and $_.key -ceq $want.key -and $_.action -ceq 'create'
+        })
+        if ($matches.Count -ne 1) { return $false }
+    }
+    return $true
+}
+
+# Without -OpenDateCriteriaGuard and the exact Step 17j scope, any days-to criterion is refused.
+function Assert-DateCriteriaApplyGuard($Blueprint, $Plan = $null) {
+    foreach ($workflow in @($Blueprint.workflows)) {
+        if ($workflow -isnot [System.Collections.IDictionary]) { continue }
+        $dated = @($workflow.transitions | Where-Object {
+            $_ -is [System.Collections.IDictionary] -and $_.condition -is [System.Collections.IDictionary] -and $_.condition.Contains('function')
+        })
+        if ($dated.Count -gt 0) {
+            if (-not $OpenDateCriteriaGuard -or -not (Test-DateCriteriaPlanScope $Plan $Blueprint)) {
+                throw (New-BridgeError 'E_DATE_CRITERIA_GUARD_CLOSED' 'Date-criteria apply requires -OpenDateCriteriaGuard and the exact Step 17j spike scope.')
+            }
+            $script:dateCriteriaScopeOpen = $true
+        }
+    }
+}
+
+# Builds the criteria for one transition: one days-to condition on a Date property with an Integer value.
+# Unary comma on return: SearchConditions is enumerable.
+function New-DateTransitionCriteria($Condition, [int]$PropertyId) {
+    $searchCondition = New-Object -ComObject MFilesAPI.SearchCondition
+    $dataFunction = New-Object -ComObject MFilesAPI.DataFunctionCall
+    $dataFunction.SetDataDaysTo()
+    $searchCondition.Expression.SetPropertyValueExpression($PropertyId, 0, $dataFunction)
+    $searchCondition.ConditionType = [int]$Condition.conditionType
+    $searchCondition.TypedValue.SetValue(2, [int]$Condition.value)
+    $criteria = New-Object -ComObject MFilesAPI.SearchConditions
+    $criteria.Add(-1, $searchCondition)
+    return , $criteria
+}
+
+# Step 17i (PRD D52, 2026-11-22): the only plan that may write a "create separate assignment" action and an
+# assignment-completion trigger. One ZZ_SPIKE_ workflow created whole with three states and three transitions;
+# exactly one state with exactly one createAssignment action to spike groups; exactly one automatic transition
+# out of that state with the trigger allAssignmentsCompleted; two manual transitions; the two groups-only spike
+# groups reuse-only and resolved. Nothing else.
+function Test-AssignmentPlanScope($Plan, $Blueprint) {
+    if ($Plan -isnot [System.Collections.IDictionary] -or $Blueprint -isnot [System.Collections.IDictionary] -or
+        $Plan.items -isnot [array] -or $Blueprint.workflows -isnot [array] -or $Blueprint.workflows.Count -ne 1 -or
+        $Blueprint.usersAndGroups -isnot [array] -or $Blueprint.Contains('peopleToProvision')) { return $false }
+    foreach ($field in @('valueLists', 'objectTypes', 'propertyDefs', 'classes')) {
+        if ($Blueprint[$field] -isnot [array] -or $Blueprint[$field].Count -ne 0) { return $false }
+    }
+    $names = @(Get-GroupsOnlySpikeNames)
+    if ($Blueprint.usersAndGroups.Count -ne $names.Count) { return $false }
+    $groups = @{}
+    foreach ($group in $Blueprint.usersAndGroups) {
+        if ($group -isnot [System.Collections.IDictionary] -or $group.Count -ne 3 -or $group['mode'] -cne 'reuse' -or
+            $group['members'] -isnot [array] -or $group['members'].Count -ne 0 -or $group['group'] -isnot [string] -or
+            $names -cnotcontains $group['group'] -or $groups.ContainsKey($group['group'])) { return $false }
+        $groups[$group['group']] = $true
+    }
+    $groupIds = @{}
+    foreach ($name in $names) {
+        $planned = @($Plan.items | Where-Object {
+            $_ -is [System.Collections.IDictionary] -and $_.kind -ceq 'userGroup' -and $_.key -ceq $name -and $_.action -ceq 'skip'
+        })
+        if ($planned.Count -ne 1 -or -not $planned[0].Contains('vaultId') -or [int]$planned[0].vaultId -le 0) { return $false }
+        $groupIds[$name] = [int]$planned[0].vaultId
+    }
+    $wf = $Blueprint.workflows[0]
+    if ($wf -isnot [System.Collections.IDictionary] -or $wf.name -isnot [string] -or
+        -not $wf.name.StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or $wf.mode -cne 'create' -or
+        $wf.states -isnot [array] -or $wf.states.Count -ne 3 -or $wf.transitions -isnot [array] -or $wf.transitions.Count -ne 3) { return $false }
+    foreach ($field in $wf.Keys) { if ($field -cnotin @('name', 'mode', 'source', 'evidence', 'states', 'transitions')) { return $false } }
+    $stateIds = @{}
+    $assignmentStateId = ''
+    foreach ($state in $wf.states) {
+        if ($state -isnot [System.Collections.IDictionary] -or $state.name -isnot [string] -or
+            -not $state.name.StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or
+            $state.id -isnot [string] -or [string]::IsNullOrWhiteSpace($state.id) -or $stateIds.ContainsKey($state.id)) { return $false }
+        foreach ($field in $state.Keys) { if ($field -cnotin @('id', 'name', 'x', 'y', 'source', 'evidence', 'mode', 'actions')) { return $false } }
+        if ($state.Contains('mode') -and $state.mode -cne 'create') { return $false }
+        $stateIds[$state.id] = $true
+        $items = @($Plan.items | Where-Object { $_ -is [System.Collections.IDictionary] -and $_.kind -ceq 'state' -and $_.key -ceq "$($wf.name)/$($state.name)" })
+        if ($items.Count -ne 1) { return $false }
+        if (-not $state.Contains('actions')) {
+            if ($items[0].Contains('createAssignment')) { return $false }
+            continue
+        }
+        if ($assignmentStateId -or $state.actions -isnot [array] -or $state.actions.Count -ne 1) { return $false }
+        $action = $state.actions[0]
+        if ($action -isnot [System.Collections.IDictionary] -or $action['type'] -cne 'createAssignment' -or
+            $action['title'] -isnot [string] -or $action['assignees'] -isnot [array] -or $action['assignees'].Count -eq 0) { return $false }
+        foreach ($field in $action.Keys) { if ($field -cnotin @('type', 'title', 'description', 'assignees')) { return $false } }
+        $planned = $items[0].createAssignment
+        if ($planned -isnot [System.Collections.IDictionary] -or [string]$planned.title -cne [string]$action['title'] -or
+            $planned.assignees -isnot [array] -or $planned.assignees.Count -ne $action['assignees'].Count) { return $false }
+        foreach ($assignee in $action['assignees']) {
+            if ($names -cnotcontains [string]$assignee) { return $false }
+            $match = @($planned.assignees | Where-Object { $_ -is [System.Collections.IDictionary] -and [string]$_.group -ceq [string]$assignee })
+            if ($match.Count -ne 1 -or [int]$match[0].vaultId -ne $groupIds[[string]$assignee]) { return $false }
+        }
+        $assignmentStateId = $state.id
+    }
+    if (-not $assignmentStateId) { return $false }
+    $automaticCount = 0
+    foreach ($transition in $wf.transitions) {
+        if ($transition -isnot [System.Collections.IDictionary] -or $transition.name -isnot [string] -or
+            -not $transition.name.StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or
+            -not $stateIds.ContainsKey([string]$transition.from) -or -not $stateIds.ContainsKey([string]$transition.to) -or
+            $transition.Contains('permissions')) { return $false }
+        foreach ($field in $transition.Keys) { if ($field -cnotin @('name', 'from', 'to', 'automatic', 'condition', 'source', 'evidence', 'mode')) { return $false } }
+        if ($transition.Contains('mode') -and $transition.mode -cne 'create') { return $false }
+        $items = @($Plan.items | Where-Object { $_ -is [System.Collections.IDictionary] -and $_.kind -ceq 'transition' -and $_.key -ceq "$($wf.name)/$($transition.name)" })
+        if ($items.Count -ne 1) { return $false }
+        if ($transition.Contains('automatic') -and $transition.automatic -eq $true) {
+            $automaticCount++
+            $condition = $transition.condition
+            if ($condition -isnot [System.Collections.IDictionary] -or $condition.Count -ne 1 -or
+                [string]$condition.trigger -cne 'allAssignmentsCompleted' -or [string]$transition.from -cne $assignmentStateId) { return $false }
+            $trigger = $items[0].trigger
+            if ($trigger -isnot [System.Collections.IDictionary] -or [string]$trigger.name -cne 'allAssignmentsCompleted' -or
+                [int]$trigger.triggerMode -ne 6 -or $items[0].Contains('condition')) { return $false }
+        } else {
+            if ($transition.Contains('condition') -or $items[0].Contains('trigger')) { return $false }
+        }
+    }
+    if ($automaticCount -ne 1) { return $false }
+    $expected = 1 + 3 + 3 + $names.Count
+    if ($Plan.items.Count -ne $expected) { return $false }
+    if (@($Plan.items | Where-Object { $_ -is [System.Collections.IDictionary] -and $_.kind -ceq 'workflow' -and $_.key -ceq [string]$wf.name -and $_.action -ceq 'create' }).Count -ne 1) { return $false }
+    if (@($Plan.items | Where-Object { $_ -is [System.Collections.IDictionary] -and $_.kind -in @('state', 'transition') -and $_.action -ceq 'create' }).Count -ne 6) { return $false }
+    return $true
+}
+
+function Assert-AssignmentApplyGuard($Plan, $Blueprint) {
+    if (-not $OpenAssignmentGuard -or -not (Test-AssignmentPlanScope $Plan $Blueprint)) {
+        throw (New-BridgeError 'E_ASSIGNMENT_GUARD_CLOSED' 'Assignment apply requires -OpenAssignmentGuard and the exact Step 17i spike scope.')
+    }
+    $script:assignmentScopeOpen = $true
+}
+
+# The planned assignment for one state, checked against the blueprint. $null when the state has none.
+function Get-ResolvedStateAssignment($Work) {
+    $actions = @($Work.entry.actions | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['type'] -ceq 'createAssignment' })
+    $planned = $null
+    if ($Work.planItem -is [System.Collections.IDictionary] -and $Work.planItem.Contains('createAssignment')) { $planned = $Work.planItem.createAssignment }
+    if ($actions.Count -eq 0 -and $null -eq $planned) { return $null }
+    if ($actions.Count -ne 1 -or $planned -isnot [System.Collections.IDictionary] -or $planned.assignees -isnot [array] -or
+        [string]$planned.title -cne [string]$actions[0].title -or $planned.assignees.Count -ne @($actions[0].assignees).Count) {
+        throw (New-BridgeError 'E_PLAN_STALE' "Assignment plan for state '$($Work.key)' does not match the blueprint.")
+    }
+    $resolved = [System.Collections.Generic.List[object]]::new()
+    foreach ($assignee in @($actions[0].assignees)) {
+        $name = Normalize-BridgeName ([string]$assignee)
+        $match = @($planned.assignees | Where-Object { $_ -is [System.Collections.IDictionary] -and (Test-BridgeNameEqual ([string]$_.group) $name) })
+        if ($match.Count -ne 1 -or [int]$match[0].vaultId -le 0) {
+            throw (New-BridgeError 'E_MISSING_DEPENDENCY' "Assignee group '$name' has no resolved vault identity.")
+        }
+        $resolved.Add([ordered]@{ group = $name; vaultId = [int]$match[0].vaultId })
+    }
+    $description = if ($actions[0].Contains('description')) { [string]$actions[0].description } else { '' }
+    return [ordered]@{ type = 'createAssignment'; title = [string]$actions[0].title; description = $description; assignees = @($resolved) }
+}
+
+# Written after the state exists, in its own workflow update (the proven Step 15a and 17f pattern).
+function Set-WorkflowStateAssignment($Vault, [int]$WorkflowId, [string]$StateName, $Action) {
+    if (-not $OpenAssignmentGuard -or -not $script:assignmentScopeOpen) {
+        throw (New-BridgeError 'E_ASSIGNMENT_GUARD_CLOSED' 'Assignment apply requires -OpenAssignmentGuard and the exact Step 17i spike scope.')
+    }
+    $admin = $Vault.WorkflowOperations.GetWorkflowAdmin($WorkflowId)
+    $states = @($admin.States | Where-Object { Test-BridgeNameEqual ([string]$_.Name) $StateName })
+    if ($states.Count -ne 1) {
+        throw (New-BridgeError 'E_NAME_CHECK' "State '$StateName' was not found exactly once in workflow '$($admin.Workflow.Name)'.")
+    }
+    $state = $states[0]
+    if ([bool]$state.ActionCreateSeparateAssignment) {
+        throw (New-BridgeError 'E_PLAN_STALE' "State '$StateName' already has a create-assignment action.")
+    }
+    $definition = New-WorkflowNotificationComObject 'ActionCreateAssignmentClass'
+    $definition.Title = [string]$Action.title
+    if ([string]$Action.description) { $definition.Description = [string]$Action.description }
+    $assigned = New-WorkflowNotificationComObject 'UserOrUserGroupIDExsClass'
+    foreach ($assignee in @($Action.assignees)) {
+        $identity = New-WorkflowNotificationComObject 'UserOrUserGroupIDExClass'
+        $identity.SetUserGroup([int]$assignee.vaultId)
+        $assigned.Add(-1, $identity)
+    }
+    $definition.AssignedTo = $assigned
+    $state.ActionCreateSeparateAssignmentDefinition = $definition
+    $state.ActionCreateSeparateAssignment = $true
+    [void]$Vault.WorkflowOperations.UpdateWorkflowAdmin($admin)
+}
+
+# Readback of the action from the server, every COM value by direct assignment (Step 17e-fix), plus a read-only
+# observation of the default assignment class setting (all or any assignee). The class is never changed.
+function Test-StateAssignmentReadback($Vault, [int]$WorkflowId, [int]$StateId, $Entry, $Actions) {
+    if (@($Actions).Count -ne 1 -or -not $Entry.Contains('createAssignment') -or $Entry.createAssignment -isnot [System.Collections.IDictionary]) {
+        return 'blueprint and journal assignment actions differ'
+    }
+    $journalAction = $Entry.createAssignment
+    $blueprintAction = @($Actions)[0]
+    $journalAssignees = @($journalAction.assignees | Where-Object { $null -ne $_ })
+    if ([string]$blueprintAction.title -cne [string]$journalAction.title -or @($blueprintAction.assignees).Count -ne $journalAssignees.Count) {
+        return 'blueprint and journal assignment actions differ'
+    }
+    $admin = $Vault.WorkflowOperations.GetWorkflowAdmin($WorkflowId)
+    $states = @($admin.States | Where-Object { [int]$_.ID -eq $StateId })
+    if ($states.Count -ne 1) { return 'state not found for assignment readback' }
+    $state = $states[0]
+    if (-not [bool]$state.ActionCreateSeparateAssignment) { return 'create-assignment action is disabled' }
+    $definition = $null
+    $definition = $state.ActionCreateSeparateAssignmentDefinition
+    if ($null -eq $definition) { return 'create-assignment definition is unavailable' }
+    if ([string]$definition.Title -cne [string]$journalAction.title) { return "assignment title is '$($definition.Title)'" }
+    $assigned = $null
+    $assigned = $definition.AssignedTo
+    if ($null -eq $assigned) { return 'assignment assignees are unavailable' }
+    $identities = @(foreach ($item in $assigned) { $item })
+    if ($identities.Count -ne $journalAssignees.Count) { return "assignment holds $($identities.Count) assignees, expected $($journalAssignees.Count)" }
+    foreach ($assignee in $journalAssignees) {
+        $found = @($identities | Where-Object { [int]$_.UserOrGroupType -eq 2 -and [int]$_.UserOrGroupID -eq [int]$assignee.vaultId })
+        if ($found.Count -ne 1) { return "assignee group $($assignee.vaultId) not found exactly once" }
+    }
+    $observation = [ordered]@{ question = 'default assignment class: any assignee completes'; classId = -100 }
+    try {
+        $classAdmin = $Vault.ClassOperations.GetObjectClassAdmin(-100)
+        $info = $null
+        $info = $classAdmin.AdditionalClassInfo
+        $assignmentInfo = $null
+        $assignmentInfo = $info.AssignmentClassInfo
+        $observation.assignmentType = [int]$assignmentInfo.AssignmentType
+        $task = $null
+        $task = $assignmentInfo.TaskAssignmentClassInfo
+        $observation.anyAssigneeCompletes = [bool]$task.AnyAssigneeCompletes
+    } catch { $observation.error = ([string]$_.Exception.Message).Substring(0, [Math]::Min(120, ([string]$_.Exception.Message).Length)) }
+    $result.observations.Add($observation)
+    return ''
+}
+
+# Step 17h (PRD D52, 2026-11-22): the only plan that may write state preconditions. Exactly two ZZ_SPIKE_
+# properties created by the plan; one ZZ_SPIKE_ workflow created whole with two states and one manual transition;
+# exactly one state with isNotMissing preconditions on those properties. No groups, permissions or actions.
+function Test-PreconditionPlanScope($Plan, $Blueprint) {
+    if ($Plan -isnot [System.Collections.IDictionary] -or $Blueprint -isnot [System.Collections.IDictionary] -or
+        $Plan.items -isnot [array] -or $Blueprint.workflows -isnot [array] -or $Blueprint.workflows.Count -ne 1 -or
+        $Blueprint.propertyDefs -isnot [array] -or $Blueprint.propertyDefs.Count -ne 2 -or
+        $Blueprint.Contains('peopleToProvision')) { return $false }
+    foreach ($field in @('valueLists', 'objectTypes', 'classes')) {
+        if ($Blueprint[$field] -isnot [array] -or $Blueprint[$field].Count -ne 0) { return $false }
+    }
+    if ($Blueprint.Contains('usersAndGroups') -and ($Blueprint.usersAndGroups -isnot [array] -or $Blueprint.usersAndGroups.Count -ne 0)) { return $false }
+    $propertyNames = @{}
+    foreach ($property in $Blueprint.propertyDefs) {
+        if ($property -isnot [System.Collections.IDictionary] -or $property.name -isnot [string] -or
+            -not $property.name.StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or $property.mode -cne 'create' -or
+            $property.Contains('lookupTarget')) { return $false }
+        foreach ($field in $property.Keys) { if ($field -cnotin @('name', 'alias', 'dataType', 'mode', 'source', 'evidence')) { return $false } }
+        $propertyNames[(Get-BridgeNameKey $property.name)] = [string]$property.dataType
+    }
+    if ($propertyNames.Count -ne 2) { return $false }
+    $wf = $Blueprint.workflows[0]
+    if ($wf -isnot [System.Collections.IDictionary] -or $wf.name -isnot [string] -or
+        -not $wf.name.StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or $wf.mode -cne 'create' -or
+        $wf.states -isnot [array] -or $wf.states.Count -ne 2 -or $wf.transitions -isnot [array] -or $wf.transitions.Count -ne 1) { return $false }
+    foreach ($field in $wf.Keys) { if ($field -cnotin @('name', 'mode', 'source', 'evidence', 'states', 'transitions')) { return $false } }
+    $stateIds = @{}
+    $withPreconditions = 0
+    foreach ($state in $wf.states) {
+        if ($state -isnot [System.Collections.IDictionary] -or $state.name -isnot [string] -or
+            -not $state.name.StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or
+            $state.id -isnot [string] -or [string]::IsNullOrWhiteSpace($state.id) -or $stateIds.ContainsKey($state.id)) { return $false }
+        foreach ($field in $state.Keys) { if ($field -cnotin @('id', 'name', 'x', 'y', 'source', 'evidence', 'mode', 'preconditions')) { return $false } }
+        if ($state.Contains('mode') -and $state.mode -cne 'create') { return $false }
+        $stateIds[$state.id] = $true
+        $items = @($Plan.items | Where-Object { $_ -is [System.Collections.IDictionary] -and $_.kind -ceq 'state' -and $_.key -ceq "$($wf.name)/$($state.name)" })
+        if ($items.Count -ne 1) { return $false }
+        if (-not $state.Contains('preconditions')) {
+            if ($items[0].Contains('preconditions')) { return $false }
+            continue
+        }
+        $withPreconditions++
+        $declared = $state.preconditions
+        $planned = $items[0].preconditions
+        if ($declared -isnot [array] -or $declared.Count -eq 0 -or $planned -isnot [array] -or $planned.Count -ne $declared.Count) { return $false }
+        $seen = @{}
+        for ($i = 0; $i -lt $declared.Count; $i++) {
+            $d = $declared[$i]
+            $p = $planned[$i]
+            if ($d -isnot [System.Collections.IDictionary] -or $d.Count -ne 2 -or [string]$d.operator -cne 'isNotMissing' -or
+                $p -isnot [System.Collections.IDictionary]) { return $false }
+            $key = Get-BridgeNameKey ([string]$d.property)
+            if (-not $propertyNames.ContainsKey($key) -or $seen.ContainsKey($key) -or
+                -not (Test-BridgeNameEqual ([string]$p.property) ([string]$d.property)) -or [int]$p.conditionType -ne 14 -or
+                [string]$p.operator -cne 'isNotMissing' -or [string]$p.dataType -cne $propertyNames[$key]) { return $false }
+            $seen[$key] = $true
+        }
+    }
+    if ($withPreconditions -ne 1) { return $false }
+    $transition = $wf.transitions[0]
+    if ($transition -isnot [System.Collections.IDictionary] -or $transition.name -isnot [string] -or
+        -not $transition.name.StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or
+        ($transition.Contains('automatic') -and $transition.automatic -cne $false) -or
+        -not $stateIds.ContainsKey([string]$transition.from) -or -not $stateIds.ContainsKey([string]$transition.to)) { return $false }
+    foreach ($field in $transition.Keys) { if ($field -cnotin @('name', 'from', 'to', 'automatic', 'source', 'evidence', 'mode')) { return $false } }
+    $expected = @(
+        @($Blueprint.propertyDefs | ForEach-Object { @{ kind = 'propertyDef'; key = [string]$_.name } }) +
+        @(@{ kind = 'workflow'; key = [string]$wf.name }) +
+        @($wf.states | ForEach-Object { @{ kind = 'state'; key = "$($wf.name)/$($_.name)" } }) +
+        @(@{ kind = 'transition'; key = "$($wf.name)/$($transition.name)" })
+    )
+    if ($Plan.items.Count -ne $expected.Count) { return $false }
+    foreach ($want in $expected) {
+        $matches = @($Plan.items | Where-Object {
+            $_ -is [System.Collections.IDictionary] -and $_.kind -ceq $want.kind -and $_.key -ceq $want.key -and $_.action -ceq 'create'
+        })
+        if ($matches.Count -ne 1) { return $false }
+    }
+    return $true
+}
+
+# Without -OpenPreconditionGuard and the exact Step 17h scope, any state precondition is refused.
+function Assert-PreconditionApplyGuard($Blueprint, $Plan = $null) {
+    foreach ($workflow in @($Blueprint.workflows)) {
+        if ($workflow -isnot [System.Collections.IDictionary]) { continue }
+        if (@($workflow.states | Where-Object { $_ -is [System.Collections.IDictionary] -and $_.Contains('preconditions') }).Count -gt 0) {
+            if (-not $OpenPreconditionGuard -or -not (Test-PreconditionPlanScope $Plan $Blueprint)) {
+                throw (New-BridgeError 'E_PRECONDITION_GUARD_CLOSED' 'State-precondition apply requires -OpenPreconditionGuard and the exact Step 17h spike scope.')
+            }
+            $script:preconditionScopeOpen = $true
+        }
+    }
+}
+
+# Builds the precondition object for one state: property conditions on, one isNotMissing condition per entry
+# with a null typed value of the property's data type.
+function New-StatePreconditions($Preconditions, $PropertyIds) {
+    $criteria = New-Object -ComObject MFilesAPI.SearchConditions
+    $planned = @($Preconditions)
+    $propertyIdList = @($PropertyIds)
+    for ($i = 0; $i -lt $planned.Count; $i++) {
+        $searchCondition = New-Object -ComObject MFilesAPI.SearchCondition
+        $searchCondition.Expression.DataPropertyValuePropertyDef = [int]$propertyIdList[$i]
+        $searchCondition.ConditionType = 14
+        $searchCondition.TypedValue.SetValueToNULL([int]$DataTypes[[string]$planned[$i].dataType])
+        $criteria.Add(-1, $searchCondition)
+    }
+    $conditions = New-Object -ComObject MFilesAPI.StateConditions
+    $conditions.PropertyConditions = $true
+    $conditions.PropertyConditionsDefinition = $criteria
+    return $conditions
+}
+
+# Reads the stored preconditions of one state and compares them with the journal (order-independent by property).
+function Test-StatePreconditionReadback($Vault, [int]$WorkflowId, [int]$StateId, $Expected) {
+    $admin = $Vault.WorkflowOperations.GetWorkflowAdmin($WorkflowId)
+    $objects = @($admin.States | Where-Object { [int]$_.ID -eq $StateId })
+    if ($objects.Count -ne 1) { return 'precondition state not found exactly once' }
+    $preconditions = $null
+    $preconditions = $objects[0].Preconditions
+    if ($null -eq $preconditions) { return 'state preconditions are missing' }
+    if (-not [bool]$preconditions.PropertyConditions) { return 'state property preconditions are disabled' }
+    $definition = $null
+    $definition = $preconditions.PropertyConditionsDefinition
+    if ($null -eq $definition) { return 'state precondition definition is missing' }
+    $conditions = @(foreach ($item in $definition) { $item })
+    $wanted = @($Expected)
+    if ($conditions.Count -ne $wanted.Count) { return "state preconditions hold $($conditions.Count) conditions, expected $($wanted.Count)" }
+    foreach ($want in $wanted) {
+        $found = @($conditions | Where-Object { [int]$_.Expression.DataPropertyValuePropertyDef -eq [int]$want.propertyId })
+        if ($found.Count -ne 1) { return "precondition on property $($want.propertyId) not found exactly once" }
+        if ([int]$found[0].Expression.Type -ne 1) { return "precondition expression type is $([int]$found[0].Expression.Type), expected 1 (property value)" }
+        if ([int]$found[0].ConditionType -ne 14) { return "precondition operator is $([int]$found[0].ConditionType), expected 14 (is not missing)" }
+        $dataTypeId = [int]$DataTypes[[string]$want.dataType]
+        if ([int]$found[0].TypedValue.DataType -ne $dataTypeId) { return "precondition data type is $([int]$found[0].TypedValue.DataType), expected $dataTypeId" }
+    }
+    return ''
+}
+
 # Reads the stored criteria of one transition and compares them with the journal. The collection is read by
 # direct assignment (Step 17e-fix pattern) and enumerated once.
 function Test-TransitionCriteriaReadback($Vault, [int]$WorkflowId, [int]$TransitionId, $Expected) {
@@ -571,6 +1015,11 @@ function Test-TransitionCriteriaReadback($Vault, [int]$WorkflowId, [int]$Transit
     if ([int]$condition.Expression.Type -ne 1) { return "criterion expression type is $([int]$condition.Expression.Type), expected 1 (property value)" }
     if ([int]$condition.Expression.DataPropertyValuePropertyDef -ne [int]$Expected.propertyId) {
         return "criterion property is $([int]$condition.Expression.DataPropertyValuePropertyDef), expected $($Expected.propertyId)"
+    }
+    # Step 17j: a days-to criterion also carries its data function (6).
+    if ($Expected -is [System.Collections.IDictionary] -and $Expected.Contains('dataFunction') -and
+        [int]$condition.Expression.DataPropertyValueDataFunction -ne [int]$Expected.dataFunction) {
+        return "criterion data function is $([int]$condition.Expression.DataPropertyValueDataFunction), expected $($Expected.dataFunction)"
     }
     if ([int]$condition.ConditionType -ne [int]$Expected.conditionType) { return "criterion operator is $([int]$condition.ConditionType), expected $($Expected.conditionType)" }
     $dataTypeId = [int]$DataTypes[[string]$Expected.dataType]
@@ -1158,6 +1607,14 @@ function Test-WorkflowScope($Plan, $Blueprint) {
     # Step 17g: inside the exact criteria spike scope, transitions may carry permissions or one criterion.
     $criteriaScope = Test-TransitionCriteriaPlanScope $Plan $Blueprint
     if ($criteriaScope) { $allowed.transition += @('permissions', 'condition') }
+    # Step 17h: inside the exact precondition spike scope, states may carry preconditions.
+    if (Test-PreconditionPlanScope $Plan $Blueprint) { $allowed.state += 'preconditions' }
+    # Step 17i: inside the exact assignment spike scope, a transition may carry the assignment trigger.
+    $assignmentScope = Test-AssignmentPlanScope $Plan $Blueprint
+    if ($assignmentScope) { $allowed.transition += 'condition' }
+    # Step 17j: inside the exact date-criteria spike scope, transitions may carry a days-to criterion.
+    $dateScope = Test-DateCriteriaPlanScope $Plan $Blueprint
+    if ($dateScope) { $allowed.transition += 'condition' }
     foreach ($workflow in @($Blueprint.workflows)) {
         $wfName = [string]$workflow.name
         $wfItem = @($Plan.items | Where-Object { $_.kind -ceq 'workflow' -and $_.key -ceq $wfName -and $_.action -cne 'implicit' })
@@ -1187,7 +1644,7 @@ function Test-WorkflowScope($Plan, $Blueprint) {
                 }
             }
             if ($check.kind -ceq 'transition' -and $check.entry.Contains('automatic') -and [bool]$check.entry.automatic -and
-                -not ($criteriaScope -and $check.entry.Contains('condition'))) {
+                -not (($criteriaScope -or $assignmentScope -or $dateScope) -and $check.entry.Contains('condition'))) {
                 Add-Error 'E_UNSUPPORTED' 'Automatic transitions are not proven; only manual transitions are supported in 8c.' "transition.$($check.key)"
             }
         }
@@ -1549,7 +2006,7 @@ function Test-StateSetPermissionsReadback($Vault, [int]$WorkflowId, [int]$StateI
 
 function Get-ResolvedWorkflowNotification($Work, $Ids) {
     # Step 17f: set-permissions actions are resolved by Get-ResolvedStateSetPermissions.
-    $actions = @($Work.entry.actions | Where-Object { $null -ne $_ -and -not ($_ -is [System.Collections.IDictionary] -and $_['type'] -ceq 'setPermissions') })
+    $actions = @($Work.entry.actions | Where-Object { $null -ne $_ -and -not ($_ -is [System.Collections.IDictionary] -and $_['type'] -cin @('setPermissions', 'createAssignment')) })
     $plannedActions = @($Work.planItem.notificationActions | Where-Object { $null -ne $_ })
     if ($actions.Count -eq 0 -and $plannedActions.Count -eq 0) { return $null }
     if ($actions.Count -ne 1 -or $plannedActions.Count -ne 1 -or
@@ -1730,10 +2187,21 @@ function Invoke-Create($Vault, $Work, [int]$ParentId, [int]$TargetId, [int]$Seco
         }
         'state' {
             if ($entry.Contains('permissions')) { Assert-PermissionApplyGuard $script:permissionScopePlan $script:permissionScopeBlueprint }
+            # Step 17h: preconditions only with the switch, the accepted scope, the plan and resolved property IDs.
+            $preconditionWrite = $entry.Contains('preconditions')
+            if ($preconditionWrite -and (-not $OpenPreconditionGuard -or -not $script:preconditionScopeOpen)) {
+                throw (New-BridgeError 'E_PRECONDITION_GUARD_CLOSED' 'State-precondition apply requires -OpenPreconditionGuard and the exact Step 17h spike scope.')
+            }
+            if ($preconditionWrite -and ($Work.planItem -isnot [System.Collections.IDictionary] -or -not $Work.planItem.Contains('preconditions') -or
+                $null -eq $Work.PSObject.Properties['preconditionPropertyIds'] -or
+                @($Work.preconditionPropertyIds).Count -ne @($Work.planItem.preconditions).Count)) {
+                throw (New-BridgeError 'E_PLAN_STALE' "State '$($Work.key)' has no planned preconditions or resolved properties; nothing written.")
+            }
             $admin = $Vault.WorkflowOperations.GetWorkflowAdmin($ParentId)
             $before = @($admin.States | ForEach-Object { [int]$_.ID })
             $state = New-Object -ComObject MFilesAPI.StateAdmin
             $state.Name = $name
+            if ($preconditionWrite) { $state.Preconditions = New-StatePreconditions $Work.planItem.preconditions @($Work.preconditionPropertyIds) }
             if ($entry.Contains('permissions')) {
                 $state.StateACL = New-WorkflowPermissionAcl $Work.planItem.permissions
             }
@@ -1746,7 +2214,27 @@ function Invoke-Create($Vault, $Work, [int]$ParentId, [int]$TargetId, [int]$Seco
         }
         'transition' {
             # Step 17g: inside the opened criteria scope the Step 17d permission writer is reused unchanged.
-            $criteriaWrite = $entry.Contains('condition') -or ($entry.Contains('automatic') -and $entry.automatic -eq $true)
+            # Step 17i: an assignment trigger (mode 6) only with its own switch, scope and planned trigger.
+            $triggerWrite = $entry.Contains('condition') -and $entry.condition -is [System.Collections.IDictionary] -and $entry.condition.Contains('trigger')
+            if ($triggerWrite -and (-not $OpenAssignmentGuard -or -not $script:assignmentScopeOpen)) {
+                throw (New-BridgeError 'E_ASSIGNMENT_GUARD_CLOSED' 'Assignment apply requires -OpenAssignmentGuard and the exact Step 17i spike scope.')
+            }
+            if ($triggerWrite -and ($Work.planItem -isnot [System.Collections.IDictionary] -or -not $Work.planItem.Contains('trigger') -or
+                [int]$Work.planItem.trigger.triggerMode -ne 6 -or $entry.Contains('permissions'))) {
+                throw (New-BridgeError 'E_PLAN_STALE' "Transition '$($Work.key)' has no planned assignment trigger; nothing written.")
+            }
+            # Step 17j: a days-to criterion only with its own switch, scope, planned criterion and resolved property.
+            $dateWrite = (-not $triggerWrite) -and $entry.Contains('condition') -and $entry.condition -is [System.Collections.IDictionary] -and
+                $entry.condition.Contains('function')
+            if ($dateWrite -and (-not $OpenDateCriteriaGuard -or -not $script:dateCriteriaScopeOpen)) {
+                throw (New-BridgeError 'E_DATE_CRITERIA_GUARD_CLOSED' 'Date-criteria apply requires -OpenDateCriteriaGuard and the exact Step 17j spike scope.')
+            }
+            if ($dateWrite -and ($Work.planItem -isnot [System.Collections.IDictionary] -or -not $Work.planItem.Contains('condition') -or
+                [string]$Work.planItem.condition.function -cne 'daysTo' -or $null -eq $Work.PSObject.Properties['criteriaPropertyId'] -or
+                [int]$Work.criteriaPropertyId -le 0 -or $entry.Contains('permissions'))) {
+                throw (New-BridgeError 'E_PLAN_STALE' "Transition '$($Work.key)' has no planned days-to criterion or resolved property; nothing written.")
+            }
+            $criteriaWrite = (-not $triggerWrite) -and (-not $dateWrite) -and ($entry.Contains('condition') -or ($entry.Contains('automatic') -and $entry.automatic -eq $true))
             if ($criteriaWrite -and (-not $OpenTransitionCriteriaGuard -or -not $script:criteriaScopeOpen)) {
                 throw (New-BridgeError 'E_TRANSITION_CRITERIA_GUARD_CLOSED' 'Transition-criteria apply requires -OpenTransitionCriteriaGuard and the exact Step 17g spike scope.')
             }
@@ -1779,6 +2267,11 @@ function Invoke-Create($Vault, $Work, [int]$ParentId, [int]$TargetId, [int]$Seco
                 $transition.TriggerMode = 4
                 $transition.TriggerCriteria = New-TransitionCriteria $Work.planItem.condition ([int]$Work.criteriaPropertyId)
             }
+            if ($dateWrite) {
+                $transition.TriggerMode = 4
+                $transition.TriggerCriteria = New-DateTransitionCriteria $Work.planItem.condition ([int]$Work.criteriaPropertyId)
+            }
+            if ($triggerWrite) { $transition.TriggerMode = 6 }
             $admin.StateTransitions.Add(-1, $transition)
             [void]$Vault.WorkflowOperations.UpdateWorkflowAdmin($admin)
             $new = @((Get-WorkflowSnapshot $Vault $ParentId).transitions | Where-Object { $before -notcontains $_.id -and (Test-BridgeNameEqual ([string]$_.name) $name) })
@@ -2266,6 +2759,20 @@ function Test-WorkflowReadback($Vault, $Entry, $Work, $Journal) {
             $aliasReason = Test-AliasReadback $stateAdmin[0] $Work
             if ($aliasReason) { return $aliasReason }
         }
+        # Step 17h: preconditions journaled and declared must agree, then match what the server stores.
+        $journalPreconditions = $Entry -is [System.Collections.IDictionary] -and $Entry.Contains('preconditions')
+        $blueprintPreconditions = $null -ne $Work -and $Work.entry -is [System.Collections.IDictionary] -and $Work.entry.Contains('preconditions')
+        if ($journalPreconditions -ne $blueprintPreconditions) { return 'blueprint and journal differ on state preconditions' }
+        if ($journalPreconditions) {
+            $declared = @($Work.entry.preconditions)
+            $journaled = @($Entry.preconditions)
+            if ($declared.Count -ne $journaled.Count) { return 'blueprint and journal preconditions differ' }
+            for ($i = 0; $i -lt $declared.Count; $i++) {
+                if (-not (Test-BridgeNameEqual ([string]$declared[$i].property) ([string]$journaled[$i].property))) { return 'blueprint and journal preconditions differ' }
+            }
+            $preconditionReason = Test-StatePreconditionReadback $Vault $workflowId $id $journaled
+            if ($preconditionReason) { return $preconditionReason }
+        }
         $allActions = @()
         if ($null -ne $Work) { $allActions = @($Work.entry.actions | Where-Object { $null -ne $_ }) }
         # Step 17f: the set-permissions action is read back on its own; the notification check below is unchanged.
@@ -2274,7 +2781,13 @@ function Test-WorkflowReadback($Vault, $Entry, $Work, $Journal) {
             $setReason = Test-StateSetPermissionsReadback $Vault $workflowId $id $Entry $setActions
             if ($setReason) { return $setReason }
         }
-        $expectedActions = @($allActions | Where-Object { -not ($_ -is [System.Collections.IDictionary] -and $_['type'] -ceq 'setPermissions') })
+        # Step 17i: the create-assignment action is read back on its own.
+        $assignActions = @($allActions | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['type'] -ceq 'createAssignment' })
+        if ($assignActions.Count -gt 0 -or $Entry.Contains('createAssignment')) {
+            $assignReason = Test-StateAssignmentReadback $Vault $workflowId $id $Entry $assignActions
+            if ($assignReason) { return $assignReason }
+        }
+        $expectedActions = @($allActions | Where-Object { -not ($_ -is [System.Collections.IDictionary] -and $_['type'] -cin @('setPermissions', 'createAssignment')) })
         if ($expectedActions.Count -eq 0) {
             if ($Entry.Contains('notification')) { return 'journal has a notification action but the blueprint does not' }
             return ''
@@ -2313,18 +2826,25 @@ function Test-WorkflowReadback($Vault, $Entry, $Work, $Journal) {
     if ($transition.from -ne [int]$Entry.fromStateId) { return "from state is $($transition.from), expected $($Entry.fromStateId)" }
     if ($transition.to -ne [int]$Entry.toStateId) { return "to state is $($transition.to), expected $($Entry.toStateId)" }
     # Step 17g: a transition journaled with a criterion is automatic (criteria fulfilled, 4); any other is manual.
+    # Step 17i: a journaled assignment trigger means mode 6 (assignment completed).
+    $blueprintTrigger = $null -ne $Work -and $Work.entry -is [System.Collections.IDictionary] -and
+        $Work.entry.condition -is [System.Collections.IDictionary] -and $Work.entry.condition.Contains('trigger')
+    $journalTrigger = $Entry -is [System.Collections.IDictionary] -and $Entry.Contains('trigger')
+    if ($journalTrigger -ne $blueprintTrigger) { return 'blueprint and journal differ on the assignment trigger' }
     $journalCondition = $Entry -is [System.Collections.IDictionary] -and $Entry.Contains('condition')
-    $blueprintCondition = $null -ne $Work -and $Work.entry -is [System.Collections.IDictionary] -and $Work.entry.Contains('condition')
+    $blueprintCondition = (-not $blueprintTrigger) -and $null -ne $Work -and $Work.entry -is [System.Collections.IDictionary] -and $Work.entry.Contains('condition')
     if ($journalCondition -ne $blueprintCondition) { return 'blueprint and journal differ on the transition criterion' }
-    $expectedMode = if ($journalCondition) { 4 } else { 0 }
+    $expectedMode = if ($journalTrigger) { [int]$Entry.trigger.triggerMode } elseif ($journalCondition) { 4 } else { 0 }
     if ($transition.triggerMode -ne $expectedMode) {
         if ($expectedMode -eq 0) { return "trigger mode is $($transition.triggerMode), expected 0 (manual)" }
+        if ($expectedMode -eq 6) { return "trigger mode is $($transition.triggerMode), expected 6 (assignment completed)" }
         return "trigger mode is $($transition.triggerMode), expected 4 (criteria fulfilled)"
     }
     if ($journalCondition) {
         $c = $Work.entry.condition
         if (-not (Test-BridgeNameEqual ([string]$c.property) ([string]$Entry.condition.property)) -or
-            [string]$c.operator -cne [string]$Entry.condition.operator -or [double]$c.value -ne [double]$Entry.condition.value) {
+            [string]$c.operator -cne [string]$Entry.condition.operator -or [double]$c.value -ne [double]$Entry.condition.value -or
+            [string]$c.function -cne [string]$Entry.condition.function) {
             return 'blueprint and journal criterion differ'
         }
         $criteriaReason = Test-TransitionCriteriaReadback $Vault $workflowId $id $Entry.condition
@@ -2656,6 +3176,9 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
     $groupsOnlyPlan = $false
     $setPermissionsPlan = $false
     $criteriaPlan = $false
+    $assignmentPlan = $false
+    $script:assignmentScopeOpen = $false
+    $script:dateCriteriaScopeOpen = $false
     $script:criteriaScopeOpen = $false
     $script:permissionScopePlan = $null
     $script:permissionScopeBlueprint = $null
@@ -2679,6 +3202,9 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
         # Step 17g: the dry run is read-only and needs no switch; a write needs -OpenTransitionCriteriaGuard.
         $criteriaPlan = Test-TransitionCriteriaPlanScope $plan $blueprint
         if ($criteriaPlan -and $DoApply) { Assert-TransitionCriteriaApplyGuard $plan $blueprint }
+        # Step 17i: the dry run is read-only and needs no switch; a write needs -OpenAssignmentGuard.
+        $assignmentPlan = Test-AssignmentPlanScope $plan $blueprint
+        if ($assignmentPlan -and $DoApply) { Assert-AssignmentApplyGuard $plan $blueprint }
         $permissionChildren = @(
             foreach ($workflow in @($blueprint.workflows)) {
                 if ($workflow -isnot [System.Collections.IDictionary]) { continue }
@@ -2693,7 +3219,7 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
             $script:permissionScopePlan = $plan
             $script:permissionScopeBlueprint = $blueprint
         }
-        if (-not $notificationGroupPlan -and -not $permissionPlan -and -not $groupsOnlyPlan -and -not $setPermissionsPlan -and -not $criteriaPlan) {
+        if (-not $notificationGroupPlan -and -not $permissionPlan -and -not $groupsOnlyPlan -and -not $setPermissionsPlan -and -not $criteriaPlan -and -not $assignmentPlan) {
             Assert-UserGroupApplyGuard $plan
             if (-not $DoApply) {
                 Add-Error 'E_PROVISIONING_APPLY_REQUIRED' 'The guarded first pass requires -Apply and a bridge-approve.ps1 approval.' 'apply'
@@ -2703,7 +3229,7 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
             return
         }
     }
-    if (-not $notificationGroupPlan -and -not $permissionPlan -and -not $groupsOnlyPlan -and -not $setPermissionsPlan -and -not $criteriaPlan) { Assert-UserGroupApplyGuard $plan }
+    if (-not $notificationGroupPlan -and -not $permissionPlan -and -not $groupsOnlyPlan -and -not $setPermissionsPlan -and -not $criteriaPlan -and -not $assignmentPlan) { Assert-UserGroupApplyGuard $plan }
     if ($null -ne (Get-Journal $Id)) {
         Add-Error 'E_PLAN_STALE' 'This plan was already applied (journal exists); nothing written. Make a fresh plan.' 'journal'
         return
@@ -2711,6 +3237,8 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
     if ($null -eq $blueprint) { $blueprint = Get-PlanBlueprint $plan }
     if ($null -eq $blueprint) { return }
     if ($DoApply -and $null -ne $blueprint) { Assert-EntryTransitionApplyGuard $blueprint $plan }
+    if ($DoApply -and $null -ne $blueprint) { Assert-PreconditionApplyGuard $blueprint $plan }
+    if ($DoApply -and $null -ne $blueprint) { Assert-DateCriteriaApplyGuard $blueprint $plan }
     $verification = Invoke-PlanVerify $Id
     if ($null -ne $blueprint) { $result.blueprintVersion = [string]$blueprint.version }
     Test-ApplyGates $plan $blueprint $verification
@@ -2792,6 +3320,22 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
                 if (-not $ids.ContainsKey($parentKey)) { throw (New-BridgeError 'E_MISSING_DEPENDENCY' "Parent '$parentKey' has no ID.") }
                 $parentId = [int]$ids[$parentKey]
             }
+            # Step 17h: precondition properties are propertyDefs of this run, resolved by name to their new IDs.
+            if ($w.kind -ceq 'state' -and $w.entry -is [System.Collections.IDictionary] -and $w.entry.Contains('preconditions') -and
+                $w.planItem -is [System.Collections.IDictionary] -and $w.planItem.Contains('preconditions')) {
+                $resolvedIds = [System.Collections.Generic.List[int]]::new()
+                foreach ($precondition in @($w.planItem.preconditions)) {
+                    $propertyWork = @($work | Where-Object {
+                        $_.kind -ceq 'propertyDef' -and (Test-BridgeNameEqual ([string]$_.name) ([string]$precondition.property))
+                    })
+                    $propertyKey = if ($propertyWork.Count -eq 1) { "propertyDef:$($propertyWork[0].name)" } else { '' }
+                    if (-not $propertyKey -or -not $ids.ContainsKey($propertyKey)) {
+                        throw (New-BridgeError 'E_MISSING_DEPENDENCY' "Precondition property '$($precondition.property)' of state '$($w.key)' has no ID.")
+                    }
+                    $resolvedIds.Add([int]$ids[$propertyKey])
+                }
+                $w | Add-Member -NotePropertyName preconditionPropertyIds -NotePropertyValue @($resolvedIds) -Force
+            }
             if ($w.kind -ceq 'transition') {
                 if ($w.entryTransition) {
                     $targetId = [int]$EntryTransitionNoStateIdUnverified
@@ -2866,6 +3410,8 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
             $notification = if ($w.kind -ceq 'state') { Get-ResolvedWorkflowNotification $w $ids } else { $null }
             $setPermissions = $null
             if ($w.kind -ceq 'state') { $setPermissions = Get-ResolvedStateSetPermissions $w }
+            $assignment = $null
+            if ($w.kind -ceq 'state') { $assignment = Get-ResolvedStateAssignment $w }
             $propertiesBefore = if ($w.kind -ceq 'valueList') { @(Get-PropertyIds $vault) } else { @() }
             $newId = Invoke-Create $vault $w $parentId $targetId $secondId
             $extra = switch ($w.kind) {
@@ -2874,18 +3420,35 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
                     $stateExtra = @{ workflowId = $parentId; stateRef = [string]$w.entry.id }
                     if ($null -ne $notification) { $stateExtra.notification = $notification }
                     if ($null -ne $setPermissions) { $stateExtra.setPermissions = $setPermissions }
+                    if ($null -ne $assignment) { $stateExtra.createAssignment = $assignment }
                     if ($w.entry.Contains('permissions')) { $stateExtra.permissions = @($w.planItem.permissions) }
+                    if ($null -ne $w.PSObject.Properties['preconditionPropertyIds']) {
+                        $planned = @($w.planItem.preconditions)
+                        $stateExtra.preconditions = @(for ($i = 0; $i -lt $planned.Count; $i++) {
+                            [ordered]@{
+                                property = [string]$planned[$i].property; propertyId = [int]$w.preconditionPropertyIds[$i]
+                                operator = 'isNotMissing'; conditionType = 14; dataType = [string]$planned[$i].dataType
+                            }
+                        })
+                    }
                     $stateExtra
                 }
                 'transition' {
                     $transitionExtra = @{ workflowId = $parentId; fromRef = [string]$w.entry.from; toRef = [string]$w.entry.to; fromStateId = $targetId; toStateId = $secondId }
                     if ($w.entry.Contains('permissions')) { $transitionExtra.permissions = @($w.planItem.permissions) }
                     if ($w.entryTransition) { $transitionExtra.entryTransition = $true }
+                    if ($w.planItem -is [System.Collections.IDictionary] -and $w.planItem.Contains('trigger')) {
+                        $transitionExtra.trigger = [ordered]@{ name = [string]$w.planItem.trigger.name; triggerMode = [int]$w.planItem.trigger.triggerMode }
+                    }
                     if ($null -ne $w.PSObject.Properties['criteriaPropertyId']) {
                         $c = $w.planItem.condition
                         $transitionExtra.condition = [ordered]@{
                             property = [string]$c.property; propertyId = [int]$w.criteriaPropertyId; operator = [string]$c.operator
                             conditionType = [int]$c.conditionType; dataType = [string]$c.dataType; value = $c.value
+                        }
+                        if ($c -is [System.Collections.IDictionary] -and $c.Contains('function')) {
+                            $transitionExtra.condition.function = [string]$c.function
+                            $transitionExtra.condition.dataFunction = [int]$c.dataFunction
                         }
                     }
                     $transitionExtra
@@ -2906,6 +3469,9 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
             }
             if ($w.kind -ceq 'state' -and $null -ne $setPermissions) {
                 Set-WorkflowStateSetPermissions $vault $parentId $w.name $setPermissions
+            }
+            if ($w.kind -ceq 'state' -and $null -ne $assignment) {
+                Set-WorkflowStateAssignment $vault $parentId $w.name $assignment
             }
             if ($w.kind -in @('workflow', 'state', 'transition')) {
                 $workflowId = if ($w.kind -ceq 'workflow') { $newId } else { $parentId }
@@ -3780,6 +4346,15 @@ function Invoke-Main {
     }
     if ($OpenSetPermissionsGuard -and -not $PlanId) {
         throw (New-BridgeError 'E_SCHEMA' '-OpenSetPermissionsGuard is used only with -PlanId.')
+    }
+    if ($OpenDateCriteriaGuard -and -not $PlanId) {
+        throw (New-BridgeError 'E_SCHEMA' '-OpenDateCriteriaGuard is used only with -PlanId.')
+    }
+    if ($OpenAssignmentGuard -and -not $PlanId) {
+        throw (New-BridgeError 'E_SCHEMA' '-OpenAssignmentGuard is used only with -PlanId.')
+    }
+    if ($OpenPreconditionGuard -and -not $PlanId) {
+        throw (New-BridgeError 'E_SCHEMA' '-OpenPreconditionGuard is used only with -PlanId.')
     }
     if ($OpenTransitionCriteriaGuard -and -not $PlanId) {
         throw (New-BridgeError 'E_SCHEMA' '-OpenTransitionCriteriaGuard is used only with -PlanId.')

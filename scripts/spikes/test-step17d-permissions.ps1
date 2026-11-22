@@ -44,7 +44,10 @@ Import-Functions (Join-Path $root 'scripts\bridge-apply.ps1') @(
     'New-WorkflowPermissionAcl', 'Get-WorkflowPermissionSnapshot', 'Test-WorkflowPermissionReadback',
     'Get-RollbackTargets', 'Invoke-ApplyPlan', 'Invoke-Create', 'Get-EntryAlias',
     'Get-GroupsOnlySpikeNames', 'Test-GroupsOnlyPlanScope', 'Test-SetPermissionsPlanScope', 'Assert-SetPermissionsApplyGuard',
-    'Test-TransitionCriteriaPlanScope', 'Assert-TransitionCriteriaApplyGuard'
+    'Test-TransitionCriteriaPlanScope', 'Assert-TransitionCriteriaApplyGuard',
+    'Test-PreconditionPlanScope', 'Assert-PreconditionApplyGuard',
+    'Test-AssignmentPlanScope', 'Assert-AssignmentApplyGuard',
+    'Test-DateCriteriaPlanScope', 'Assert-DateCriteriaApplyGuard'
 )
 $fixturePath = Join-Path $root 'blueprints\spikes\state-permissions.json'
 $raw = [IO.File]::ReadAllText($fixturePath)

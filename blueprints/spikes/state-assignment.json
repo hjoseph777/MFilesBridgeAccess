@@ -1,0 +1,43 @@
+{
+  "version": "1.0",
+  "target": { "vaultName": "testVault" },
+  "approval": { "design": true, "approvedBy": "Harry", "date": "2026-11-22" },
+  "valueLists": [],
+  "objectTypes": [],
+  "propertyDefs": [],
+  "workflows": [
+    {
+      "name": "ZZ_SPIKE_WF_Review",
+      "mode": "create",
+      "source": "Designed",
+      "states": [
+        { "id": "draft", "name": "ZZ_SPIKE_Draft", "x": 0, "y": 0, "source": "Designed" },
+        {
+          "id": "inReview", "name": "ZZ_SPIKE_InReview", "x": 200, "y": 0, "source": "Designed",
+          "actions": [
+            {
+              "type": "createAssignment",
+              "title": "ZZ_SPIKE Review the contract",
+              "description": "ZZ_SPIKE spike assignment for parallel review (ACME 1.3.5).",
+              "assignees": ["ZZ_SPIKE_Permission_Readers"]
+            }
+          ]
+        },
+        { "id": "reviewed", "name": "ZZ_SPIKE_Reviewed", "x": 400, "y": 0, "source": "Designed" }
+      ],
+      "transitions": [
+        { "name": "ZZ_SPIKE_SendForReview", "from": "draft", "to": "inReview", "automatic": false, "source": "Designed" },
+        {
+          "name": "ZZ_SPIKE_AllReviewed", "from": "inReview", "to": "reviewed", "automatic": true, "source": "Designed",
+          "condition": { "trigger": "allAssignmentsCompleted" }
+        },
+        { "name": "ZZ_SPIKE_ReturnToDraft", "from": "inReview", "to": "draft", "automatic": false, "source": "Designed" }
+      ]
+    }
+  ],
+  "classes": [],
+  "usersAndGroups": [
+    { "group": "ZZ_SPIKE_Permission_Readers", "members": [], "mode": "reuse" },
+    { "group": "ZZ_SPIKE_Permission_Editors", "members": [], "mode": "reuse" }
+  ]
+}

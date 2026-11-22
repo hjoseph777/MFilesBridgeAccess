@@ -1,0 +1,33 @@
+{
+  "version": "1.0",
+  "target": { "vaultName": "testVault" },
+  "approval": { "design": true, "approvedBy": "Harry", "date": "2026-11-22" },
+  "valueLists": [],
+  "objectTypes": [],
+  "propertyDefs": [
+    { "name": "ZZ_SPIKE_ExpirationDate", "alias": "ZZ_SPIKE.ExpirationDate", "dataType": "Date", "mode": "create", "source": "Designed" }
+  ],
+  "workflows": [
+    {
+      "name": "ZZ_SPIKE_WF_Expiry",
+      "mode": "create",
+      "source": "Designed",
+      "states": [
+        { "id": "signed", "name": "ZZ_SPIKE_Signed", "x": 0, "y": 0, "source": "Designed" },
+        { "id": "aboutToExpire", "name": "ZZ_SPIKE_AboutToExpire", "x": 200, "y": 0, "source": "Designed" },
+        { "id": "expired", "name": "ZZ_SPIKE_Expired", "x": 400, "y": 0, "source": "Designed" }
+      ],
+      "transitions": [
+        {
+          "name": "ZZ_SPIKE_ToAboutToExpire", "from": "signed", "to": "aboutToExpire", "automatic": true, "source": "Designed",
+          "condition": { "property": "ZZ_SPIKE_ExpirationDate", "function": "daysTo", "operator": "<=", "value": 30 }
+        },
+        {
+          "name": "ZZ_SPIKE_ToExpired", "from": "aboutToExpire", "to": "expired", "automatic": true, "source": "Designed",
+          "condition": { "property": "ZZ_SPIKE_ExpirationDate", "function": "daysTo", "operator": "<=", "value": 0 }
+        }
+      ]
+    }
+  ],
+  "classes": []
+}

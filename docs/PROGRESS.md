@@ -24593,3 +24593,1456 @@ Nothing new.
 #### Needs approval
 
 None.
+
+### Report: Step 17g live cycle, groups applied, routing plan ready, 2026-11-22 14:28:05 -05:00
+
+#### Harry action needed
+
+Step 1: in an interactive PowerShell 7 console at the repository root, approve and apply the routing plan (type testVault when asked):
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId b6c00e1c-c60e-4542-a0db-e545f0f13704
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId b6c00e1c-c60e-4542-a0db-e545f0f13704 -Apply -OpenTransitionCriteriaGuard -ApprovalFile ".\local\approvals\b6c00e1c-c60e-4542-a0db-e545f0f13704.apply.json"
+```
+
+Paste back the apply output.
+
+#### Changes made
+
+None to files except this report.
+
+Groups apply by Harry (output pasted in chat): plan `92a9c1a0`, ok true; `ZZ_SPIKE_Permission_Readers` id 110 and `ZZ_SPIKE_Permission_Editors` id 111 created; readback two `match`; counts unchanged (groups are not in the counts), metadata version 605.
+
+Claude, read only:
+
+| # | Check | Result |
+|---|---|---|
+| 1 | `bridge-plan.ps1` on `transition-routing.json` | PASS: plan `b6c00e1c-c60e-4542-a0db-e545f0f13704`, ok true, create 10, conflict 0; groups skip with vault IDs 110 and 111 |
+| 2 | Planned criteria | `ZZ_SPIKE_RouteExec`: `ZZ_SPIKE_ContractValue` `>` (type 3), Floating, 50000; `ZZ_SPIKE_RouteMgr`: `<=` (type 6), Floating, 50000; no permissions on either |
+| 3 | Planned permissions | `ZZ_SPIKE_SignExec`: `ZZ_SPIKE_Permission_Editors` (111); `ZZ_SPIKE_SignMgr`: `ZZ_SPIKE_Permission_Readers` (110) |
+| 4 | Dry run | PASS: ok true, ten "would create", two group skips "not written", `W_DRY_RUN` only; counts before: properties 96, workflows 0, metadata version 605 |
+
+Baseline for the end of the cycle: discovery `fafad510-4f4b-4051-8fe3-86d6259f065e` (before the groups plan: user groups 2, property definitions 96, workflows 0).
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Routing apply and everything after.
+
+#### Needs approval
+
+The console approval above.
+
+### Report: Step 17g live cycle, routing applied and read back, 2026-11-22 14:31:00 -05:00
+
+#### Harry action needed
+
+Step 1 (optional, no change): in M-Files Admin open `ZZ_SPIKE_WF_Routing`; the two dashed lines from `ZZ_SPIKE_Route` should show criteria on `ZZ_SPIKE_ContractValue` (greater than 50000, less than or equal to 50000). Report what Admin shows.
+Step 2: in an interactive PowerShell 7 console at the repository root, roll back routing first, then the groups (type testVault at each approval):
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId b6c00e1c-c60e-4542-a0db-e545f0f13704 -Rollback
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback b6c00e1c-c60e-4542-a0db-e545f0f13704 -Apply -ApprovalFile ".\local\approvals\b6c00e1c-c60e-4542-a0db-e545f0f13704.rollback.json"
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId 92a9c1a0-de42-4eaf-a7bb-2c3544c80d78 -Rollback
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback 92a9c1a0-de42-4eaf-a7bb-2c3544c80d78 -Apply -OpenGroupGuard -ApprovalFile ".\local\approvals\92a9c1a0-de42-4eaf-a7bb-2c3544c80d78.rollback.json"
+```
+
+Paste back both rollback outputs.
+
+#### Changes made
+
+None to files except this report.
+
+Routing apply by Harry (output pasted in chat): plan `b6c00e1c`, ok true; property `ZZ_SPIKE_ContractValue` 1201; workflow `ZZ_SPIKE_WF_Routing` 120; states 145 to 148; transitions `ZZ_SPIKE_RouteExec` 35, `ZZ_SPIKE_RouteMgr` 36, `ZZ_SPIKE_SignExec` 37, `ZZ_SPIKE_SignMgr` 38; readback 10 `match`; counts after: properties 97, workflows 1, metadata version 615; no automatic workflow items.
+
+Claude, read only:
+
+| # | Check | Result |
+|---|---|---|
+| 1 | `bridge-apply.ps1 -Readback b6c00e1c...` | PASS, ok true, 10 `match`. For 35 and 36 this read the server's `TriggerMode` (4) and `TriggerCriteria`: one condition, expression type 1 (property value), property 1201, operator 3 and 6, data type 3 (Floating), value 50000. For 37 and 38: mode 0 and the fixed-group ACL (111, 110). |
+| 2 | Discovery `local\discovery\7086859e-f436-491e-9d9e-180ec401ea1b` | value lists 11, object types 7, property definitions 97, classes 7, workflows 1, user groups 4, named ACLs 4, unavailable reads 0, unresolved links 0, nodes 139, links 212 |
+
+#### Reflection results
+
+Confirmed live (configuration, not routing): `IStateTransition.TriggerMode = 4` and a `SearchConditions` with one `SearchCondition` built from `Expression.DataPropertyValuePropertyDef`, `ConditionType` and `TypedValue.SetValue(3, double)` are accepted by `UpdateWorkflowAdmin` and read back unchanged; the server sets the expression type to 1.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Admin view of the criteria (optional Step 1). Runtime routing on an object (needs its own D52 decision). Rollback and post-rollback state.
+
+#### Needs approval
+
+The two console rollback approvals above.
+
+### Report: Step 17g live cycle complete, baseline restored, 2026-11-22 14:35:56 -05:00
+
+#### Harry action needed
+
+Step 1: confirm the maturity level for the routing criteria (level 4 proposed).
+Step 2: choose how to show the EUR 50,000 threshold visually (see "Needs approval").
+
+#### Changes made
+
+- `docs\stepsTodemo.md`: EUR 50,000 tracker row (line 317) records the passed live cycle, level 4 proposed; new row in the proven scope register (plans `b6c00e1c`, `92a9c1a0`).
+- This report.
+
+Rollbacks by Harry (output pasted in chat): routing plan `b6c00e1c`, ok true: workflow 120 removed with its 8 children (stillFound 0), then property 1201 removed; countsCheck match, delta none; properties 96, workflows 0, metadata version 617. Groups plan `92a9c1a0`, ok true: groups 111 and 110 removed; countsCheck match, delta none.
+
+Claude, read only:
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Readback `b6c00e1c` | PASS: 10 items `not present after rollback` |
+| 2 | Readback `92a9c1a0` | PASS: 2 groups `not present after rollback` |
+| 3 | Discovery `local\discovery\fd751855-c579-4a6a-bbac-0622acf563a8` | value lists 11, object types 7, property definitions 96, classes 7, workflows 0, user groups 2, named ACLs 4, unavailable reads 0, unresolved links 0, nodes 127, links 196 |
+| 4 | Compared with the start of the cycle (`fafad510`) | Identical on every count; metadata version 605 to 617 (excluded by rule) |
+
+Step 17g summary: groups plan `92a9c1a0` (2 groups), routing plan `b6c00e1c` (10 creates), apply with `-OpenTransitionCriteriaGuard`, readback 10 `match` including `TriggerMode` 4 and both criteria (`>` and `<=` 50000, Floating, property 1201), discovery, rollback of both plans, readback absent, discovery at baseline.
+
+#### Reflection results
+
+None new.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Admin view of the criteria. Runtime routing on an object.
+
+#### Needs approval
+
+Harry asked for a visual label of the threshold on the workflow. The bridge already writes transition and state names; a description field is in the schema but not written by apply (`IStateTransition.Description` is RW in the DLL). Options, Harry chooses:
+- A (recommended): put the threshold in the transition and state names of the Acme build, for example "Over EUR 50,000: executive signature" and "EUR 50,000 or less: Contract Manager signature". No code change; no extra spike cycle.
+- B: rename the spike transitions (for example `ZZ_SPIKE_Over EUR 50,000`), re-approve the fixture design and rerun the same live cycle to see the labels in Admin now. No code change; one more console cycle.
+Whether Admin shows transition names on the diagram lines is Not verified.
+
+### Report: EUR 50,000 routing labels decided, 2026-11-22 14:39:49 -05:00
+
+#### Harry action needed
+
+Step 1 (still open): confirm level 4 for the routing criteria (Step 17g).
+
+#### Changes made
+
+- Harry's decision (2026-11-22, chat): the threshold labels go into the Acme build; no extra spike cycle.
+- Labels, matching the approved boundary (D2: exactly EUR 50,000 goes to Contract Managers) and the tested criteria (`>` and `<=` 50000): automatic transitions "Amount > EUR 50,000" (executive route) and "Amount <= EUR 50,000" (Contract Manager route); waiting states "Awaiting executive signature" and "Awaiting Contract Manager signature". ASCII only, no "≥"/"≤" symbols in names. The course example ("≥" and "<") was not used because it would send exactly 50,000 to Executive Management, against ACME 1.3.6 and D2.
+- `docs\stepsTodemo.md`: EUR 50,000 tracker row next step records the labels.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Whether Admin shows transition names on the diagram lines.
+
+#### Needs approval
+
+None beyond the open level confirmation.
+
+### Report: Routing criteria level 4 confirmed, 2026-11-22 14:41:38 -05:00
+
+#### Harry action needed
+
+NONE. Next on the ACME path (suggested order): required fields at signing (state preconditions), then parallel review; or a D52 decision for a runtime routing test on an object.
+
+#### Changes made
+
+`docs\stepsTodemo.md`: EUR 50,000 tracker row records level 4 for the routing criteria (Harry confirmed 2026-11-22, plans `b6c00e1c` and `92a9c1a0`); proven scope register row marked level 4. The row stays Yellow: routing on an object and the Acme build are not done. This report.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+None. Commit remains Harry's call.
+
+### Report: EUR 50,000 routing labels shortened, 2026-11-22 14:42:00 -05:00
+
+#### Harry action needed
+
+NONE, unless "EUR 5k" in Harry's message was intended (Claude read it as a typo for 50k; see below).
+
+#### Changes made
+
+Harry asked for short labels. The automatic transitions in the Acme build will be named "> EUR 50k" (executive route) and "<= EUR 50k" (Contract Manager route), replacing "Amount > EUR 50,000" and "Amount <= EUR 50,000". Harry's message said "> EUR 5k"; Claude used 50k because the rule, the tested criteria (`>` and `<=` 50000) and D2 all use 50,000. `docs\stepsTodemo.md` EUR 50,000 row updated. State names unchanged.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Whether ">" and "<=" at the start of a transition name are accepted by the server (tested names began with ZZ_SPIKE_).
+
+#### Needs approval
+
+None.
+
+### Report: Step 17h-0, 2026-11-22 14:43:07 -05:00
+
+# Step 17h-0: Design review and D52 draft for required fields at signing (ACME 1.3.6, 1.3.7)
+
+#### Harry action needed
+
+Step 1: answer D1 to D6 below (each has a recommended answer).
+Step 2: approve, change or decline the draft D52 text, and say whether Claude may add it to `docs\PRD.md`.
+
+No vault command is requested. Offline, docs only.
+
+#### Changes made
+
+This report only. Read: `docs\ACME-REQUIREMENTS.md` 1.3.6 and 1.3.7; `blueprints\acme-demo-1.0.json`; the schema and the three bridge scripts (search for preconditions); the Step 17a and 17g reports. No script, schema, blueprint, test or PRD change. No vault connection. Scope register read first; the 17a, 17c and 17g reflection and the proven criteria builder (Step 17g, plan `b6c00e1c`) are not repeated.
+
+**Requirement, read.**
+
+| Milestone | Contract | Required field(s) | Acme blueprint state |
+|---|---|---|---|
+| Signed internally (1.3.6) | NDA | Effective Date | NDA Workflow, "Signed internally" |
+| Signed by customer (1.3.7) | Service Agreement | Effective Date and Expiration Date | Service Agreement Workflow, "Signed by customer" |
+
+Both dates are declared in the Acme blueprint as `Date` properties (`Acme.EffectiveDate`, `Acme.ExpirationDate`), `required: false` on the classes, because they are needed only from the signing milestone on.
+
+**Bridge support (read in the code, Confirmed).**
+
+| Member | Schema | Checker | Planner | Apply, readback |
+|---|---|---|---|---|
+| State preconditions | Absent (state members: id, name, alias, mode, x, y, description, permissions, actions, source, evidence) | Absent | Absent | Absent (`IStateAdmin.Preconditions` never written or read) |
+| Criteria builder (`SearchConditions`, `SearchCondition`, property-value expression) | n/a | n/a | n/a | Proven live in Step 17g for transitions (`TriggerCriteria`), operators 3 and 6 with a Floating value |
+
+#### Reflection results
+
+None new; all members were reflected in Step 17a (Confirmed there): `IStateAdmin.Preconditions: StateConditions` RW; `IStateConditions.PropertyConditions: Boolean` RW, `PropertyConditionsDefinition: SearchConditions` RW, `VBScript`, `VBScriptDefinition`, `Clone()`; `ITypedValue.SetValueToNULL(MFDataType)`; `MFConditionTypeIsNotMissing=14`; `MFDatatypeDate=5`; `StateConditionsClass` has a public constructor.
+
+**Design.**
+
+- Mechanism: a state precondition on the signing state: `Preconditions.PropertyConditions = true` and `PropertyConditionsDefinition` = one `SearchCondition` per required date, each `Expression.DataPropertyValuePropertyDef = <date property>`, `ConditionType = 14` (is not missing), `TypedValue.SetValueToNULL(5)`. It reuses the Step 17g builder pattern; only the operator and the null operand are new. The server checks a precondition before an object enters the state (Admin semantics; enforcement Not verified).
+- Blueprint field (proposal): `states[].preconditions: [ { "property": "<name>", "operator": "isNotMissing" } ]`, property declared in the blueprint, any data type; only `isNotMissing` in this extension.
+- Alternative considered: a Metadata Card rule that makes the dates required (D63 path proven). It works only in the card UI, not on the server, and its dependency on the workflow state is Not verified. Not recommended as the main route.
+- Smallest fixture on testVault: `blueprints\spikes\state-preconditions.json`: two `ZZ_SPIKE_` Date properties (`ZZ_SPIKE_EffectiveDate`, `ZZ_SPIKE_ExpirationDate`) created by the plan; one `ZZ_SPIKE_` workflow, two states (`ZZ_SPIKE_Draft`, `ZZ_SPIKE_Signed`), one manual transition; `ZZ_SPIKE_Signed` has two `isNotMissing` preconditions (the 1.3.7 shape; the 1.3.6 shape is the one-condition subset). No groups, no permissions, no class, no object. Rollback: workflow, then the two properties.
+- Not provable without an object: that the server refuses to move an object into the state while a date is empty. Needs a test object (content), its own D52 decision.
+- Interaction: the Acme signing states will also carry the 17f "Set permissions" action and the notification. The precondition is checked before entry; the action runs on entry. Combination Not verified; out of this fixture.
+
+**Draft D52 extension (report only, not added to the PRD).**
+
+"Narrow extension approved by Harry, <date>: demo Step 17h may run offline implementation and fake-adapter testing, and a later human-run testVault cycle, of workflow state preconditions that require property values, for one ZZ_SPIKE_ spike blueprint. Scope: (a) an optional `states[].preconditions` array in the blueprint, schema and checker, each entry `{ property, operator }` with the property declared in the blueprint and resolved by name and the operator `isNotMissing` only; (b) plan, apply, journal, readback and rollback for the owned workflow of that blueprint, behind a new closed scope guard opened by an explicit switch, writing only `IStateAdmin.Preconditions` (`PropertyConditions = true`, `PropertyConditionsDefinition` with one `SearchCondition` per entry: property-value `Expression`, `MFConditionTypeIsNotMissing`, `TypedValue` set to null of the property's data type), each member checked by reflection first; (c) readback that reads the preconditions back from the server and compares the enabled flag, count, property, operator and data type, with collections read by direct assignment (Step 17e-fix pattern). The blueprint holds two ZZ_SPIKE_ Date properties created by the plan and one ZZ_SPIKE_ workflow with two states and one manual transition; rollback removes the workflow, then the properties. No object or document creation, no enforcement test, no other operator, no postcondition or VBScript condition, no group, permission, state action, class, user, login or membership change. Enforcement on a test object needs its own decision. Same name and GUID check, dry-run default, console approval with typed testVault, and journal as the rest of D52. This extension changes no other phase gate; checker 22 of 22 and planner 20 of 20 stay byte-identical to wp0-run-2; the existing guards are not changed."
+
+#### Blockers
+
+None for this design step. The build waits for D1 to D6.
+
+#### Not verified
+
+The null operand for `IsNotMissing` (`SetValueToNULL`) and whether the server keeps it; whether a new `StateAdmin` already holds a `Preconditions` object or one must be assigned; conjunction of two conditions; enforcement on an object; Admin display.
+
+#### Needs approval
+
+| # | Decision | Recommended answer |
+|---|---|---|
+| D1 | Mechanism: state precondition (server-side) or Metadata Card required-field rule (UI only)? | State precondition. |
+| D2 | Fixture with two date conditions (1.3.7 shape) or one (1.3.6 shape)? | Two; it also proves that two conditions are stored together. |
+| D3 | Blueprint field name and shape `states[].preconditions: [{ property, operator: "isNotMissing" }]`? | Yes. |
+| D4 | Create the two `ZZ_SPIKE_` Date properties in the plan (not reuse Acme properties)? | Yes; removed by rollback after the workflow. |
+| D5 | Enforcement test on an object now or later? | Later, by its own D52 decision (together with the routing test on an object, if Harry wants one combined object step). |
+| D6 | Approve the D52 text above, and may Claude add it to the PRD? | Approve as written; Claude adds it on Harry's word. |
+
+### Report: Step 17h-0 decisions recorded, D52 added, 2026-11-22 14:45:00 -05:00
+
+#### Harry action needed
+
+Step 1: start Step 17h (offline build) with the prompt below when you choose.
+
+#### Changes made
+
+- Harry approved D1 to D6 of the Step 17h-0 report as recommended (2026-11-22, in chat: "Approve all"): state precondition (server-side) as the mechanism; two date conditions in the fixture; field `states[].preconditions: [{ property, operator: "isNotMissing" }]`; two `ZZ_SPIKE_` Date properties created by the plan; enforcement on an object later by its own decision; D52 text approved and added.
+- `docs\PRD.md`: the Step 17h narrow extension appended to the D52 row, text as drafted, dated 2026-11-22. File stays ASCII (0 non-ASCII bytes).
+- This report. No code change.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Everything in the build.
+
+#### Needs approval
+
+None now.
+
+Prompt for Step 17h (offline build):
+
+```
+Read the proven scope register in docs/stepsTodemo.md first. Do not repeat any proven scope or test.
+
+Step 17h: workflow state preconditions "is not missing" (offline build), PRD D52 Step 17h extension (2026-11-22).
+
+Entry condition: the extension is in docs/PRD.md (it is). Do not run any command or MCP tool that connects to a vault. Do not edit docs/PRD.md or docs/ARCHITECTURE.md. Do not set any approval.design value to true.
+
+Tasks:
+1. State the step before any write.
+2. Reflection first: only members not yet listed in Steps 17a and 17g (for example whether a new StateAdmin holds a Preconditions object, StateConditionsClass construction). Label Confirmed or Not verified.
+3. Schema and checker: optional states[].preconditions, each { property, operator }, property declared once in propertyDefs, operator "isNotMissing" only; duplicates, unknown properties and malformed entries refused.
+4. Planner: carry the preconditions (property name, conditionType 14, dataType) in the state plan item; only on a state the plan creates.
+5. Apply: behind a new closed switch, on a newly created ZZ_SPIKE_ state only, set Preconditions.PropertyConditions = true and PropertyConditionsDefinition (one SearchCondition per entry: DataPropertyValuePropertyDef, ConditionType 14, TypedValue.SetValueToNULL of the data type). Reuse the Step 17g builder pattern without changing it. Journal the preconditions with resolved property IDs.
+6. Readback: read Preconditions back by direct assignment; compare enabled flag, count, property IDs, operator and data type. Rollback: unchanged (workflow, then properties).
+7. Write blueprints/spikes/state-preconditions.json: ZZ_SPIKE_EffectiveDate and ZZ_SPIKE_ExpirationDate (Date, create, with ZZ_SPIKE. aliases); workflow ZZ_SPIKE_WF_Required with ZZ_SPIKE_Draft and ZZ_SPIKE_Signed, one manual transition; ZZ_SPIKE_Signed with two isNotMissing preconditions; approval.design false.
+8. Tests: fakes that behave like the live COM objects. Cover checker and scope refusals, absent, null, empty and one-item collections, create, journal, readback match and mismatches, closed switch, rollback order.
+9. Run scripts/check-ascii.ps1 after every .ps1 edit, the new tests, the 17d, 17d2, 17e-prep2, 17e-fix, 17f, 17g, 18b, entry-transition and workflow-alias tests, and run-gate.ps1 -Package d58-step15a (checker 22/22, planner 20/20 identical to wp0-run-2).
+10. Write the approval package in docs/PROGRESS.md: plan, dry run, apply with the new switch, readback, discovery, rollback, readback, discovery; plan IDs as placeholders.
+
+Report in docs/PROGRESS.md under "### Report: Step 17h, <date and time>" (clock time). Chat reply one line. Then stop.
+```
+
+### Report: Step 17h, 2026-11-22 14:59:00 -05:00
+
+# Step 17h: Workflow state preconditions "is not missing" (offline build), PRD D52 Step 17h extension
+
+#### Harry action needed
+
+Step 1: approve the design of `blueprints\spikes\state-preconditions.json` (reply "Approve design"). Claude then sets `approval.design` true.
+Step 2: confirm M-Files Admin is online for the live cycle. Commands are in "Needs approval".
+
+No command is needed now.
+
+| # | Check | Result |
+|---|---|---|
+| 1 | ASCII check after every `.ps1` edit; parse check of the three bridge scripts | PASS; 0 parse errors |
+| 2 | New test `test-step17h-state-preconditions.ps1` | PASS, 66 checks |
+| 3 | Regression: entry transition, 18b, 17d, 17d2, 17e-prep2, 17e-fix, 17f, workflow aliases, 17g | PASS (59, 58, 14, 50, 24, 73 checks where counted) |
+| 4 | Gate `run-gate.ps1 -Package d58-step15a` (run `d58-step15a-gate-18`) | PASS: checker 22 of 22, planner 20 of 20 identical to `wp0-run-2` (the schema change did not alter any baseline output); package tests passed |
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `schema\blueprint-1.0.schema.json` | `states[].preconditions`: array, at least one entry, each `{ property, operator }` with `operator` = `isNotMissing`, no other field. |
+| `scripts\bridge-check.ps1` | Each precondition property must be declared once in `propertyDefs` (`E_MISSING_DEPENDENCY`); a property may appear once per state (`E_DUPLICATE`); operator `isNotMissing` only (`E_SCHEMA`). One comment line added near the 17g block. |
+| `scripts\bridge-plan.ps1` | New `Add-WorkflowPreconditionPlans`, called after `Add-WorkflowCriteriaPlans`: state plan item carries `preconditions [{ property, operator, conditionType 14, dataType }]`; only on a state the plan creates (`E_UNSUPPORTED` otherwise); undeclared property refused. |
+| `scripts\bridge-apply.ps1` | New switch `-OpenPreconditionGuard` (only with `-PlanId`). New `Test-PreconditionPlanScope` (exactly two `ZZ_SPIKE_` properties created; one `ZZ_SPIKE_` workflow created with two states and one manual transition; exactly one state with preconditions on those properties, planned equal to the blueprint; no groups, permissions, actions or classes; exactly 6 plan items) and `Assert-PreconditionApplyGuard` (`E_PRECONDITION_GUARD_CLOSED`, checked before any connection). New `New-StatePreconditions` (new `StateConditions`, `PropertyConditions = true`, one `SearchCondition` per entry: `DataPropertyValuePropertyDef`, `ConditionType 14`, `TypedValue.SetValueToNULL(<data type>)`). `Invoke-Create` checks independently (switch, accepted scope, planned preconditions, resolved property IDs) and assigns `Preconditions` before the state is added. The apply loop resolves the properties by name to the IDs created in the same run. The journal records `preconditions [{ property, propertyId, operator, conditionType, dataType }]`. New `Test-StatePreconditionReadback` reads `Preconditions` and its definition by direct assignment and compares enabled flag, count, and per property: expression type 1, operator 14, data type. `Test-WorkflowScope` allows `preconditions` on states only inside the exact scope. Rollback unchanged (workflow, then properties). |
+| `blueprints\spikes\state-preconditions.json` | New fixture: `ZZ_SPIKE_EffectiveDate`, `ZZ_SPIKE_ExpirationDate` (Date, create, `ZZ_SPIKE.` aliases); workflow `ZZ_SPIKE_WF_Required` with `ZZ_SPIKE_Draft`, `ZZ_SPIKE_Signed`, manual `ZZ_SPIKE_Sign`; two `isNotMissing` preconditions on `ZZ_SPIKE_Signed`. `approval.design` false. |
+| `scripts\spikes\test-step17h-state-preconditions.ps1` | New offline test, 66 checks: schema and checker (fixture accepted; 6 refusals; four proven spike blueprints still accepted); planner (carried, reuse refused, undeclared refused); scope (exact plan in scope; other scopes do not claim it; 22 refusals including null and empty collections); guards; builder; apply refused without the switch; dry run; apply with readback match on all 6 items; stored preconditions; journal; 7 readback mismatches and restore; blueprint and journal mismatch; rollback order workflow, property, property; post-rollback absence; switch refused outside `-PlanId`. |
+| `scripts\spikes\test-step17d-permissions.ps1`, `scripts\spikes\test-workflow-aliases.ps1` | Import lists extended with the new scope functions. No assertion changed. |
+| `scripts\spikes\baselines\d58-step15a-gate-18\` | New gate run output (untracked). |
+
+No vault or server connection. No PRD change in this step.
+
+#### Reflection results
+
+Confirmed by offline reflection of `IngestionPropertiesMfiles\Interop.MFilesAPI.dll`: `StateConditionsClass` has a public parameterless constructor and implements `IStateConditions`; `IStateConditions` members `PropertyConditions: Boolean` RW, `VBScript: Boolean` RW, `PropertyConditionsDefinition: SearchConditions` RW, `VBScriptDefinition: String` RW. All other members were reflected in Steps 17a and 17g. The write creates a new `StateConditions` and assigns it, so it does not depend on whether a new `StateAdmin` already holds one (Not verified).
+
+#### Blockers
+
+None for the build. The live cycle needs Harry's design approval and the console approvals.
+
+#### Not verified
+
+- Whether the server keeps the null typed value and reports its data type as Date (5) on readback, or as another value (the readback would then report a mismatch, a finding, not a failure of the write).
+- Whether the server keeps both conditions together; enforcement on an object.
+
+#### Needs approval
+
+1. Design approval of `blueprints\spikes\state-preconditions.json`.
+2. Live cycle (after design approval; M-Files Admin confirmed online before each vault-connected command). One plan; no groups needed.
+
+Claude, read only:
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath '.\blueprints\spikes\state-preconditions.json'
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId {{PRE_PLAN_ID}}
+```
+Expected: create 6 (two properties, workflow, two states, transition); `ZZ_SPIKE_Signed` carries two planned preconditions; dry run six "would create".
+
+Harry, console:
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{PRE_PLAN_ID}}
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId {{PRE_PLAN_ID}} -Apply -OpenPreconditionGuard -ApprovalFile ".\local\approvals\{{PRE_PLAN_ID}}.apply.json"
+```
+Expected: readback 6 `match`.
+
+Claude, read only: `bridge-apply.ps1 -Readback {{PRE_PLAN_ID}} -Json`, `bridge-discover.ps1 -VaultName testVault`. Harry may open `ZZ_SPIKE_Signed` in Admin (Conditions tab, Preconditions) to see the two conditions.
+
+Harry, console, rollback:
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{PRE_PLAN_ID}} -Rollback
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback {{PRE_PLAN_ID}} -Apply -ApprovalFile ".\local\approvals\{{PRE_PLAN_ID}}.rollback.json"
+```
+Then Claude: readback (all absent) and discovery equal to `fd751855` (property definitions 96, workflows 0, user groups 2).
+
+### Report: Step 17h design approval recorded, 2026-11-22 15:00:36 -05:00
+
+#### Harry action needed
+
+Step 1: confirm M-Files Admin is online. Claude then plans and dry-runs `state-preconditions.json`; Harry approves and applies it with `-OpenPreconditionGuard` in the console.
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `blueprints\spikes\state-preconditions.json` | `approval` set to design true, approvedBy Harry, date 2026-11-22, on Harry's chat approval ("Approve design"). Nothing else changed. |
+
+`bridge-check.ps1` on the fixture: ok, 0 errors, no warnings. `test-step17h-state-preconditions.ps1`: 66 passed. No `.ps1` changed; gate not rerun.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Any live behaviour.
+
+#### Needs approval
+
+The console approvals of the live cycle.
+
+### Report: Step 17h live cycle, plan and dry run passed, 2026-11-22 15:01:46 -05:00
+
+#### Harry action needed
+
+Step 1: in an interactive PowerShell 7 console at the repository root, approve and apply (type testVault when asked):
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId f2de0bbe-6061-495d-b603-d16ef466b7ae
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId f2de0bbe-6061-495d-b603-d16ef466b7ae -Apply -OpenPreconditionGuard -ApprovalFile ".\local\approvals\f2de0bbe-6061-495d-b603-d16ef466b7ae.apply.json"
+```
+
+Paste back the apply output.
+
+#### Changes made
+
+None to files except this report. Read only, after Harry confirmed M-Files Admin online:
+
+| # | Check | Result |
+|---|---|---|
+| 1 | `bridge-plan.ps1` on `state-preconditions.json` | PASS: plan `f2de0bbe-6061-495d-b603-d16ef466b7ae`, ok true, create 6, conflict 0 |
+| 2 | Planned preconditions | `ZZ_SPIKE_Signed`: `ZZ_SPIKE_EffectiveDate` and `ZZ_SPIKE_ExpirationDate`, `isNotMissing` (14), Date; `ZZ_SPIKE_Draft`: none |
+| 3 | Dry run | PASS: six "would create", `W_DRY_RUN` only; counts before: properties 96, workflows 0, metadata version 617 |
+
+Baseline for the end of the cycle: discovery `fd751855-c579-4a6a-bbac-0622acf563a8`.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Apply and everything after.
+
+#### Needs approval
+
+The console approval above.
+
+### Report: Step 17h live cycle, apply and readback passed, 2026-11-22 15:05:38 -05:00
+
+#### Harry action needed
+
+Step 1 (optional, no change): in M-Files Admin open `ZZ_SPIKE_WF_Required`, state `ZZ_SPIKE_Signed`, and look at its preconditions; two conditions on `ZZ_SPIKE_EffectiveDate` and `ZZ_SPIKE_ExpirationDate` ("is not empty") are expected.
+Step 2: in an interactive PowerShell 7 console, roll back (type testVault when asked):
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId f2de0bbe-6061-495d-b603-d16ef466b7ae -Rollback
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback f2de0bbe-6061-495d-b603-d16ef466b7ae -Apply -ApprovalFile ".\local\approvals\f2de0bbe-6061-495d-b603-d16ef466b7ae.rollback.json"
+```
+
+Then say "done"; Claude reads the terminal.
+
+#### Changes made
+
+None to files except this report.
+
+Apply by Harry (read by Claude from Harry's terminal panel, on Harry's request): plan `f2de0bbe`, ok true; properties `ZZ_SPIKE_EffectiveDate` 1202 and `ZZ_SPIKE_ExpirationDate` 1203; workflow 121; states `ZZ_SPIKE_Draft` 149 and `ZZ_SPIKE_Signed` 150; transition 39; readback 6 `match`; counts after: properties 98, workflows 1, metadata version 623; no automatic workflow items.
+
+Claude, read only:
+
+| # | Check | Result |
+|---|---|---|
+| 1 | `bridge-apply.ps1 -Readback f2de0bbe...` | PASS, 6 `match`. For state 150 this read `Preconditions` from the server: property conditions on, two conditions, properties 1202 and 1203, expression type 1, operator 14, data type 5 (Date). |
+| 2 | Discovery `local\discovery\53ae7423-34d9-473f-bd50-d200ee7cfb10` | value lists 11, object types 7, property definitions 98, classes 7, workflows 1, user groups 2, named ACLs 4, unavailable reads 0, unresolved links 0, nodes 133, links 201 |
+
+#### Reflection results
+
+Confirmed live (configuration, not enforcement): a new `StateConditions` with `PropertyConditions = true` and a `SearchConditions` of two `IsNotMissing` conditions with `TypedValue.SetValueToNULL(5)`, assigned to `IStateAdmin.Preconditions` before the state is added, is accepted by `UpdateWorkflowAdmin` and read back unchanged; the server keeps the null value's data type as Date (5) and both conditions together.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Admin view (optional Step 1). Enforcement on an object. Rollback and post-rollback state.
+
+#### Needs approval
+
+The console rollback approval above.
+
+### Report: Step 17h live cycle complete, baseline restored, 2026-11-22 15:07:12 -05:00
+
+#### Harry action needed
+
+Step 1: confirm the maturity level for state preconditions (level 4 proposed).
+
+#### Changes made
+
+- `docs\stepsTodemo.md`: required-fields tracker row (line 333) records the passed live cycle, level 4 proposed; new row in the proven scope register (plan `f2de0bbe`).
+- This report.
+
+Rollback by Harry (read by Claude from Harry's terminal panel): plan `f2de0bbe`, ok true; workflow 121 removed with its 3 children (stillFound 0), then properties 1203 and 1202 removed; countsCheck match, delta none; properties 96, workflows 0, metadata version 626.
+
+Claude, read only:
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Readback `f2de0bbe` | PASS: 6 items `not present after rollback` |
+| 2 | Discovery `local\discovery\4218d8ce-eee7-4a82-99c9-e85e1826061c` | value lists 11, object types 7, property definitions 96, classes 7, workflows 0, user groups 2, named ACLs 4, unavailable reads 0, unresolved links 0, nodes 127, links 196 |
+| 3 | Compared with the start (`fd751855`) | Identical on every count; metadata version 617 to 626 (excluded by rule) |
+
+Step 17h summary: plan `f2de0bbe` (6 creates), dry run, apply with `-OpenPreconditionGuard`, readback 6 `match` including two `IsNotMissing` Date preconditions on `ZZ_SPIKE_Signed`, discovery, rollback, readback absent, discovery at baseline.
+
+#### Reflection results
+
+None new.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Admin view of the preconditions; enforcement on an object.
+
+#### Needs approval
+
+Level confirmation (Step 1).
+
+### Report: State preconditions level 4 confirmed, 2026-11-22 15:07:48 -05:00
+
+#### Harry action needed
+
+NONE. Next on the ACME path (suggested order): parallel review (1.3.5), then date trigger and expiry (1.3.8), views, automatic values, named ACLs.
+
+#### Changes made
+
+`docs\stepsTodemo.md`: required-fields tracker row records level 4 for the configuration (Harry confirmed 2026-11-22, plan `f2de0bbe`); proven scope register row marked level 4. Enforcement on an object stays open. This report.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+None. Commit remains Harry's call.
+
+### Report: Step 17i-0, 2026-11-22 15:09:53 -05:00
+
+# Step 17i-0: Design review and D52 draft for parallel review (ACME 1.3.5)
+
+#### Harry action needed
+
+Step 1: answer D1 to D6 below (each has a recommended answer). D3 is the real choice: automatic "reject returns to draft" cannot be set through the API.
+Step 2: approve, change or decline the draft D52 text, and say whether Claude may add it to `docs\PRD.md`.
+
+No vault command is requested. Offline, docs only.
+
+#### Changes made
+
+This report only. Read: `docs\ACME-REQUIREMENTS.md` 1.3.5; `docs\ACME-GAP-ANALYSIS.md` (Employee-to-user mapping); `blueprints\acme-demo-1.0.json`; the schema and checker (transition `condition.trigger`); `scripts\create-workflow-from-spec.ps1:59-67` (legacy trigger notes). No script, schema, blueprint, test or PRD change. No vault connection. Scope register read first.
+
+**Requirement (1.3.5), read.** The Contract Owner sends the draft to one or several reviewers. The Solution sends a task to each reviewer automatically; reviewers work in parallel. When all reviewers have completed their review, the Service Agreement moves automatically to internal signing. If any reviewer rejects it, it returns automatically to draft. For NDAs, one or several employees review the terms.
+
+**Bridge support (read in the code, Confirmed).**
+
+| Member | Status |
+|---|---|
+| Transition `condition.trigger` (`allAssignmentsCompleted`, `assignmentRejected`) | In the schema; checker accepts it as a condition on an automatic transition; apply refuses it (no criteria scope covers triggers). Legacy script maps them to `TriggerMode` 6 and 7. |
+| State assignment action | Absent from schema, planner and apply. |
+| `Reviewers` property in the Acme blueprint | `MultiSelectLookup` to the `Employee` object type, not to users. |
+
+#### Reflection results
+
+Confirmed by offline reflection of `IngestionPropertiesMfiles\Interop.MFilesAPI.dll` (new members only):
+
+| Interface or enum | Members |
+|---|---|
+| `IActionCreateAssignment` | `AssignedToUsers`, `MonitoredByUsers: UserOrUserGroupIDs` RW; `AssignedTo`, `MonitoredBy: UserOrUserGroupIDExs` RW; `Title`, `Description: String` RW; `Deadline: Boolean` RW; `DeadlineInDays: Int32` RW; `Clone()`. No member for the assignment class, the assignment type (task or approval), or "all or any assignee". `ActionCreateAssignmentClass` has a public constructor. |
+| `IStateAdmin` (earlier list) | `ActionCreateSeparateAssignment: Boolean`, `ActionCreateSeparateAssignmentDefinition: ActionCreateAssignment`, `ActionAssignToUser`, `ActionAssignToUserDefinition`, `ActionDefinitions` |
+| `IActionDefinition` | `ActionType: MFActionType` RO (`Unknown=0`, `CreateAssignment=1`); `ActionCreateSeparateAssignment` RW |
+| `MFAssignmentType` | `Task=0`, `Approval=1` |
+| `IAssignmentClassInfo` | `AssignmentType` RO; `TaskAssignmentClassInfo`, `ApprovalAssignmentClassInfo` RW |
+| `ITaskAssignmentClassInfo` / `IApprovalAssignmentClassInfo` | `AnyAssigneeCompletes` / `AnyAssigneeApproves: Boolean` RW; signature settings |
+| Where the class info sits | `IObjectClassAdmin.AdditionalClassInfo: AdditionalClassInfo` RO (holds `AssignmentClassInfo`) |
+| `MFAutoStateTransitionMode` (earlier) | `MFASTModeAssignmentComplete=6`, `MFASTModeAssignmentRejected=7` |
+
+**What this means.**
+- "Task to each reviewer" and "all done moves on" are representable: a state action "create separate assignment" plus an automatic transition with trigger mode 6. Whether mode 6 waits for all assignees depends on the assignment class (`AnyAssigneeCompletes`), which the action cannot choose; the default class's value is Not verified.
+- "Any reviewer rejects returns to draft" needs an approval-type assignment and trigger mode 7. The action has no member to choose an approval class, so the bridge cannot configure automatic rejection through this API. Fails closed; not guessed.
+- "Each reviewer" from the per-object Reviewers list needs assignees from metadata. `Reviewers` points to Employee objects, not users; the Employee-to-user mapping is open (gap analysis 1.3.3). A fixed group of reviewers is the only route now, as a labelled deviation.
+
+**Design.**
+- Blueprint (proposal): `states[].actions` entry `{ "type": "createAssignment", "title", "description"?, "assignees": [group names] }`, fixed groups only, reuse-only; transitions keep the existing `condition.trigger` vocabulary, `allAssignmentsCompleted` only in this extension.
+- Smallest fixture: groups plan reused (`ZZ_SPIKE_Permission_Readers` as stand-in reviewers); workflow `ZZ_SPIKE_WF_Review` with `ZZ_SPIKE_Draft`, `ZZ_SPIKE_InReview`, `ZZ_SPIKE_Reviewed`; manual `ZZ_SPIKE_SendForReview` (Draft to InReview); assignment action on `ZZ_SPIKE_InReview` assigned to `ZZ_SPIKE_Permission_Readers`; automatic `ZZ_SPIKE_AllReviewed` (InReview to Reviewed, trigger mode 6); manual `ZZ_SPIKE_ReturnToDraft` (InReview to Draft) as the reject path.
+- Readback: the action (enabled, title, assignees by group ID) and the transition mode 6; plus a read-only observation of the default assignment class's `AnyAssigneeCompletes`.
+- Not provable without objects: that each reviewer receives a task, that completion by all moves the object, timing. Needs a test object and a non-admin reviewer; its own D52 decision.
+
+**Draft D52 extension (report only, not added to the PRD).**
+
+"Narrow extension approved by Harry, <date>: demo Step 17i may run offline implementation and fake-adapter testing, and a later human-run testVault cycle, of a workflow state 'create separate assignment' action with fixed-group assignees and an automatic transition triggered by assignment completion, for one ZZ_SPIKE_ spike blueprint. Scope: (a) an optional `states[].actions` entry of type `createAssignment` (`title`, optional `description`, `assignees` as fixed group names resolved by name, reuse-only) in the blueprint, schema and checker, and the existing `transitions[].condition.trigger` value `allAssignmentsCompleted` only; (b) plan, apply, journal, readback and rollback for the owned workflow of that blueprint, behind a new closed scope guard opened by an explicit switch, writing only `IStateAdmin.ActionCreateSeparateAssignment` and `ActionCreateSeparateAssignmentDefinition` (`Title`, `Description`, `AssignedTo`) and `IStateTransition.TriggerMode` (`MFASTModeAssignmentComplete`), each member checked by reflection first; (c) readback of the action and assignees from the server (collections by direct assignment, Step 17e-fix pattern) and of the trigger mode, and a read-only observation of the default assignment class's `AnyAssigneeCompletes`. The groups are the two `ZZ_SPIKE_Permission_` groups, reused after the proven groups-only plan creates them. No approval-type assignment, no rejection trigger, no property-based assignee, no deadline, no monitors, no object or assignment creation, no change to any assignment class, user, login or membership. Runtime behaviour on objects needs its own decision. Same name and GUID check, dry-run default, console approval with typed testVault, and journal as the rest of D52. This extension changes no other phase gate; checker 22 of 22 and planner 20 of 20 stay byte-identical to wp0-run-2; the existing guards are not changed."
+
+#### Blockers
+
+- Automatic rejection (1.3.5 "any reject returns to draft") is not configurable through the reflected API. See D3.
+- Assignees from the per-object Reviewers list depend on the open Employee-to-user mapping.
+
+#### Not verified
+
+Default assignment class behaviour (all or any assignee); server acceptance of the action and of mode 6 (the legacy notes say modes 2 and 3 are refused on 26.10 and mode 6 needs the state's assignment action); task delivery; Admin display.
+
+#### Needs approval
+
+| # | Decision | Recommended answer |
+|---|---|---|
+| D1 | Assignees: a fixed reviewers group now (labelled deviation), or wait for the Employee-to-user mapping to assign from the Reviewers property? | Fixed group now; property-based later. |
+| D2 | "All reviewers done": automatic transition on assignment completion (mode 6), with the default class's all-or-any setting read and reported? | Yes. |
+| D3 | Rejection: (a) manual "Return to draft" transition as a labelled deviation; (b) Harry sets an approval class on the action by hand in Admin after the bridge build (manual step, not bridge-managed); (c) stop and investigate other routes first. | (a) for the demo. (b) only if the demo must show automatic rejection, as a documented manual step. |
+| D4 | Fixture as described (three states, one assignment action, one automatic and two manual transitions, reused spike group)? | Yes. |
+| D5 | Task and completion test on objects now or later? | Later, by its own D52 decision (can be combined with the routing and required-date object tests). |
+| D6 | Approve the D52 text above, and may Claude add it to the PRD? | Approve as written; Claude adds it on Harry's word. |
+
+### Report: Step 17i-0 decision D3 recorded, 2026-11-22 15:15:20 -05:00
+
+#### Harry action needed
+
+Step 1: answer D1, D2, D4, D5 and D6 of the Step 17i-0 report (recommended answers there), including approval of the D52 text.
+
+#### Changes made
+
+Harry's decision D3 (2026-11-22, chat: "Manual return (a)"): rejection in parallel review is a manual "Return to draft" transition, labelled as a deviation from ACME 1.3.5 ("If any of the reviewers reject the Services Agreement, it shall automatically return to draft state"). No approval-type assignment, no rejection trigger, no manual Admin step. This report only.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+D1, D2, D4, D5, D6 of Step 17i-0.
+
+### Report: Step 17i-0 decisions recorded, D52 added, 2026-11-22 15:16:27 -05:00
+
+#### Harry action needed
+
+Step 1: start Step 17i (offline build) with the prompt below when you choose.
+
+#### Changes made
+
+- Harry approved D1, D2, D4, D5 and D6 of the Step 17i-0 report as recommended (2026-11-22, chat: "Approve the rest"); D3 was decided earlier (manual return to draft). Fixed reviewers group now; automatic move on assignment completion (mode 6) with the default class's all-or-any setting read and reported; fixture as designed; object tests later; D52 text approved.
+- `docs\PRD.md`: the Step 17i narrow extension appended to the D52 row, text as drafted plus one sentence recording D3 (rejection is a manual transition back to draft, labelled deviation). File stays ASCII (0 non-ASCII bytes).
+- Harry asked to keep the ACME requirement in mind. Mapping of ACME 1.3.5 to the design, kept in the build prompt below:
+
+| ACME 1.3.5 says | Design | Status |
+|---|---|---|
+| The Contract Owner sends the draft for review | Manual transition Draft to In review | Matches |
+| A task to each reviewer, automatically | State action "create separate assignment" on In review | Matches for a fixed reviewers group; per-contract Reviewers list is a labelled deviation until the Employee-to-user mapping exists |
+| Reviewers work in parallel | One assignment to several assignees | Matches in configuration; parallel behaviour on objects Not verified |
+| All reviewers done moves on automatically to internal signing | Automatic transition on assignment completion (mode 6) into the next state (in Acme: the EUR 50,000 routing state) | Matches if the default assignment class waits for all assignees (read and reported in the build) |
+| Any reviewer rejects returns automatically to draft | Manual "Return to draft" transition | Labelled deviation (D3); the API cannot select an approval assignment |
+| NDA: one or several employees review | Same pattern on the NDA workflow | Acme build |
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Everything in the build.
+
+#### Needs approval
+
+None now.
+
+Prompt for Step 17i (offline build):
+
+```
+Read the proven scope register in docs/stepsTodemo.md first. Do not repeat any proven scope or test.
+
+Step 17i: parallel review, state "create separate assignment" action and automatic transition on assignment completion (offline build), PRD D52 Step 17i extension (2026-11-22).
+
+ACME requirement (1.3.5), keep it in view: tasks to each reviewer automatically, reviewers in parallel, all done moves on automatically to internal signing, any reject returns to draft. Approved design: fixed reviewers group (deviation until the Employee-to-user mapping), automatic move on assignment completion, manual Return to draft (deviation D3). Name every deviation in the report.
+
+Entry condition: the extension is in docs/PRD.md (it is). Do not run any command or MCP tool that connects to a vault. Do not edit docs/PRD.md or docs/ARCHITECTURE.md. Do not set any approval.design value to true.
+
+Tasks:
+1. State the step before any write.
+2. Reflection first: only members not yet listed in Step 17i-0 (for example ActionCreateAssignmentClass construction, UserOrUserGroupIDExs and UserOrUserGroupIDEx for a group, reading the default assignment class AdditionalClassInfo). Label Confirmed or Not verified.
+3. Schema and checker: states[].actions entry { type: "createAssignment", title, description?, assignees: [group] }, groups declared reuse-only; transitions condition.trigger "allAssignmentsCompleted" allowed on an automatic transition only in a blueprint with such an action, and only out of the state that has it. Keep notification, setPermissions and the 17g criteria rules unchanged.
+4. Planner: assignees resolved to group vault IDs like Step 17f; the trigger carried in the transition plan item; only on items the plan creates.
+5. Apply: behind a new closed switch, on newly created ZZ_SPIKE_ items only: ActionCreateSeparateAssignment = true and its definition (Title, Description, AssignedTo with the group IDs); TriggerMode 6 on the automatic transition. Do not change the existing guards. Journal both.
+6. Readback: action enabled, title, assignee group IDs (collections by direct assignment), transition mode 6; a read-only observation of the default assignment class AnyAssigneeCompletes (report the value; do not change it). Rollback unchanged.
+7. Write blueprints/spikes/state-assignment.json: workflow ZZ_SPIKE_WF_Review with ZZ_SPIKE_Draft, ZZ_SPIKE_InReview, ZZ_SPIKE_Reviewed; manual ZZ_SPIKE_SendForReview; assignment action on ZZ_SPIKE_InReview to ZZ_SPIKE_Permission_Readers (stand-in reviewers); automatic ZZ_SPIKE_AllReviewed (trigger allAssignmentsCompleted); manual ZZ_SPIKE_ReturnToDraft; groups reuse; approval.design false.
+8. Tests: fakes that behave like the live COM objects. Cover checker and scope refusals, absent, null, empty and one-item collections, create, journal, readback match and mismatches, closed switch, rollback.
+9. Run scripts/check-ascii.ps1 after every .ps1 edit, the new tests, the 17d, 17d2, 17e-prep2, 17e-fix, 17f, 17g, 17h, 18b, entry-transition and workflow-alias tests, and run-gate.ps1 -Package d58-step15a (checker 22/22, planner 20/20 identical to wp0-run-2).
+10. Write the approval package in docs/PROGRESS.md: groups plan, then the review plan; rollback review, then groups; plan IDs as placeholders. Include the ACME 1.3.5 mapping table with each deviation.
+
+Report in docs/PROGRESS.md under "### Report: Step 17i, <date and time>" (clock time). Chat reply one line. Then stop.
+```
+
+### Report: Step 17i, 2026-11-22 15:34:10 -05:00
+
+# Step 17i: Parallel review, assignment action and automatic transition on completion (offline build), PRD D52 Step 17i extension
+
+#### Harry action needed
+
+Step 1: approve the design of `blueprints\spikes\state-assignment.json` (reply "Approve design"). Claude then sets `approval.design` true.
+Step 2: confirm M-Files Admin is online for the live cycle. Commands are in "Needs approval".
+
+No command is needed now.
+
+| # | Check | Result |
+|---|---|---|
+| 1 | ASCII check after every `.ps1` edit; parse check of the three bridge scripts | PASS; 0 parse errors |
+| 2 | New test `test-step17i-assignment.ps1` | PASS, 70 checks |
+| 3 | Regression: entry transition, 18b, 17d, 17d2, 17e-prep2, 17e-fix, 17f, workflow aliases, 17g, 17h | PASS (59, 58, 14, 50, 24, 73, 66 checks where counted) |
+| 4 | Gate `run-gate.ps1 -Package d58-step15a` (run `d58-step15a-gate-19`) | PASS: checker 22 of 22, planner 20 of 20 identical to `wp0-run-2`; package tests passed |
+
+**ACME 1.3.5 mapping (Harry: keep the ACME requirement in mind).**
+
+| ACME 1.3.5 says | What Step 17i builds | Status |
+|---|---|---|
+| Contract Owner sends the draft for review | Manual `ZZ_SPIKE_SendForReview` (Draft to In review) | Matches |
+| A task to each reviewer, automatically | "Create separate assignment" action on In review, assigned to a group | Matches for a fixed group. Deviation: not the per-contract Reviewers list (Employee-to-user mapping open) |
+| Reviewers in parallel | One assignment with all group members | Configuration only; behaviour on objects Not verified |
+| All done moves on automatically to internal signing | Automatic `ZZ_SPIKE_AllReviewed`, trigger mode 6 (assignment completed) | Matches if the default assignment class waits for all assignees; readback reports `AnyAssigneeCompletes` |
+| Any reject returns automatically to draft | Manual `ZZ_SPIKE_ReturnToDraft` | Deviation (D3): the API cannot select an approval assignment |
+| NDA reviewed by one or several employees | Same pattern | Acme build |
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `schema\blueprint-1.0.schema.json` | New `createAssignmentAction` (`type` = `createAssignment`, `title`, optional `description`, `assignees` array of names), added to the state `actions` choices. |
+| `scripts\bridge-check.ps1` | `createAssignment` action: only the four fields, a title, at least one assignee, no duplicates, each assignee group declared reuse-only. An automatic transition with `condition.trigger` must use `allAssignmentsCompleted` alone, out of a state with a `createAssignment` action (`E_UNSUPPORTED` otherwise). Notification and set-permissions rules unchanged. |
+| `scripts\bridge-plan.ps1` | New `Add-WorkflowAssignmentPlans` (after `Add-WorkflowSetPermissionsPlans`): state item carries `createAssignment { title, description, assignees [{ group, vaultId }] }` (groups resolved from the skip items, like Step 17f); transition item carries `trigger { name, triggerMode 6 }`; only on items the plan creates. The notification planner now ignores `createAssignment` actions as it ignores `setPermissions`. |
+| `scripts\bridge-apply.ps1` | New switch `-OpenAssignmentGuard` (only with `-PlanId`). New `Test-AssignmentPlanScope` (one `ZZ_SPIKE_` workflow created with 3 states and 3 transitions; one state with one `createAssignment` action to spike groups planned with the same IDs and title; one automatic transition out of that state with `allAssignmentsCompleted` planned as mode 6; two manual transitions; no permissions, properties or classes; exactly 9 plan items) and `Assert-AssignmentApplyGuard` (`E_ASSIGNMENT_GUARD_CLOSED`). New `Get-ResolvedStateAssignment`, `Set-WorkflowStateAssignment` (after the state exists, its own workflow update: `ActionCreateAssignmentClass` with `Title`, `Description`, `AssignedTo` built from `UserOrUserGroupIDExClass.SetUserGroup`; `ActionCreateSeparateAssignment = true`), `Test-StateAssignmentReadback` (enabled flag, title, assignees by type 2 and group ID, collections by direct assignment; read-only observation of class -100 `AnyAssigneeCompletes`). `Invoke-Create` writes `TriggerMode = 6` only with the switch, the accepted scope and the planned trigger; the 17g criteria path no longer treats a trigger condition as a criterion. Journal: `createAssignment` on the state, `trigger` on the transition. Readback expects mode 6 for a journaled trigger. `Test-WorkflowScope` allows the trigger condition only inside the exact scope. Rollback unchanged. |
+| `blueprints\spikes\state-assignment.json` | New fixture: `ZZ_SPIKE_WF_Review` with `ZZ_SPIKE_Draft`, `ZZ_SPIKE_InReview` (assignment "ZZ_SPIKE Review the contract" to `ZZ_SPIKE_Permission_Readers`), `ZZ_SPIKE_Reviewed`; manual `ZZ_SPIKE_SendForReview`, automatic `ZZ_SPIKE_AllReviewed` (`allAssignmentsCompleted`), manual `ZZ_SPIKE_ReturnToDraft`; both spike groups reuse. `approval.design` false. |
+| `scripts\spikes\test-step17i-assignment.ps1` | New offline test, 70 checks: schema and checker (fixture accepted; 9 refusals including the rejection trigger and a trigger out of a state without the action; five proven spike blueprints still accepted); planner (group 106 resolved; mode 6 carried; notification planner ignores the action; unresolved and reused refused); scope (exact plan in scope; seven other scopes do not claim it; 21 refusals including null and empty collections); resolver and writer guards; apply refused without the switch; dry run; apply with readback match on all 7 items; stored action and trigger; journal; class observation; 7 readback mismatches and restore; blueprint and journal trigger mismatch; rollback; post-rollback absence; switch refused outside `-PlanId`. |
+| `scripts\spikes\test-step17d-permissions.ps1`, `scripts\spikes\test-workflow-aliases.ps1` | Import lists extended with the new scope functions. No assertion changed. |
+| `scripts\spikes\baselines\d58-step15a-gate-19\` | New gate run output (untracked). |
+
+No vault or server connection. No PRD change in this step.
+
+#### Reflection results
+
+Confirmed by offline reflection: `ActionCreateAssignmentClass`, `UserOrUserGroupIDExClass` and `UserOrUserGroupIDExsClass` have public parameterless constructors; `MFBuiltInObjectClassGenericAssignment = -100`; `IVaultClassOperations.GetObjectClassAdmin(Int32): ObjectClassAdmin`. Other members as listed in Step 17i-0 and Step 17c (`IUserOrUserGroupIDEx.SetUserGroup(Int32)`, `UserOrGroupType`, `UserOrGroupID`; `IUserOrUserGroupIDExs.Add(Int32, UserOrUserGroupIDEx)`).
+
+#### Blockers
+
+None for the build.
+
+#### Not verified
+
+Server acceptance of the action through `AssignedTo` and of mode 6; whether the server fills `AssignedToUsers` from `AssignedTo`; the default class's `AnyAssigneeCompletes` value (read live); whether the class read is allowed (it is wrapped and only recorded); tasks on objects.
+
+#### Needs approval
+
+1. Design approval of `blueprints\spikes\state-assignment.json`.
+2. Live cycle (after design approval; M-Files Admin confirmed online before each vault-connected command). Order: groups plan, review plan; rollback review, then groups.
+
+Groups (proven shape):
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath '.\blueprints\spikes\state-permissions-groups.json'
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{GROUP_PLAN_ID}}
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId {{GROUP_PLAN_ID}} -Apply -OpenGroupGuard -ApprovalFile ".\local\approvals\{{GROUP_PLAN_ID}}.apply.json"
+```
+
+Review (Claude plans and dry-runs; Harry approves and applies):
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath '.\blueprints\spikes\state-assignment.json'
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId {{REVIEW_PLAN_ID}}
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{REVIEW_PLAN_ID}}
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId {{REVIEW_PLAN_ID}} -Apply -OpenAssignmentGuard -ApprovalFile ".\local\approvals\{{REVIEW_PLAN_ID}}.apply.json"
+```
+Expected: create 7 with 2 group skips; readback 7 `match`; observation with `anyAssigneeCompletes`.
+
+Claude, read only: readback and discovery. Harry may open `ZZ_SPIKE_InReview` in Admin (Actions) and `ZZ_SPIKE_AllReviewed` (Trigger).
+
+Rollback (Harry), review first, then groups:
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{REVIEW_PLAN_ID}} -Rollback
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback {{REVIEW_PLAN_ID}} -Apply -ApprovalFile ".\local\approvals\{{REVIEW_PLAN_ID}}.rollback.json"
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{GROUP_PLAN_ID}} -Rollback
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback {{GROUP_PLAN_ID}} -Apply -OpenGroupGuard -ApprovalFile ".\local\approvals\{{GROUP_PLAN_ID}}.rollback.json"
+```
+Then Claude: readback of both plans (all absent) and discovery equal to `4218d8ce` (property definitions 96, workflows 0, user groups 2).
+
+### Report: Step 17i design approval recorded, 2026-11-22 15:35:18 -05:00
+
+#### Harry action needed
+
+Step 1: confirm M-Files Admin is online. Claude then plans and dry-runs the groups plan; Harry approves and applies it with `-OpenGroupGuard` in the console.
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `blueprints\spikes\state-assignment.json` | `approval` set to design true, approvedBy Harry, date 2026-11-22, on Harry's chat approval ("Approve design"). Nothing else changed. |
+
+`bridge-check.ps1` on the fixture: ok, 0 errors, no warnings. `test-step17i-assignment.ps1`: 70 passed. No `.ps1` changed; gate not rerun.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Any live behaviour.
+
+#### Needs approval
+
+The console approvals of the live cycle.
+
+### Report: Step 17i live cycle, groups plan ready, 2026-11-22 15:36:04 -05:00
+
+#### Harry action needed
+
+Step 1: in an interactive PowerShell 7 console, approve and apply the groups plan (type testVault when asked), then say "done":
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId 45b2380d-ed50-45c5-86bf-5e4142149d5a
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId 45b2380d-ed50-45c5-86bf-5e4142149d5a -Apply -OpenGroupGuard -ApprovalFile ".\local\approvals\45b2380d-ed50-45c5-86bf-5e4142149d5a.apply.json"
+```
+
+#### Changes made
+
+None to files except this report. Read only, after Harry confirmed M-Files Admin online: groups plan `45b2380d-ed50-45c5-86bf-5e4142149d5a`, ok true, create 2, conflict 0; dry run two "would create", `W_DRY_RUN` only; counts before: properties 96, workflows 0, metadata version 626.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Apply and everything after.
+
+#### Needs approval
+
+The console approval above.
+
+### Report: Step 17i live cycle, groups applied, review plan ready, 2026-11-22 15:37:31 -05:00
+
+#### Harry action needed
+
+Step 1: in an interactive PowerShell 7 console, approve and apply the review plan (type testVault when asked), then say "done":
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId 2d657335-7bfa-481b-942a-4822cd97c72a
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId 2d657335-7bfa-481b-942a-4822cd97c72a -Apply -OpenAssignmentGuard -ApprovalFile ".\local\approvals\2d657335-7bfa-481b-942a-4822cd97c72a.apply.json"
+```
+
+#### Changes made
+
+None to files except this report.
+
+Groups apply by Harry (read by Claude from Harry's terminal panel): plan `45b2380d`, ok true; `ZZ_SPIKE_Permission_Readers` 112, `ZZ_SPIKE_Permission_Editors` 113; readback two `match`.
+
+Claude, read only: review plan `2d657335-7bfa-481b-942a-4822cd97c72a`, ok true, create 7, conflict 0; `ZZ_SPIKE_InReview` carries the assignment "ZZ_SPIKE Review the contract" to group 112; `ZZ_SPIKE_AllReviewed` carries trigger mode 6; groups skip with 112 and 113. Dry run: seven "would create", `W_DRY_RUN` only; counts before: properties 96, workflows 0, metadata version 626.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Review apply and everything after.
+
+#### Needs approval
+
+The console approval above.
+
+### Report: Step 17i live cycle, review applied and read back, 2026-11-22 15:40:48 -05:00
+
+#### Harry action needed
+
+Step 1 (optional, no change): in M-Files Admin open `ZZ_SPIKE_WF_Review`: state `ZZ_SPIKE_InReview`, Actions, "Create separate assignment" to `ZZ_SPIKE_Permission_Readers`; transition `ZZ_SPIKE_AllReviewed`, trigger on assignment completion.
+Step 2: in an interactive PowerShell 7 console, roll back the review plan, then the groups (type testVault at each approval), then say "done":
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId 2d657335-7bfa-481b-942a-4822cd97c72a -Rollback
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback 2d657335-7bfa-481b-942a-4822cd97c72a -Apply -ApprovalFile ".\local\approvals\2d657335-7bfa-481b-942a-4822cd97c72a.rollback.json"
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId 45b2380d-ed50-45c5-86bf-5e4142149d5a -Rollback
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback 45b2380d-ed50-45c5-86bf-5e4142149d5a -Apply -OpenGroupGuard -ApprovalFile ".\local\approvals\45b2380d-ed50-45c5-86bf-5e4142149d5a.rollback.json"
+```
+
+#### Changes made
+
+None to files except this report.
+
+Review apply by Harry (read by Claude from Harry's terminal panel; the first "done" found the review not yet run, the second found it complete): plan `2d657335`, ok true; workflow 122; states `ZZ_SPIKE_Draft` 151, `ZZ_SPIKE_InReview` 152, `ZZ_SPIKE_Reviewed` 153; transitions 40, 41, 42; readback 7 `match`; counts after: workflows 1, metadata version 634; no automatic workflow items.
+
+Claude, read only:
+
+| # | Check | Result |
+|---|---|---|
+| 1 | `bridge-apply.ps1 -Readback 2d657335...` | PASS, 7 `match`. State 152: `ActionCreateSeparateAssignment` on, title "ZZ_SPIKE Review the contract", one assignee of type group with ID 112 (read from `AssignedTo`). Transition 41: mode 6. Transitions 40 and 42: mode 0. |
+| 2 | Default assignment class (-100), read only | `assignmentType` 0 (task), `anyAssigneeCompletes` false: completion waits for all assignees. Not changed. |
+| 3 | Discovery `local\discovery\e107a568-4f8e-44a0-9644-4a9aa17fdacd` | value lists 11, object types 7, property definitions 96, classes 7, workflows 1, user groups 4, named ACLs 4, unavailable reads 0, unresolved links 0, nodes 136, links 208 |
+
+**ACME 1.3.5 result (configuration level).**
+
+| ACME 1.3.5 says | Live result |
+|---|---|
+| A task to each reviewer, automatically | Assignment action stored, to the reviewers group (fixed-group deviation) |
+| All reviewers done moves on automatically | Mode 6 stored; the default assignment class waits for all assignees (`anyAssigneeCompletes` false), so "all" holds by configuration |
+| Any reject returns to draft automatically | Manual return transition stored (deviation D3) |
+
+#### Reflection results
+
+Confirmed live (configuration, not behaviour): `ActionCreateAssignmentClass` with `Title`, `Description` and `AssignedTo` (`UserOrUserGroupIDExsClass` holding one `UserOrUserGroupIDExClass.SetUserGroup(112)`), assigned to `IStateAdmin.ActionCreateSeparateAssignmentDefinition` with `ActionCreateSeparateAssignment = true` in a separate `UpdateWorkflowAdmin` after the state exists, is accepted and read back; `TriggerMode = 6` on a transition out of that state is accepted (the 26.10 refusal of the older modes 2 and 3 does not apply to 6). `IObjectClassAdmin.AdditionalClassInfo.AssignmentClassInfo.TaskAssignmentClassInfo.AnyAssigneeCompletes` is readable for class -100.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Admin view (optional Step 1). Tasks on objects and the move after all reviewers complete. Rollback and post-rollback state.
+
+#### Needs approval
+
+The two console rollback approvals above.
+
+### Report: Step 17i live cycle complete, baseline restored, 2026-11-22 15:42:53 -05:00
+
+#### Harry action needed
+
+Step 1: confirm the maturity level for parallel review configuration (level 4 proposed).
+
+#### Changes made
+
+- `docs\stepsTodemo.md`: assignments and parallel review tracker row (line 330) records the passed live cycle, level 4 proposed, with both deviations; new row in the proven scope register.
+- This report.
+
+Rollbacks by Harry (read by Claude from Harry's terminal panel): review plan `2d657335`, ok true: workflow 122 removed with its 6 children (stillFound 0); countsCheck match, delta none; metadata version 635. Groups plan `45b2380d`, ok true: groups 113 and 112 removed; countsCheck match, delta none.
+
+Claude, read only:
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Readback `2d657335` | PASS: 7 items `not present after rollback` |
+| 2 | Readback `45b2380d` | PASS: 2 groups `not present after rollback` |
+| 3 | Discovery `local\discovery\020959d7-0a0f-487a-9a73-15c7ec61b4ac` | value lists 11, object types 7, property definitions 96, classes 7, workflows 0, user groups 2, named ACLs 4, unavailable reads 0, unresolved links 0, nodes 127, links 196 |
+| 4 | Compared with the start (`4218d8ce`) | Identical on every count; metadata version 626 to 635 (excluded by rule) |
+
+Step 17i summary: groups plan `45b2380d`, review plan `2d657335` (7 creates), apply with `-OpenAssignmentGuard`, readback 7 `match` (assignment action to group 112, mode 6), default assignment class waits for all assignees, discovery, rollback of both plans, readback absent, discovery at baseline.
+
+#### Reflection results
+
+None new.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Admin view; tasks on objects; the move after all reviewers complete.
+
+#### Needs approval
+
+Level confirmation (Step 1).
+
+### Report: Parallel review level 4 confirmed, 2026-11-22 15:43:47 -05:00
+
+#### Harry action needed
+
+NONE. Next on the ACME path (suggested order): date trigger and expiry (1.3.8), then views (1.3.10), automatic values and lookup filter (1.3.4, 1.3.3), named ACLs; then the Acme build of the proven pieces and one combined D52 decision for tests on objects.
+
+#### Changes made
+
+`docs\stepsTodemo.md`: parallel review tracker row records level 4 for the configuration (Harry confirmed 2026-11-22, plans `2d657335` and `45b2380d`); proven scope register row marked level 4. Deviations unchanged: fixed reviewers group, manual return to draft (D3). This report.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+None. Commit remains Harry's call.
+
+### Report: Step 17j-0, 2026-11-22 15:44:41 -05:00
+
+# Step 17j-0: Design review and D52 draft for expiry and renewal (ACME 1.3.8)
+
+#### Harry action needed
+
+Step 1: answer D1 to D6 below (each has a recommended answer).
+Step 2: approve, change or decline the draft D52 text, and say whether Claude may add it to `docs\PRD.md`.
+
+No vault command is requested. Offline, docs only.
+
+#### Changes made
+
+This report only. Read: `docs\ACME-REQUIREMENTS.md` 1.3.8; the Step 17c date-trigger design; `scripts\create-workflow-from-spec.ps1:255-268` (legacy `daysTo` construction); the checker (`condition.function = daysTo` in the schema). No code, schema, blueprint, test or PRD change. No vault connection. Scope register read first.
+
+**ACME 1.3.8 mapping.**
+
+| ACME 1.3.8 says | Mechanism | Status for the build |
+|---|---|---|
+| 30 days before the Expiration Date, mark "about to expire" | Automatic transition Signed to About to expire, criterion `daysTo(Expiration Date) <= 30` | New in this step (date function in the 17g criteria writer) |
+| Assign a renewal task to the Contract Owner | Assignment action on About to expire (Step 17i, proven) | Contract Owner is an Employee lookup: fixed group as labelled deviation until the Employee-to-user mapping |
+| Add editing rights for the Contract Owner | "Set permissions" action on About to expire (Step 17f, proven) | Same deviation (fixed group) |
+| After expiry, mark "expired" | Automatic transition About to expire to Expired, criterion `daysTo(Expiration Date) <= 0` | New in this step |
+| Notify the Contract Owner | Notification action on Expired (Step 15a, proven) | Same deviation (fixed recipient) |
+| Add editing rights for the Contract Owner (after expiry) | "Set permissions" action on Expired (Step 17f) | Same deviation |
+| Renewal creates a new agreement manually | Not automated | Matches (manual by design) |
+
+#### Reflection results
+
+Confirmed by offline reflection of `IngestionPropertiesMfiles\Interop.MFilesAPI.dll` (new members only): `DataFunctionCallClass` has a public constructor; `IDataFunctionCall.DataFunction: MFDataFunction` RO; methods `SetDataDaysTo()`, `SetDataDaysFrom()`, `SetDataNoOp()`; `MFDataFunction`: `NoOp=0` ... `DaysFrom=5`, `DaysTo=6`. Already confirmed earlier: `IExpression.SetPropertyValueExpression(Int32, MFParentChildBehavior, DataFunctionCall)`, `IExpression.DataPropertyValueDataFunction: MFDataFunction` RW (17g), `MFDatatypeInteger=2`, `MFDatatypeDate=5`.
+
+**Design.**
+- Criterion: the 17g builder with one change. The expression is set with `SetPropertyValueExpression(<date property>, 0, <DataFunctionCall with SetDataDaysTo>)` instead of `DataPropertyValuePropertyDef`, and the value is an Integer (`TypedValue.SetValue(2, n)`). Legacy construction (reference) matches.
+- Blueprint: the existing `condition { property, function: "daysTo", operator, value }`; property declared as Date; value an integer; operators `<=` (and the six as in 17g).
+- Readback: expression type 1, property ID, `DataPropertyValueDataFunction` = 6 (days to), operator, data type 2, value.
+- Late objects: an object already past the date satisfies both criteria; with two transitions (Signed to About to expire, then About to expire to Expired) it should pass through About to expire and then Expired on later evaluations (17c: evaluation about every 60 minutes and on change). Not verified; it means a late contract briefly shows "about to expire" and its renewal task.
+- Smallest fixture: one `ZZ_SPIKE_ExpirationDate` Date property created; workflow `ZZ_SPIKE_WF_Expiry` with `ZZ_SPIKE_Signed`, `ZZ_SPIKE_AboutToExpire`, `ZZ_SPIKE_Expired`; automatic `ZZ_SPIKE_ToAboutToExpire` (`daysTo <= 30`) and `ZZ_SPIKE_ToExpired` (`daysTo <= 0`). No actions (each action type is proven on its own; the Acme build combines them). No groups.
+- Not provable without objects: firing at the right day, timing, late objects.
+
+**Draft D52 extension (report only, not added to the PRD).**
+
+"Narrow extension approved by Harry, <date>: demo Step 17j may run offline implementation and fake-adapter testing, and a later human-run testVault cycle, of automatic workflow transitions with one date criterion using the days-to function, for one ZZ_SPIKE_ spike blueprint. Scope: (a) the existing `transitions[].condition` fields `property`, `function` (`daysTo` only), `operator` and `value`, with checker rules that the property is declared once as Date and the value is an integer; (b) plan, apply, journal, readback and rollback for the owned workflow of that blueprint, behind a new closed scope guard opened by an explicit switch, writing only `IStateTransition.TriggerMode` (`MFASTModeCriteriaFulfilled`) and `IStateTransition.TriggerCriteria` (one `SearchCondition` whose `Expression` is set by `SetPropertyValueExpression` with a `DataFunctionCall` set by `SetDataDaysTo`, an `MFConditionType`, and an Integer `TypedValue`), each member checked by reflection first; the Step 17g criteria path stays unchanged for plain property criteria; (c) readback that reads the mode and criterion back from the server and compares property, data function, operator, data type and value. The blueprint holds one ZZ_SPIKE_ Date property created by the plan and one ZZ_SPIKE_ workflow with three states and two automatic transitions; rollback removes the workflow, then the property. No state action, group, permission, object or document creation, no timing test, no user, login or membership change. Firing on objects needs its own decision. Same name and GUID check, dry-run default, console approval with typed testVault, and journal as the rest of D52. This extension changes no other phase gate; checker 22 of 22 and planner 20 of 20 stay byte-identical to wp0-run-2; the existing guards are not changed."
+
+#### Blockers
+
+None for this design step.
+
+#### Not verified
+
+Server acceptance of the days-to expression and its readback shape; behaviour for an empty date, a past date, and evaluation timing.
+
+#### Needs approval
+
+| # | Decision | Recommended answer |
+|---|---|---|
+| D1 | Two transitions in sequence (Signed to About to expire at `<= 30`, About to expire to Expired at `<= 0`), no direct Signed to Expired? | Yes; a late contract passes through About to expire (Not verified). |
+| D2 | Threshold "30 days before" as `daysTo <= 30` (inclusive)? | Yes. |
+| D3 | Fixture without actions (task, edit rights, notification are each proven; combined in the Acme build)? | Yes. |
+| D4 | Contract Owner task, edit rights and notification use a fixed group or recipient until the Employee-to-user mapping (labelled deviation)? | Yes, same as parallel review. |
+| D5 | Firing and timing test on objects now or later? | Later, in the one combined object-test decision. |
+| D6 | Approve the D52 text above, and may Claude add it to the PRD? | Approve as written; Claude adds it on Harry's word. |
+
+### Report: Step 17j-0 decisions recorded, D52 added, 2026-11-22 15:46:29 -05:00
+
+#### Harry action needed
+
+Step 1: start Step 17j (offline build) with the prompt below when you choose.
+
+#### Changes made
+
+- Harry approved D1 to D6 of the Step 17j-0 report as recommended (2026-11-22, chat: "Approve all"): two automatic transitions in sequence (`daysTo <= 30`, then `daysTo <= 0`); inclusive 30-day threshold; fixture without actions; fixed group or recipient for the Contract Owner until the Employee-to-user mapping (labelled deviation); firing on objects later in one combined object-test decision; D52 text approved.
+- `docs\PRD.md`: the Step 17j narrow extension appended to the D52 row, text as drafted, dated 2026-11-22. File stays ASCII (0 non-ASCII bytes).
+- This report. No code change.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Everything in the build.
+
+#### Needs approval
+
+None now.
+
+Prompt for Step 17j (offline build):
+
+```
+Read the proven scope register in docs/stepsTodemo.md first. Do not repeat any proven scope or test.
+
+Step 17j: automatic transitions on a days-to date criterion (offline build), PRD D52 Step 17j extension (2026-11-22).
+
+ACME requirement (1.3.8), keep it in view: 30 days before the Expiration Date mark "about to expire"; after expiry mark "expired". Task, edit rights and notification for the Contract Owner use the proven 17i, 17f and 15a actions in the Acme build, with a fixed group or recipient as labelled deviation. Name every deviation in the report.
+
+Entry condition: the extension is in docs/PRD.md (it is). Do not run any command or MCP tool that connects to a vault. Do not edit docs/PRD.md or docs/ARCHITECTURE.md. Do not set any approval.design value to true.
+
+Tasks:
+1. State the step before any write.
+2. Reflection first: only members not yet listed in Steps 17c, 17g and 17j-0. Label Confirmed or Not verified.
+3. Checker: a condition with function daysTo on an automatic transition requires a property declared once as Date, an operator of the six, and an integer value. Keep the 17g plain-criterion and 17i trigger rules unchanged.
+4. Planner: carry { property, function: daysTo, dataFunction 6, operator, conditionType, dataType: Integer, value } in the transition plan item; only on a transition the plan creates.
+5. Apply: behind a new closed switch, on newly created ZZ_SPIKE_ transitions only: TriggerMode 4 and TriggerCriteria with SetPropertyValueExpression(<property>, 0, DataFunctionCall.SetDataDaysTo()), ConditionType, TypedValue.SetValue(2, value). Do not change the 17g path or any other guard. Journal the criterion with the property ID.
+6. Readback: mode 4; one condition; expression type 1; property ID; DataPropertyValueDataFunction 6; operator; data type 2; value. Rollback unchanged (workflow, then property).
+7. Write blueprints/spikes/transition-expiry.json: ZZ_SPIKE_ExpirationDate (Date, create, alias ZZ_SPIKE.ExpirationDate); workflow ZZ_SPIKE_WF_Expiry with ZZ_SPIKE_Signed, ZZ_SPIKE_AboutToExpire, ZZ_SPIKE_Expired; automatic ZZ_SPIKE_ToAboutToExpire (daysTo <= 30) and ZZ_SPIKE_ToExpired (daysTo <= 0); no actions, no groups; approval.design false.
+8. Tests: fakes that behave like the live COM objects. Cover checker and scope refusals, absent, null, empty and one-item collections, create, journal, readback match and mismatches (function, operator, value, data type, property), closed switch, rollback order.
+9. Run scripts/check-ascii.ps1 after every .ps1 edit, the new tests, the 17d, 17d2, 17e-prep2, 17e-fix, 17f, 17g, 17h, 17i, 18b, entry-transition and workflow-alias tests, and run-gate.ps1 -Package d58-step15a (checker 22/22, planner 20/20 identical to wp0-run-2).
+10. Write the approval package in docs/PROGRESS.md (one plan; plan ID as a placeholder) with the ACME 1.3.8 mapping and each deviation.
+
+Report in docs/PROGRESS.md under "### Report: Step 17j, <date and time>" (clock time). Chat reply one line. Then stop.
+```
+
+### Report: Step 17j, 2026-11-22 15:58:56 -05:00
+
+# Step 17j: Automatic transitions on a days-to date criterion (offline build), PRD D52 Step 17j extension
+
+#### Harry action needed
+
+Step 1: approve the design of `blueprints\spikes\transition-expiry.json` (reply "Approve design"). Claude then sets `approval.design` true.
+Step 2: confirm M-Files Admin is online for the live cycle (one plan, no groups). Commands are in "Needs approval".
+
+No command is needed now.
+
+| # | Check | Result |
+|---|---|---|
+| 1 | ASCII check after every `.ps1` edit; parse check of the three bridge scripts | PASS; 0 parse errors |
+| 2 | New test `test-step17j-date-criteria.ps1` | PASS, 64 checks |
+| 3 | Regression: entry transition, 18b, 17d, 17d2, 17e-prep2, 17e-fix, 17f, workflow aliases, 17g, 17h, 17i | PASS (59, 58, 14, 50, 24, 73, 66, 70 checks where counted) |
+| 4 | Gate `run-gate.ps1 -Package d58-step15a` (run `d58-step15a-gate-20`) | PASS: checker 22 of 22, planner 20 of 20 identical to `wp0-run-2` |
+
+**Harry's note on the trigger (2026-11-22, chat).** Harry pointed out that the trigger can be done with the transition's own properties, or in the extreme with VBScript. Step 17j uses the transition's own trigger properties: `TriggerMode` 4 (criteria fulfilled) and `TriggerCriteria` with a days-to condition. No script. VBScript (`TriggerMode` 5 with `TriggerAllowedByVBScript`) stays the fallback only if the server refuses the days-to criterion; it is not built and would need its own decision.
+
+**ACME 1.3.8 mapping.**
+
+| ACME 1.3.8 says | What 17j builds | Status |
+|---|---|---|
+| 30 days before the Expiration Date, mark "about to expire" | Automatic `ZZ_SPIKE_ToAboutToExpire`, `daysTo(ZZ_SPIKE_ExpirationDate) <= 30` | Built (configuration) |
+| After expiry, mark "expired" | Automatic `ZZ_SPIKE_ToExpired`, `daysTo(...) <= 0` | Built (configuration) |
+| Renewal task to the Contract Owner | Not in this fixture; Acme build adds the 17i assignment action | Deviation: fixed group until the Employee-to-user mapping |
+| Editing rights for the Contract Owner (both milestones) | Not in this fixture; Acme build adds the 17f "Set permissions" action | Same deviation |
+| Notify the Contract Owner after expiry | Not in this fixture; Acme build adds the 15a notification | Same deviation (fixed recipient) |
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `scripts\bridge-check.ps1` | New `Get-DateCriterionError`: a condition with `function` on an automatic transition must use `daysTo`, have only `property`, `function`, `operator`, `value`, a property declared once as Date, one of the six operators and an integer value (`E_UNSUPPORTED`, `E_MISSING_DEPENDENCY`, `E_SCHEMA`). 17g and 17i rules unchanged. |
+| `scripts\bridge-plan.ps1` | New `Add-WorkflowDateCriteriaPlans` (after `Add-WorkflowCriteriaPlans`): transition item carries `condition { property, function daysTo, dataFunction 6, operator, conditionType, dataType Integer, value }`; only on a transition the plan creates. The 17g planner keeps skipping function conditions. |
+| `scripts\bridge-apply.ps1` | New switch `-OpenDateCriteriaGuard` (only with `-PlanId`). New `Test-DateCriteriaPlanScope` (one `ZZ_SPIKE_` Date property created; one `ZZ_SPIKE_` workflow created with 3 plain states and exactly 2 automatic transitions with a days-to criterion on that property, planned equal to the blueprint; no groups, permissions, actions or classes; exactly 7 plan items), `Assert-DateCriteriaApplyGuard` (`E_DATE_CRITERIA_GUARD_CLOSED`, before any connection) and `New-DateTransitionCriteria` (`DataFunctionCall.SetDataDaysTo()`, `Expression.SetPropertyValueExpression(<property>, 0, <call>)`, `ConditionType`, `TypedValue.SetValue(2, int)`). `Invoke-Create` writes the date criterion only with its own switch, scope, planned criterion and resolved property; the 17g switch does not open it. The journal adds `function` and `dataFunction`. `Test-TransitionCriteriaReadback` also compares `DataPropertyValueDataFunction` when the journal carries it; blueprint and journal compare the function. `Test-WorkflowScope` allows the condition only inside the exact scope. Rollback unchanged. |
+| `blueprints\spikes\transition-expiry.json` | New fixture: `ZZ_SPIKE_ExpirationDate` (Date, create); `ZZ_SPIKE_WF_Expiry` with `ZZ_SPIKE_Signed`, `ZZ_SPIKE_AboutToExpire`, `ZZ_SPIKE_Expired`; automatic `ZZ_SPIKE_ToAboutToExpire` (`<= 30`) and `ZZ_SPIKE_ToExpired` (`<= 0`). `approval.design` false. |
+| `scripts\spikes\test-step17j-date-criteria.ps1` | New offline test, 64 checks: schema and checker (fixture accepted; 7 refusals; five proven blueprints still accepted); planner (carried, 17g planner ignores it, reuse refused, non-Date refused); scope (in scope; six other scopes do not claim it; 18 refusals including null and empty collections); guards (including "the 17g switch does not open the date writer"); builder; apply refused without the switch; dry run; apply with readback match on all 7 items; stored criteria; journal; 7 readback mismatches and restore; blueprint and journal mismatch; rollback order; post-rollback absence; switch refused outside `-PlanId`. |
+| `scripts\spikes\test-step17d-permissions.ps1`, `scripts\spikes\test-workflow-aliases.ps1` | Import lists extended with the new scope functions. No assertion changed. |
+| `scripts\spikes\baselines\d58-step15a-gate-20\` | New gate run output (untracked). |
+
+No vault or server connection. No PRD change in this step.
+
+#### Reflection results
+
+None beyond Step 17j-0 (`DataFunctionCallClass`, `SetDataDaysTo`, `MFDataFunctionDaysTo = 6`) and the earlier 17g list.
+
+#### Blockers
+
+None for the build.
+
+#### Not verified
+
+Server acceptance of the days-to expression and the stored shape of `DataPropertyValueDataFunction`; firing on objects, timing, late or empty dates.
+
+#### Needs approval
+
+1. Design approval of `blueprints\spikes\transition-expiry.json`.
+2. Live cycle (after design approval; M-Files Admin confirmed online before each vault-connected command). One plan, no groups.
+
+Claude, read only:
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath '.\blueprints\spikes\transition-expiry.json'
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId {{EXP_PLAN_ID}}
+```
+Harry, console:
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{EXP_PLAN_ID}}
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId {{EXP_PLAN_ID}} -Apply -OpenDateCriteriaGuard -ApprovalFile ".\local\approvals\{{EXP_PLAN_ID}}.apply.json"
+```
+Expected: create 7; readback 7 `match`. Then Claude: readback and discovery. Rollback (Harry):
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{EXP_PLAN_ID}} -Rollback
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback {{EXP_PLAN_ID}} -Apply -ApprovalFile ".\local\approvals\{{EXP_PLAN_ID}}.rollback.json"
+```
+Then Claude: readback (all absent) and discovery equal to `020959d7` (property definitions 96, workflows 0, user groups 2).
+
+### Report: Step 17j design approval recorded, 2026-11-22 16:00:24 -05:00
+
+#### Harry action needed
+
+Step 1: confirm M-Files Admin is online. Claude then plans and dry-runs `transition-expiry.json`; Harry approves and applies it with `-OpenDateCriteriaGuard` in the console.
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `blueprints\spikes\transition-expiry.json` | `approval` set to design true, approvedBy Harry, date 2026-11-22, on Harry's chat approval ("Approve design"). Nothing else changed. |
+
+`bridge-check.ps1` on the fixture: ok, 0 errors, no warnings. `test-step17j-date-criteria.ps1`: 64 passed. No `.ps1` changed; gate not rerun.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Any live behaviour.
+
+#### Needs approval
+
+The console approvals of the live cycle.
+
+### Report: Step 17j live cycle, plan and dry run passed, 2026-11-22 16:01:26 -05:00
+
+#### Harry action needed
+
+Step 1: in an interactive PowerShell 7 console, approve and apply (type testVault when asked), then say "done":
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId b7108c43-a87d-46d0-a7c2-9e0147fbb664
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId b7108c43-a87d-46d0-a7c2-9e0147fbb664 -Apply -OpenDateCriteriaGuard -ApprovalFile ".\local\approvals\b7108c43-a87d-46d0-a7c2-9e0147fbb664.apply.json"
+```
+
+#### Changes made
+
+None to files except this report. Read only, after Harry confirmed M-Files Admin online: plan `b7108c43-a87d-46d0-a7c2-9e0147fbb664`, ok true, create 7, conflict 0; `ZZ_SPIKE_ToAboutToExpire` planned `daysTo(ZZ_SPIKE_ExpirationDate) <= 30` (data function 6, condition type 6, Integer 30); `ZZ_SPIKE_ToExpired` planned `<= 0`. Dry run: seven "would create", `W_DRY_RUN` only; counts before: properties 96, workflows 0, metadata version 635.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Apply and everything after.
+
+#### Needs approval
+
+The console approval above.
+
+### Report: Step 17j live cycle, apply and readback passed, 2026-11-22 16:03:40 -05:00
+
+#### Harry action needed
+
+Step 1 (optional, no change): in M-Files Admin open `ZZ_SPIKE_WF_Expiry`; the two dashed lines should show "days to `ZZ_SPIKE_ExpirationDate`" less than or equal to 30 and to 0.
+Step 2: in an interactive PowerShell 7 console, roll back (type testVault when asked), then say "done":
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId b7108c43-a87d-46d0-a7c2-9e0147fbb664 -Rollback
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback b7108c43-a87d-46d0-a7c2-9e0147fbb664 -Apply -ApprovalFile ".\local\approvals\b7108c43-a87d-46d0-a7c2-9e0147fbb664.rollback.json"
+```
+
+#### Changes made
+
+None to files except this report.
+
+Apply by Harry (read by Claude from Harry's terminal panel; the first "done" found an empty prompt and no approval file, the second found the apply complete): plan `b7108c43`, ok true; property `ZZ_SPIKE_ExpirationDate` 1204; workflow 123; states 154, 155, 156; transitions `ZZ_SPIKE_ToAboutToExpire` 43 and `ZZ_SPIKE_ToExpired` 44; readback 7 `match`; counts after: properties 97, workflows 1, metadata version 642; no automatic workflow items.
+
+Claude, read only:
+
+| # | Check | Result |
+|---|---|---|
+| 1 | `bridge-apply.ps1 -Readback b7108c43...` | PASS, 7 `match`. For 43 and 44 this read `TriggerMode` 4 and one condition each: expression type 1, property 1204, data function 6 (days to), operator 6 (`<=`), data type 2 (Integer), values 30 and 0. |
+| 2 | Discovery `local\discovery\36f24b30-9aad-49b6-b73e-c55c5f40287c` | value lists 11, object types 7, property definitions 97, classes 7, workflows 1, user groups 2, named ACLs 4, unavailable reads 0, unresolved links 0, nodes 134, links 205 |
+
+#### Reflection results
+
+Confirmed live (configuration, not firing): a `SearchCondition` built with `DataFunctionCall.SetDataDaysTo()` and `Expression.SetPropertyValueExpression(1204, 0, <call>)`, `ConditionType` 6 and `TypedValue.SetValue(2, int)`, set as `TriggerCriteria` with `TriggerMode` 4, is accepted by `UpdateWorkflowAdmin` and read back unchanged, including `DataPropertyValueDataFunction` 6. The VBScript fallback is not needed.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Admin view (optional Step 1); firing on objects, timing, late or empty dates. Rollback and post-rollback state.
+
+#### Needs approval
+
+The console rollback approval above.
+
+### Report: Step 17j live cycle complete, baseline restored, 2026-11-22 16:06:10 -05:00
+
+#### Harry action needed
+
+Step 1: confirm the maturity level for the expiry trigger configuration (level 4 proposed).
+
+#### Changes made
+
+- `docs\stepsTodemo.md`: expiry tracker row (line 331) records the passed live cycle, level 4 proposed for the expiry trigger (named ACL use stays 0); new row in the proven scope register (plan `b7108c43`).
+- This report.
+
+Rollback by Harry (read by Claude from Harry's terminal panel; the first "done" found no rollback yet, the second found it complete): plan `b7108c43`, journal `rolledBack`; workflow 123 removed with its 5 children (stillFound 0), then property 1204; countsCheck match, delta none.
+
+Claude, read only:
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Readback `b7108c43` | PASS: 7 items `not present after rollback` |
+| 2 | Discovery `local\discovery\dd0a0e8a-98fb-4096-bdff-84d94dc72ad9` | value lists 11, object types 7, property definitions 96, classes 7, workflows 0, user groups 2, named ACLs 4, unavailable reads 0, unresolved links 0, nodes 127, links 196 |
+| 3 | Compared with the start (`020959d7`) | Identical on every count; metadata version excluded by rule |
+
+Step 17j summary: plan `b7108c43` (7 creates), dry run, apply with `-OpenDateCriteriaGuard`, readback 7 `match` including two days-to criteria (`<= 30`, `<= 0`, data function 6), discovery, rollback, readback absent, discovery at baseline. Trigger done with the transition's own properties (Harry's note); no VBScript.
+
+#### Reflection results
+
+None new.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Admin view; firing on objects, timing, late or empty dates.
+
+#### Needs approval
+
+Level confirmation (Step 1).
+
+### Report: Expiry trigger level 4 confirmed, 2026-11-22 16:06:39 -05:00
+
+#### Harry action needed
+
+NONE. Remaining ACME items (suggested order): views (1.3.10), automatic values and Contract Owner filter (1.3.4, 1.3.3), named ACLs (1.3.3); then the Acme build of the proven pieces and one combined D52 decision for tests on objects. Commit of Steps 17h to 17j is Harry's call.
+
+#### Changes made
+
+`docs\stepsTodemo.md`: expiry tracker row records level 4 for the expiry trigger configuration (Harry confirmed 2026-11-22, plan `b7108c43`); proven scope register row marked level 4. This report.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+None.

@@ -1221,6 +1221,73 @@ function Add-WorkflowCriteriaPlans($Blueprint, $Decisions) {
     }
 }
 
+# Step 17j (PRD D52): an automatic transition with one days-to date criterion. The plan item carries the
+# property, the function (daysTo, data function 6), the operator, its condition type and the Integer value.
+# Only a transition created by this plan may carry it.
+function Add-WorkflowDateCriteriaPlans($Blueprint, $Decisions) {
+    $conditionTypes = @{ '=' = 1; '!=' = 2; '>' = 3; '<' = 4; '>=' = 5; '<=' = 6 }
+    foreach ($workflow in @($Blueprint.workflows)) {
+        foreach ($transition in @($workflow.transitions)) {
+            if ($transition -isnot [System.Collections.IDictionary] -or $transition.condition -isnot [System.Collections.IDictionary] -or
+                -not $transition.condition.Contains('function') -or -not ($transition.Contains('automatic') -and $transition.automatic -eq $true)) { continue }
+            $condition = $transition.condition
+            $key = "$($workflow.name)/$($transition.name)"
+            $decision = @($Decisions | Where-Object { $_.item.kind -ceq 'transition' -and $_.item.key -ceq $key })
+            if ($decision.Count -ne 1 -or $decision[0].item.action -cne 'create') {
+                Add-Error 'E_UNSUPPORTED' 'A days-to criterion requires a transition created by this plan.' "transition.$key"
+                continue
+            }
+            $propertyName = Normalize-BridgeName ([string]$condition.property)
+            $declared = @(@($Blueprint.propertyDefs) | Where-Object {
+                $_ -is [System.Collections.IDictionary] -and (Test-BridgeNameEqual ([string]$_.name) $propertyName)
+            })
+            $operator = [string]$condition.operator
+            if ($declared.Count -ne 1 -or [string]$declared[0].dataType -cne 'Date' -or [string]$condition.function -cne 'daysTo' -or
+                -not $conditionTypes.ContainsKey($operator) -or -not ($condition.value -is [int] -or $condition.value -is [long])) {
+                Add-Error 'E_MISSING_DEPENDENCY' "Days-to criterion on '$propertyName' needs one declared Date property, a supported operator and an integer." "transition.$key.condition"
+                continue
+            }
+            $decision[0].item.condition = [ordered]@{
+                property = Normalize-BridgeName ([string]$declared[0].name); function = 'daysTo'; dataFunction = 6
+                operator = $operator; conditionType = [int]$conditionTypes[$operator]; dataType = 'Integer'; value = [long]$condition.value
+            }
+        }
+    }
+}
+
+# Step 17h (PRD D52): state preconditions "is not missing". The plan item carries each property name, the
+# condition type (14) and the data type; the property is a blueprint propertyDef resolved by name at apply time.
+# Only a state created by this plan may carry preconditions.
+function Add-WorkflowPreconditionPlans($Blueprint, $Decisions) {
+    foreach ($workflow in @($Blueprint.workflows)) {
+        foreach ($state in @($workflow.states)) {
+            if ($state -isnot [System.Collections.IDictionary] -or -not $state.Contains('preconditions')) { continue }
+            $key = "$($workflow.name)/$($state.name)"
+            $decisionsForChild = @($Decisions | Where-Object { $_.item.kind -ceq 'state' -and $_.item.key -ceq $key })
+            if ($decisionsForChild.Count -ne 1 -or $decisionsForChild[0].item.action -cne 'create') {
+                Add-Error 'E_UNSUPPORTED' 'Preconditions require a state created by this plan.' "state.$key"
+                continue
+            }
+            $planned = [System.Collections.Generic.List[object]]::new()
+            foreach ($precondition in @($state.preconditions)) {
+                $propertyName = Normalize-BridgeName ([string]$precondition.property)
+                $declared = @(@($Blueprint.propertyDefs) | Where-Object {
+                    $_ -is [System.Collections.IDictionary] -and (Test-BridgeNameEqual ([string]$_.name) $propertyName)
+                })
+                if ($declared.Count -ne 1 -or [string]$precondition.operator -cne 'isNotMissing') {
+                    Add-Error 'E_MISSING_DEPENDENCY' "Precondition property '$propertyName' is not one declared property, or the operator is unsupported." "state.$key.preconditions"
+                    continue
+                }
+                $planned.Add([ordered]@{
+                    property = Normalize-BridgeName ([string]$declared[0].name); operator = 'isNotMissing'
+                    conditionType = 14; dataType = [string]$declared[0].dataType
+                })
+            }
+            if ($planned.Count -eq @($state.preconditions).Count) { $decisionsForChild[0].item.preconditions = @($planned) }
+        }
+    }
+}
+
 # Step 17f (PRD D52): state "Set permissions" action with fixed groups, resolved like Step 17d permissions.
 function Add-WorkflowSetPermissionsPlans($Blueprint, $SecurityChanges, $Decisions) {
     foreach ($workflow in @($Blueprint.workflows)) {
@@ -1267,12 +1334,62 @@ function Add-WorkflowSetPermissionsPlans($Blueprint, $SecurityChanges, $Decision
     }
 }
 
+# Step 17i (PRD D52): a state "create separate assignment" action to fixed groups (resolved like Step 17f) and the
+# automatic transition on assignment completion (trigger mode 6). Only on items this plan creates.
+function Add-WorkflowAssignmentPlans($Blueprint, $SecurityChanges, $Decisions) {
+    foreach ($workflow in @($Blueprint.workflows)) {
+        foreach ($state in @($workflow.states)) {
+            if ($state -isnot [System.Collections.IDictionary] -or -not $state.Contains('actions')) { continue }
+            $actions = @($state.actions | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['type'] -ceq 'createAssignment' })
+            if ($actions.Count -eq 0) { continue }
+            $stateKey = "$($workflow.name)/$($state.name)"
+            $stateDecision = @($Decisions | Where-Object { $_.item.kind -ceq 'state' -and $_.item.key -ceq $stateKey })
+            if ($actions.Count -ne 1 -or $stateDecision.Count -ne 1 -or $stateDecision[0].item.action -cne 'create') {
+                Add-Error 'E_UNSUPPORTED' 'A create-assignment action requires one action on a state created by this plan.' "state.$stateKey"
+                continue
+            }
+            $planned = [System.Collections.Generic.List[object]]::new()
+            foreach ($assignee in @($actions[0].assignees)) {
+                $groupName = Normalize-BridgeName ([string]$assignee)
+                $groups = @()
+                if ($null -ne $SecurityChanges) {
+                    $groups = @($SecurityChanges.items | Where-Object {
+                        $_.kind -ceq 'userGroup' -and $_.action -ceq 'skip' -and (Test-BridgeNameEqual ([string]$_.name) $groupName)
+                    })
+                }
+                if ($groups.Count -ne 1 -or -not $groups[0].Contains('vaultId') -or [int]$groups[0].vaultId -le 0) {
+                    Add-Error 'E_MISSING_DEPENDENCY' "Assignee group '$groupName' did not resolve exactly once." "state.$stateKey.actions"
+                    continue
+                }
+                $planned.Add([ordered]@{ group = $groupName; vaultId = [int]$groups[0].vaultId })
+            }
+            if ($planned.Count -eq @($actions[0].assignees).Count) {
+                $description = if ($actions[0].Contains('description')) { [string]$actions[0].description } else { '' }
+                $stateDecision[0].item.createAssignment = [ordered]@{
+                    title = [string]$actions[0].title; description = $description; assignees = @($planned)
+                }
+            }
+        }
+        foreach ($transition in @($workflow.transitions)) {
+            if ($transition -isnot [System.Collections.IDictionary] -or $transition.condition -isnot [System.Collections.IDictionary] -or
+                -not $transition.condition.Contains('trigger')) { continue }
+            $key = "$($workflow.name)/$($transition.name)"
+            $decision = @($Decisions | Where-Object { $_.item.kind -ceq 'transition' -and $_.item.key -ceq $key })
+            if ($decision.Count -ne 1 -or $decision[0].item.action -cne 'create' -or [string]$transition.condition.trigger -cne 'allAssignmentsCompleted') {
+                Add-Error 'E_UNSUPPORTED' 'An assignment trigger requires allAssignmentsCompleted on a transition created by this plan.' "transition.$key"
+                continue
+            }
+            $decision[0].item.trigger = [ordered]@{ name = 'allAssignmentsCompleted'; triggerMode = 6 }
+        }
+    }
+}
+
 function Add-WorkflowNotificationPlans($Blueprint, $Inventory, $SecurityChanges, $PeopleByName, $Decisions) {
     foreach ($workflow in @($Blueprint.workflows)) {
         foreach ($state in @($workflow.states)) {
             if ($state -isnot [System.Collections.IDictionary] -or -not $state.Contains('actions')) { continue }
             # Step 17f: set-permissions actions are planned by Add-WorkflowSetPermissionsPlans.
-            $notificationActions = @($state.actions | Where-Object { -not ($_ -is [System.Collections.IDictionary] -and $_['type'] -ceq 'setPermissions') })
+            $notificationActions = @($state.actions | Where-Object { -not ($_ -is [System.Collections.IDictionary] -and $_['type'] -cin @('setPermissions', 'createAssignment')) })
             if ($notificationActions.Count -eq 0) { continue }
             $stateKey = "$($workflow.name)/$($state.name)"
             $stateDecision = @($Decisions | Where-Object {
@@ -1485,7 +1602,10 @@ try {
     }
     Add-WorkflowPermissionPlans $blueprint $securityChanges $decisions
     Add-WorkflowCriteriaPlans $blueprint $decisions
+    Add-WorkflowDateCriteriaPlans $blueprint $decisions
+    Add-WorkflowPreconditionPlans $blueprint $decisions
     Add-WorkflowSetPermissionsPlans $blueprint $securityChanges $decisions
+    Add-WorkflowAssignmentPlans $blueprint $securityChanges $decisions
     Add-WorkflowNotificationPlans $blueprint $inventory $securityChanges $peopleByName $decisions
     if (@($result.errors | Where-Object {
         $_.code -in @('E_NOTIFICATION_RECIPIENT', 'E_NOTIFICATION_RECIPIENT_NOT_FOUND', 'E_UNSUPPORTED', 'E_MISSING_DEPENDENCY')
