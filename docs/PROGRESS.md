@@ -21768,3 +21768,372 @@ Why the approve did not complete (no output available).
 #### Needs approval
 
 The console approval of plan `fb236413`.
+
+### Report: Step 17e groups cycle G, second apply report not found, 2026-11-21 20:25:55 -05:00
+
+#### Harry action needed
+
+Step 1: run the commands below in one console, so that a transcript is saved under `local\` (git-ignored) for Claude to read. Type `testVault` at each prompt. Then reply "done".
+
+#### Changes made
+
+None. Harry reported the approve and apply as done a second time; no output reached the chat. Read-only file check at 20:25: no journal `local\applied\fb236413-...json`, no approval file `local\approvals\fb236413*`; the only files under `local\` written in the last hour are Claude's two plan files (20:15 and 20:22). Confirmed. In this repository, plan `fb236413` has still not been approved or applied. A likely cause, not verified: the console runs against another copy of the repository.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+Groups cycle G not applied in this repository.
+
+#### Not verified
+
+Which folder Harry's console uses.
+
+#### Needs approval
+
+The console approval of plan `fb236413`.
+
+### Report: Step 17e groups cycle G, apply, readback and discovery, 2026-11-21 20:30:42 -05:00
+
+#### Harry action needed
+
+NONE now. The groups stay in place for the permissions cycle P. Do not roll back plan `fb236413` until P is rolled back. P still needs its D52 text (decision 2) and the design approval of `state-permissions.json` (decision 3).
+
+#### Changes made
+
+Live write on testVault by Harry, in the console: `bridge-approve.ps1` (typed `testVault`), then `bridge-apply.ps1 -Apply -OpenGroupGuard` for plan `fb236413-60e3-498b-81bd-178c941315f7`. The console transcript is `local\17e-G-console.txt` (git-ignored). It does not hold the scripts' own output, which runs in a child `pwsh` process; this likely also explains why no output reached the chat. The two earlier "applied" reports did not reach this repository; the third run, with the folder set explicitly, did.
+
+| Check | Result | Label |
+|---|---|---|
+| Approval | `local\approvals\fb236413-...apply.json` written 20:28:02; single-use marker `.used` present | Confirmed |
+| Journal `local\applied\fb236413-...json` | status `complete`, vault testVault; seq 1 `userGroup` `ZZ_SPIKE_Permission_Readers` vaultId 106, rollback true; seq 2 `userGroup` `ZZ_SPIKE_Permission_Editors` vaultId 107, rollback true | Confirmed |
+| Counts before and after apply (journal) | value lists 18, object types 7, properties 96, classes 7, workflows 0, metadata version 577; unchanged, as expected for groups | Confirmed |
+| Readback `bridge-apply.ps1 -Readback fb236413-...` (Claude, read-only) | ok; Readers 106 match; Editors 107 match (found once by name, name resolves to the journal ID, members empty); journal status complete | Confirmed |
+| Discovery `bridge-discover.ps1 -VaultName testVault` (Claude, read-only) | valueLists 11, objectTypes 7, classes 7, workflows 0, userGroups 5 (3 before G), namedACLs 4, unavailableReads 0, unresolvedLinks 0, nodes 130, links 196 | Confirmed |
+| M-Files Admin, testVault > User Groups (Harry, screenshot) | `ZZ_SPIKE_Permission_Editors` 107, `ZZ_SPIKE_Permission_Readers` 106, plus the existing `All internal and external users` 2, `All internal users` 1, `ZZ_SPIKE_Reviewers` 101 | Confirmed by Harry |
+
+Groups-only path maturity: level 3 (applied once, readback matched). Level 4 needs the rollback of `fb236413` and its post-rollback readback, after P.
+
+#### Reflection results
+
+None new.
+
+#### Blockers
+
+None for G. P waits for decisions 2 and 3.
+
+#### Not verified
+
+- Rollback of `fb236413` (planned after P).
+- The apply command's own console output (not captured).
+
+#### Needs approval
+
+1. D52 text for the 17e permissions cycle P (decision 2; proposed text in the Step 17e-prep report).
+2. Design approval of `blueprints\spikes\state-permissions.json` (decision 3).
+### Report: Step 17e D52 extension added, 2026-11-21 20:31:40 -05:00
+
+#### Harry action needed
+
+Step 1: decide the design approval of `blueprints\spikes\state-permissions.json` (decision 3). The P cycle cannot be applied while `approval.design` is false.
+
+#### Changes made
+
+On Harry's request ("Approve, add to PRD"), the proposed Step 17e narrow extension (decision 2, text from the Step 17e-prep report) was appended to the D52 row in `docs\PRD.md`, dated 2026-11-21. No other PRD text changed. No code, blueprint or vault change.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+The P cycle waits for decision 3.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+Decision 3: design approval of `state-permissions.json`.
+
+### Report: Step 17e permissions cycle P, design approval, plan and dry run, 2026-11-21 20:33:49 -05:00
+
+#### Harry action needed
+
+Step 1: in one PowerShell 7 console, run the commands below in order. Type `testVault` at each prompt. Then reply "done"; Claude reads the journal and transcript, and runs readback and discovery.
+
+```powershell
+Start-Transcript -Path "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess\local\17e-P-console.txt"
+Set-Location "C:\Users\50594893\OneDrive - Xerox\Documents\Xerox\MFilesBridgeAccess"
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId 382b3f8c-7bc2-4b36-951d-7dc33246d310
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId 382b3f8c-7bc2-4b36-951d-7dc33246d310 -Apply -OpenPermissionGuard -ApprovalFile ".\local\approvals\382b3f8c-7bc2-4b36-951d-7dc33246d310.apply.json"
+Stop-Transcript
+```
+
+Optional, after apply: in M-Files Admin, open workflow `ZZ_SPIKE_WF_Permissions` and look at the permissions of state `ZZ_SPIKE_Ready` and transition `ZZ_SPIKE_Move`.
+
+#### Changes made
+
+| Item | Result | Label |
+|---|---|---|
+| `blueprints\spikes\state-permissions.json` | `approval` set to design true, approvedBy Harry, date 2026-11-21, on Harry's chat approval ("Approve design", decision 3). Nothing else changed. | Confirmed |
+| `test-step17d-permissions.ps1`, `test-step17d2-lifecycle.ps1` (read the fixture) | 36 and 35 passed | Confirmed |
+| `bridge-check.ps1` on the fixture | ok | Confirmed |
+| `bridge-plan.ps1` (read-only; M-Files Admin online, confirmed by Harry this session) | Plan `382b3f8c-7bc2-4b36-951d-7dc33246d310`; summary create 4, reuse 0, implicit 0, conflict 0. Workflow `ZZ_SPIKE_WF_Permissions`, states `ZZ_SPIKE_Draft` and `ZZ_SPIKE_Ready`, transition `ZZ_SPIKE_Move`: create. Permissions: Draft, Readers read Allow; Ready, Editors read and edit Allow; Move, Editors read and edit Allow; delete and change-permissions NotSet. SECURITY CHANGES: Groups SKIP 2 (Readers 106, Editors 107), CREATE 0; memberships, logins and vault users 0. | Confirmed |
+| `bridge-apply.ps1 -PlanId 382b3f8c-...` dry run | ok; groups "skip: not written" (106, 107); 4 items "dry run: would create"; nothing written. Counts before: value lists 18, object types 7, properties 96, classes 7, workflows 0, metadata version 577 | Confirmed |
+
+The dry run reached the standard path, so `Test-PermissionPlanScope` accepted the real planner output (a non-matching permission plan falls to the closed user-group guard).
+
+#### Reflection results
+
+None new; the ACL members were reflected in Steps 17a and 17c.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Server acceptance and effective semantics of the state and transition ACLs; workflow removal with its ACLs on rollback.
+
+#### Needs approval
+
+The console approval of plan `382b3f8c` (Step 1).
+### Report: Step 17e permissions cycle P, apply done, readback failed, 2026-11-21 20:37:32 -05:00
+
+#### Harry action needed
+
+Step 1 (recommended, no command): in M-Files Admin, open workflow `ZZ_SPIKE_WF_Permissions` and report the permissions on state `ZZ_SPIKE_Draft`, state `ZZ_SPIKE_Ready` and transition `ZZ_SPIKE_Move` (principal and Read/Edit/Delete/Change permissions). This tells whether the server stored the ACLs.
+Step 2: choose route A or B under "Needs approval". Do not roll back anything until then.
+
+#### Changes made
+
+Live write on testVault by Harry, in the console (transcript `local\17e-P-console.txt`, git-ignored): `bridge-approve.ps1` then `bridge-apply.ps1 -Apply -OpenPermissionGuard` for plan `382b3f8c-7bc2-4b36-951d-7dc33246d310`. No code change by Claude.
+
+| Check | Result | Label |
+|---|---|---|
+| Approval | `local\approvals\382b3f8c-...apply.json` 20:35:01; single-use `.used` marker present | Confirmed |
+| Journal | status `complete`. seq 1 workflow `ZZ_SPIKE_WF_Permissions` 116; seq 2 state `ZZ_SPIKE_Draft` 137, Readers (106) read Allow, others NotSet; seq 3 state `ZZ_SPIKE_Ready` 138, Editors (107) read and edit Allow; seq 4 transition `ZZ_SPIKE_Move` 30, Editors (107) read and edit Allow; all rollback true. Observation: the workflow shell had 0 automatic states and 0 transitions | Confirmed |
+| Counts (journal) | before: workflows 0, metadata version 577; after: workflows 1, metadata version 581; others unchanged (18/7/96/7) | Confirmed |
+| Post-apply readback (in the apply run) | workflow not shown in transcript excerpt; state Draft, state Ready, transition Move: `mismatch`, "read failed: Error while invoking [PROPERTYGET, DISPID(0)]. Could not find member." (E_READBACK x3) | Confirmed (transcript) |
+| Standalone readback `-Readback 382b3f8c-...` (Claude, read-only) | ok false. Workflow 116 `match`. States 137, 138 and transition 30 `mismatch`, same message. Reproducible | Confirmed |
+| Discovery (Claude, read-only) | workflows 1, userGroups 5, valueLists 11, objectTypes 7, classes 7, namedACLs 4, unavailableReads 0, unresolvedLinks 0, nodes 134, links 201 | Confirmed |
+
+The apply itself completed: the server accepted the workflow, both states and the transition with their ACLs assigned (journal `complete`, metadata version +4). Whether the stored ACLs equal the plan is not known: the bridge could not read them back.
+
+#### Reflection results
+
+The failure is in the live ACL read, `Get-WorkflowPermissionSnapshot` (`scripts\bridge-apply.ps1`), called by `Test-WorkflowPermissionReadback`. It reads `$Acl.CustomComponent.AccessControlEntries`, then `GetKeys()`, enumerates the keys, and calls `At($key)` and the permission properties. "PROPERTYGET, DISPID(0) ... Could not find member" is a late-bound COM call to a default member that the returned object does not expose. Which call fails is not known. Not verified.
+
+Why the offline tests did not catch it: Step 17d2 used fake PowerShell ACL objects for the server-returned side (`GetKeys` and `At` as script methods) and detached COM objects only for the create side. The server-returned ACL objects were never exercised before this run. Confirmed (test code read).
+
+Rollback impact: `Invoke-RollbackPlan` and `Test-InUse` use `Get-WorkflowSnapshot`, which reads IDs, names, endpoints and notifications, not ACLs. The rollback of P should not hit this error. Confirmed by code read; not run.
+
+#### Blockers
+
+1. Permission readback cannot verify the stored ACLs. Step 17e cannot reach level 3 for permissions until it does.
+2. Proven-path note: the workflow, state and transition creation path (register row, plan `b9385b77`) worked as before; only the new ACL readback branch failed.
+
+#### Not verified
+
+- Which COM member fails, and whether the stored ACLs match the plan.
+- Effective permissions on objects (no object exists; out of scope for this cycle).
+- Rollback of P and of G.
+
+#### Needs approval
+
+Choose one:
+
+- **A (recommended).** Keep P in place. New offline step 17e-fix: a read-only diagnostic in `scripts\spikes\` that opens workflow `ZZ_SPIKE_WF_Permissions` by name, walks each ACL member by member, and reports which call fails and the types returned, with no write; then fix `Get-WorkflowPermissionSnapshot` offline with a test on the real returned shape; then rerun `-Readback 382b3f8c-...`. Needs a narrow D52 extension for the read-only diagnostic and the readback fix (precedent: Step 13b3). Cost: one offline step plus one read-only run; the live objects are what is diagnosed.
+- **B.** Roll back P now (then readback, discovery), fix the readback offline, and run a second P cycle later. Cost: one more full live cycle; the diagnosis must then use fresh objects.
+
+In both routes G (the two groups) stays until P is rolled back.
+### Report: Step 17e route A chosen, D52 text for Step 17e-fix, 2026-11-21 20:38:19 -05:00
+
+#### Harry action needed
+
+Step 1: approve, change or decline the D52 text below, and say whether Claude may add it to `docs\PRD.md`.
+Step 2: once it is in the PRD, start Step 17e-fix with the prompt below.
+
+#### Changes made
+
+Docs only (this report). Harry chose route A: keep plan `382b3f8c` (P) and plan `fb236413` (G) in place and diagnose the live ACLs. No code, blueprint or vault change.
+
+#### Reflection results
+
+None new.
+
+#### Blockers
+
+Step 17e-fix needs its D52 extension: the 17e extension covers the cycle's own readback, not a new diagnostic script or a change to `bridge-apply.ps1`.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+Proposed D52 extension text (not added to the PRD):
+
+"Narrow extension approved by Harry, <date>: demo Step 17e-fix may run offline implementation and testing of (a) a read-only diagnostic `scripts\spikes\diag-workflow-acl.ps1` that resolves testVault by name and then by its recorded GUID, resolves workflow `ZZ_SPIKE_WF_Permissions` by name, and reads the `StateACL` of each of its states and the `AccessControlList` of each of its transitions member by member, reporting for each call whether it succeeded, the returned type name, the entry count, the principal IDs and the permission values; it writes its output only under `local\discovery-diag\`, contains no user names or configuration values, and writes nothing to the vault or server; and (b) the correction of `Get-WorkflowPermissionSnapshot` in `scripts\bridge-apply.ps1` so that it reads the ACL shape the server returns, with an offline regression test on that shape. After Harry confirms M-Files Admin is online, the diagnostic and `bridge-apply.ps1 -Readback` for plan 382b3f8c may be run against testVault. No change to apply, journal format, rollback or any other path, and no vault write. This extension changes no other phase gate; checker 22 of 22 and planner 20 of 20 stay byte-identical to wp0-run-2."
+
+Prompt for Step 17e-fix (to run after approval):
+
+```
+Read the "Proven scope register: do not repeat" in docs/stepsTodemo.md first. Do not repeat any proven scope or test.
+
+Step 17e-fix: permission readback on server-returned ACLs
+
+Entry condition: the Step 17e-fix D52 extension is in docs/PRD.md. Plans 382b3f8c (P) and fb236413 (G) are applied and not rolled back.
+No vault write. No rollback. Do not edit docs/PRD.md or docs/ARCHITECTURE.md.
+
+Tasks:
+1. State the step before any write.
+2. Reflection first: check every member the diagnostic uses (StateAdmin.StateACL, StateTransition.AccessControlList, AccessControlList.CustomComponent, AccessControlListComponent.AccessControlEntries, AccessControlEntryContainer.GetKeys and At, AccessControlEntryKey members, AccessControlEntryData members) against Interop.MFilesAPI.dll. Label each Confirmed or Not verified.
+3. Write scripts/spikes/diag-workflow-acl.ps1 (read-only, name then GUID check, output only under local/discovery-diag/). Ask Harry to confirm M-Files Admin is online, then run it.
+4. From its output, name the failing member and the returned shape. Fix Get-WorkflowPermissionSnapshot only. Add an offline regression on that shape. Say which proven helper you touch and why.
+5. Run scripts/check-ascii.ps1 after every .ps1 edit, the new test, test-step17d-permissions.ps1, test-step17d2-lifecycle.ps1, test-step17e-prep2-groups.ps1, and run-gate.ps1 -Package d58-step15a (checker 22/22, planner 20/20 byte-identical to wp0-run-2).
+6. Run bridge-apply.ps1 -Readback 382b3f8c-7bc2-4b36-951d-7dc33246d310 (read-only) and report each item.
+
+Report with the Appendix D template and stop. Harry starts the next step.
+```
+### Report: Step 17e-fix D52 extension added, 2026-11-21 20:38:58 -05:00
+
+#### Harry action needed
+
+Step 1: start Step 17e-fix with the prompt in the report "Step 17e route A chosen, D52 text for Step 17e-fix".
+
+#### Changes made
+
+On Harry's request ("Approve, add to PRD"), the Step 17e-fix narrow extension was appended to the D52 row in `docs\PRD.md`, word for word as drafted, dated 2026-11-21. No other PRD text changed. No code, blueprint or vault change.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None. The Step 17e-fix entry condition is met; plans `382b3f8c` and `fb236413` remain applied.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+None for this record.
+
+### Report: Step 17e-fix, diagnostic run, stopped before the fix, 2026-11-21 20:45:39 -05:00
+
+Step 17e-fix: permission readback on server-returned ACLs. Entry condition met (D52 extension in the PRD; plans `382b3f8c` (P) and `fb236413` (G) applied, not rolled back). M-Files Admin online, confirmed by Harry before the diagnostic. No vault write, no rollback, no PRD edit.
+
+#### Harry action needed
+
+Step 1 (recommended, no command): in M-Files Admin, open workflow `ZZ_SPIKE_WF_Permissions`, state `ZZ_SPIKE_Draft` and state `ZZ_SPIKE_Ready`, and report what the state permissions page shows (principal and permissions), and the same for transition `ZZ_SPIKE_Move`.
+Step 2: decide items 1 and 2 under "Needs approval".
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `scripts\spikes\diag-workflow-acl.ps1` | New, read-only. Uses `Connect-BridgeVault` (name, then recorded GUID), resolves the workflow by name, reads each ACL by direct assignment and through the production `if`-expression pattern, walks every member, and calls the production `Get-WorkflowPermissionSnapshot` both ways, recording the failing line. Output only under `local\discovery-diag\`. |
+
+`check-ascii.ps1`: OK; the script parses. No bridge script changed, so the gate was not run. Output file: `local\discovery-diag\workflow-acl-20261121-204431.json` (git-ignored).
+
+#### Reflection results
+
+Checked in `Interop.MFilesAPI.dll` (Confirmed): `IStateAdmin.StateACL` (DISPID 17), `IStateTransition.AccessControlList` (3), `IAccessControlList.CustomComponent` (8), `Count` (2), `Item` (DISPID 0, default), `GetEnumerator` (-4), `AutomaticComponents`, `IsFullyAuthoritative`; `IAccessControlListComponent.AccessControlEntries`, `GetACEByUserOrGroupID`, `IsActive`, `HasNamedACLLink`, `HasPseudoUsers`, `HasCurrentUserBinding`; `IAccessControlEntryContainer.GetKeys`, `At`, `IsEmpty`; `IAccessControlEntryKeys.Count`, `Item` (DISPID 0), `GetEnumerator`; `IAccessControlEntryKey.UserOrGroupID`, `IsGroup`, `IsPseudoUser`; `IAccessControlEntryData` Read, Edit, Delete, ChangePermissions, AttachObjects permissions. `IStateAdmin` also has `ActionSetPermissions`, `ActionSetPermissionsDefinition` and `ActionSetPermissionsDetailedDefinition`.
+
+Diagnostic results (Confirmed, live read on testVault). MFPermission values: 0 Deny, 1 Allow, 2 NotSet.
+
+| Owner | ACL read directly | Stored entries | Planned |
+|---|---|---|---|
+| State `ZZ_SPIKE_Draft` 137 | ok; ACL Count 1, IsFullyAuthoritative false, AutomaticComponents 0; CustomComponent IsActive true, no named ACL, no pseudo-users | one key: group **1**, read 1, edit 1, delete 2, change 2, attach 2 | group 106: read Allow, others NotSet |
+| State `ZZ_SPIKE_Ready` 138 | same shape | one key: group **1**, read 1, edit 1, delete 2, change 2, attach 2 | group 107: read and edit Allow, others NotSet |
+| Transition `ZZ_SPIKE_Move` 30 | same shape | one key: group **107**, read 1, edit 1, delete 2, change 2, attach 2 | group 107: read and edit Allow, others NotSet (match) |
+
+Every member call succeeded on the directly read ACL. `GetACEByUserOrGroupID` returns "Not found" for a group with no entry (expected). The production `Get-WorkflowPermissionSnapshot` succeeds on the directly read ACL for all three owners and returns the entries above.
+
+Finding 1, readback defect (root cause Confirmed). At `scripts\bridge-apply.ps1:1812` in `Test-WorkflowReadback`, `$acl = if ($isState) { $objects[0].StateACL } else { $objects[0].AccessControlList }` sends the ACL out of an `if` expression as pipeline output. `AccessControlList` is enumerable (`GetEnumerator`, default `Item`), so PowerShell unrolls it and `$acl` becomes its single `AccessControlEntry` (COM type `{44b3029c-...}` instead of `{46db9d30-...}`). `Get-WorkflowPermissionSnapshot` then fails on that entry: in the bridge run with the COM "PROPERTYGET, DISPID(0) ... Could not find member" error, in the diagnostic with E_READBACK at line 1025. This is the same unrolling pattern as the Step 15a3 defect. `Get-WorkflowPermissionSnapshot` itself is correct; it never receives the ACL.
+
+Finding 2, state ACLs not stored as planned (Confirmed as observed; cause Not verified). The transition ACL was stored as planned. Both state ACLs hold group 1 (built-in `All internal users`) with read and edit Allow, which is not what the plan set. The create code is the same for both kinds (`New-WorkflowPermissionAcl` assigned before `UpdateWorkflowAdmin`, `bridge-apply.ps1:1311-1342`). The apply did not read the ACL back after the create, and the journal records the planned permissions, not the stored ones. Possible explanations, none verified: the server replaces a new state's `StateACL` with a default; `StateACL` has a different meaning (for example, who may move objects into the state) from the object permissions that ACME's "Signed then read-only" needs, which `IStateAdmin.ActionSetPermissions` and its definitions may serve.
+
+#### Blockers
+
+1. The readback fix belongs at the call site (`Test-WorkflowReadback`, line 1812), not in `Get-WorkflowPermissionSnapshot`, which the D52 text names. That is outside the approved wording, so the fix was not made.
+2. Finding 2 is an apply-path result; D52 forbids apply changes in this step.
+
+#### Not verified
+
+- Why the state ACLs differ, and what M-Files Admin shows for them.
+- The meaning of `StateACL` against object permissions on entering a state.
+- Effective permissions on objects (no object exists).
+- Rollback of P and G (unchanged; rollback does not read ACLs).
+
+#### Needs approval
+
+1. Readback fix location (recommended). Amend the Step 17e-fix extension so the correction may be made at the readback call site in `Test-WorkflowReadback` (read the ACL by direct assignment, so it is never unrolled), with an offline regression that feeds an enumerable ACL. Expected result after the fix: `-Readback 382b3f8c` reports the transition as match and both states as mismatch ("permission principal differs"). That is the true state of the vault. Cost: one statement and one test.
+2. State ACL meaning and persistence. A new step after item 1. First Harry's Admin check (Step 1 above), then a decision between: (a) an offline design review of `StateACL` against `ActionSetPermissions` for ACME's state-permission requirement, before any new live write; or (b) a narrow live spike that sets `StateACL` on an existing `ZZ_SPIKE_` state and reads it back. Recommended: (a) first.
+3. Plans P and G stay applied until items 1 and 2 are settled.
+### Report: Step 17e-fix, readback fixed, 2026-11-21 21:03:28 -05:00
+
+Step 17e-fix: permission readback on server-returned ACLs. D52 17e-fix extension amended by Harry ("Yes, amend D52") so the correction may be made at the readback call site in `Test-WorkflowReadback`. M-Files Admin online, confirmed by Harry this session. No vault write, no rollback. Plans `382b3f8c` (P) and `fb236413` (G) remain applied.
+
+#### Harry action needed
+
+Step 1 (no command): in M-Files Admin, open the properties of states `ZZ_SPIKE_Draft` and `ZZ_SPIKE_Ready` and of transition `ZZ_SPIKE_Move`, and report the permissions you see. The bridge now reads: both states group 1 (All internal users) with read and edit, the transition Editors (107) with read and edit.
+Step 2: decide item 1 under "Needs approval" (the state permission question).
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `docs\PRD.md` | D52 17e-fix text amended (dated 2026-11-21): the correction may be made at the readback call site in `Test-WorkflowReadback`, with an offline regression that feeds an enumerable ACL. |
+| `scripts\bridge-apply.ps1` (`Test-WorkflowReadback`, readback only) | Two statements. (1) Owner lookup: `$objects = @(if ($isState) { ... } else { ... })` instead of `$objects = if (...) { @(...) } ...`. (2) ACL read: `$acl` assigned inside each branch instead of from an `if` expression. |
+| `scripts\spikes\test-step17e-fix-readback.ps1` | New offline regression, 14 checks. Uses an enumerable fake ACL and C# fake owners with no usable default member, which the Step 17d2 fakes (`pscustomobject`) lacked. Covers: both unrolling patterns reproduced; state and transition match; the live principal difference; edit value differences; missing ACL; source check that neither `if`-expression assignment remains. It fails against HEAD (pre-fix) in a clean worktree. |
+
+Apply, journal format, rollback, checker and planner are unchanged.
+
+#### Reflection results
+
+Root cause (Confirmed, live and offline). Two unrolling defects at the same call site, the pattern of the Step 15a3 defect:
+
+1. Owner lookup. `$objects = if ($isState) { @($admin.States | Where-Object ...) } else { ... }` sends the one-element array out of an `if` expression, so `$objects` becomes the single `StateAdmin` or `StateTransition` COM object. `$objects.Count -ne 1` still passes (PowerShell's scalar count), and `$objects[0]` then calls the object's default member (DISPID 0), which these COM objects do not have: "Error while invoking [PROPERTYGET, DISPID(0)]. Could not find member." A read-only scratch call of `Test-WorkflowReadback` against the live objects located the throw at that statement (MissingMemberException). This was the live error.
+2. ACL read. `$acl = if ($isState) { ...StateACL } else { ...AccessControlList }` unrolls the enumerable ACL into its single `AccessControlEntry` (diagnostic `workflow-acl-20261121-204431.json`). Defect 1 hid it in the live run.
+
+The Step 17d2 lifecycle test missed both because its fake owners were `pscustomobject` (indexing returns the object itself) and its fake ACLs were not enumerable.
+
+#### Test results
+
+| Command | Result | Label |
+|---|---|---|
+| `check-ascii.ps1` after every `.ps1` edit | OK | Confirmed |
+| `test-step17e-fix-readback.ps1` | 14 passed; fails against pre-fix HEAD | Confirmed |
+| `test-step17d-permissions.ps1`, `test-step17d2-lifecycle.ps1`, `test-step17e-prep2-groups.ps1`, `test-d58-step13b3.ps1` | all pass (36, 35, 58, 10) | Confirmed |
+| `run-gate.ps1 -Package d58-step15a` | PASS; `d58-step15a-gate-13` canonical (22) and plan-canonical (20) identical to `wp0-run-2` (`diff -rq` exit 0) | Confirmed |
+| `git diff --check -- scripts` | exit 0 | Confirmed |
+| `bridge-apply.ps1 -Readback 382b3f8c-...` (read-only, live) | workflow 116 match; state `ZZ_SPIKE_Draft` 137 mismatch "permission principal differs"; state `ZZ_SPIKE_Ready` 138 mismatch "permission principal differs"; transition `ZZ_SPIKE_Move` 30 match; counts unchanged (workflows 1, metadata version 581) | Confirmed |
+
+Gate runs `d58-step15a-gate-12` (first fix only) and `-13` (final) are new untracked output folders; both passed.
+
+The readback now reports the true state of the vault: the transition permission was stored as planned; the two state permissions were not.
+
+Maturity: transition permission (fixed group) level 3 (applied once, readback matched). State permission: applied with a server-side difference; not level 3.
+
+#### Blockers
+
+The state permission result (group 1 instead of the planned groups) is unexplained. The P cycle cannot be presented as proven for states.
+
+#### Not verified
+
+- Why the server holds group 1 on both new states, and what `StateACL` controls in M-Files (who may move objects into the state, or object permissions in the state).
+- Effective permissions on objects (no object exists).
+- Rollback of P and G (rollback does not read ACLs; unchanged).
+
+#### Needs approval
+
+1. State permission question (recommended order): (a) Harry's Admin check (Step 1); (b) an offline design review of `IStateAdmin.StateACL` against `ActionSetPermissions` and its definitions for ACME's "state changes who can edit" requirement, with reflection only. A live write is not proposed until (b) is done.
+2. Whether to roll back P and G now (transition permission proven at level 3, readback fixed) or keep them for item 1. Recommended: keep them until item 1 (a) is answered, because the live objects show what the server stored.

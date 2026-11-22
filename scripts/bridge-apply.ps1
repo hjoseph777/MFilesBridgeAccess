@@ -1805,11 +1805,16 @@ function Test-WorkflowReadback($Vault, $Entry, $Work, $Journal) {
             }
         }
         $admin = $Vault.WorkflowOperations.GetWorkflowAdmin($workflowId)
-        $objects = if ($isState) { @($admin.States | Where-Object { [int]$_.ID -eq $id }) } else {
-            @($admin.StateTransitions | Where-Object { [int]$_.ID -eq $id })
-        }
+        # Step 17e-fix: @() around the if-expression. Without it a one-element result is unrolled to the single
+        # COM object, and $objects[0] then calls its missing default member (DISPID 0), proven live 2026-11-21.
+        $objects = @(if ($isState) { $admin.States | Where-Object { [int]$_.ID -eq $id } } else {
+            $admin.StateTransitions | Where-Object { [int]$_.ID -eq $id }
+        })
         if ($objects.Count -ne 1) { return 'permission object not found exactly once' }
-        $acl = if ($isState) { $objects[0].StateACL } else { $objects[0].AccessControlList }
+        # Step 17e-fix: assign directly. An AccessControlList is enumerable; sent out of an if-expression it is
+        # unrolled into its single AccessControlEntry (proven live by diag-workflow-acl.ps1).
+        $acl = $null
+        if ($isState) { $acl = $objects[0].StateACL } else { $acl = $objects[0].AccessControlList }
         $permissionReason = Test-WorkflowPermissionReadback $acl $Entry.permissions
         if ($permissionReason) { return $permissionReason }
     }

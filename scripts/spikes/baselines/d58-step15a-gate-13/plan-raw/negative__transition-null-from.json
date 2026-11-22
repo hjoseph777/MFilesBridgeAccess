@@ -1,0 +1,1 @@
+{"command":"plan","ok":false,"bridgeVersion":"0.1.0","blueprintVersion":"","vault":"","startedAt":"2026-11-22T02:00:20.8340469Z","items":[],"errors":[{"code":"E_SCHEMA","message":"Schema validation failed: The JSON is not valid with the schema: Value is \"null\" but should be \"string\" at '/workflows/0/transitions/0/from'","where":"blueprint"}],"warnings":[],"auditFolder":""}
