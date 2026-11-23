@@ -27314,3 +27314,29 @@ Values on real objects; client display; meaning of UpdateType 0.
 #### Needs approval
 
 None. Step 17l work (17l, 17l-fix, live cycle) is uncommitted; commit only on Harry's request.
+
+### Report: Commit 692e9a2, 2026-11-22 20:24:56 -05:00
+
+#### Harry action needed
+
+NONE.
+
+#### Changes made
+
+On Harry's request: local commit 692e9a2 "Steps 17k, 17k-fix, 17l-0, 17l, 17l-fix: views and automatic values proven live with rollback" on main ( 526 files changed, 4751 insertions(+), 115 deletions(-)). Contents: bridge-apply, bridge-check, bridge-plan and schema changes; tests 17k and 17l (new) and the small 17d, 17g, 17h, 17j fake updates; blueprints spikes views.json and automatic-values.json; gate baselines d58-step15a-gate-10, 21, 22, 23 and wp3-gate-5, 6; PRD D52 extension (made earlier on Harry's request); PROGRESS, stepsTodemo and HANDOVER-NEXT-CHAT. Before the commit: check-ascii.ps1 OK; scan of new files for secret words found only parser variables; local/ not staged (git-ignored). Not pushed (no remote in use). This report is committed separately.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+None.
