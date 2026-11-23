@@ -399,6 +399,90 @@ foreach ($workflow in @($blueprint['workflows'])) {
     }
 }
 
+# Step 17l (PRD D52): automatic values. autoNumber on an Integer property with an increment and no expression;
+# placeholders on a Text property with an expression whose {names} are properties declared earlier in propertyDefs.
+# A class nameProperty is a declared Text property that is not also listed in the class properties.
+$declaredOrder = @{}
+$declaredTypes = @{}
+$position = 0
+foreach ($property in @($blueprint['propertyDefs'])) {
+    if ($property -isnot [System.Collections.IDictionary]) { continue }
+    $key = Get-BridgeNameKey (Normalize-BridgeName ([string]$property['name']))
+    if (-not $declaredOrder.ContainsKey($key)) { $declaredOrder[$key] = $position; $declaredTypes[$key] = [string]$property['dataType'] }
+    $position++
+}
+$position = 0
+foreach ($property in @($blueprint['propertyDefs'])) {
+    if ($property -isnot [System.Collections.IDictionary] -or -not $property.Contains('automaticValue')) { $position++; continue }
+    $where = "propertyDefs.$($property['name']).automaticValue"
+    $automatic = $property['automaticValue']
+    $dataType = [string]$property['dataType']
+    if ([string]$automatic['type'] -ceq 'autoNumber') {
+        if ($dataType -cne 'Integer') { Add-Error 'E_UNSUPPORTED' 'An autoNumber value needs an Integer property.' $where }
+        if (-not $automatic.Contains('increment') -or $automatic.Contains('expression')) { Add-Error 'E_SCHEMA' 'An autoNumber value needs an increment and no expression.' $where }
+    } else {
+        if ($dataType -cne 'Text') { Add-Error 'E_UNSUPPORTED' 'A placeholders value needs a Text property.' $where }
+        if (-not $automatic.Contains('expression') -or $automatic.Contains('increment')) { Add-Error 'E_SCHEMA' 'A placeholders value needs an expression and no increment.' $where }
+        $placeholderNames = @([regex]::Matches([string]$automatic['expression'], '\{([^{}]+)\}') | ForEach-Object { $_.Groups[1].Value })
+        if ($placeholderNames.Count -eq 0) { Add-Error 'E_SCHEMA' 'A placeholders expression needs at least one {property} name.' $where }
+        foreach ($name in $placeholderNames) {
+            $key = Get-BridgeNameKey (Normalize-BridgeName $name)
+            if (-not $declaredOrder.ContainsKey($key) -or $declaredOrder[$key] -ge $position) {
+                Add-Error 'E_MISSING_DEPENDENCY' "Placeholder '$name' must be a property declared earlier in propertyDefs." $where
+            }
+        }
+    }
+    $position++
+}
+foreach ($class in @($blueprint['classes'])) {
+    if ($class -isnot [System.Collections.IDictionary] -or -not $class.Contains('nameProperty')) { continue }
+    $where = "classes.$($class['name']).nameProperty"
+    $key = Get-BridgeNameKey (Normalize-BridgeName ([string]$class['nameProperty']))
+    if (-not $declaredTypes.ContainsKey($key)) {
+        Add-Error 'E_MISSING_DEPENDENCY' "Name property '$($class['nameProperty'])' must be declared in propertyDefs." $where
+    } elseif ($declaredTypes[$key] -cne 'Text') {
+        Add-Error 'E_UNSUPPORTED' "Name property '$($class['nameProperty'])' must be a Text property." $where
+    }
+    if (@(@($class['properties']) | Where-Object { $_ -is [System.Collections.IDictionary] -and (Get-BridgeNameKey (Normalize-BridgeName ([string]$_['name']))) -ceq $key }).Count -gt 0) {
+        Add-Error 'E_DUPLICATE' "Name property '$($class['nameProperty'])' is associated as the name property; do not list it in properties." $where
+    }
+}
+
+# Step 17k (PRD D52): views. Names unique; each state condition names a state in exactly one blueprint workflow;
+# the grouping property is a declared Lookup or MultiSelectLookup property.
+$seenViews = @{}
+foreach ($view in @($blueprint['views'])) {
+    if ($view -isnot [System.Collections.IDictionary]) { continue }
+    $where = "views.$($view['name'])"
+    $viewKey = Get-BridgeNameKey (Normalize-BridgeName ([string]$view['name']))
+    if ($seenViews.ContainsKey($viewKey)) { Add-Error 'E_DUPLICATE' "Duplicate view name '$($view['name'])'." $where }
+    $seenViews[$viewKey] = $true
+    $seenStates = @{}
+    foreach ($condition in @($view['conditions'])) {
+        if ($condition -isnot [System.Collections.IDictionary]) { continue }
+        $stateKey = Get-BridgeNameKey (Normalize-BridgeName ([string]$condition['state']))
+        $owners = @(@($blueprint['workflows']) | Where-Object {
+            $_ -is [System.Collections.IDictionary] -and @(@($_['states']) | Where-Object {
+                $_ -is [System.Collections.IDictionary] -and (Get-BridgeNameKey (Normalize-BridgeName ([string]$_['name']))) -ceq $stateKey
+            }).Count -eq 1
+        })
+        if ($owners.Count -ne 1) { Add-Error 'E_MISSING_DEPENDENCY' "View state '$($condition['state'])' must be a state of exactly one blueprint workflow." "$where.conditions" }
+        if ($seenStates.ContainsKey($stateKey)) { Add-Error 'E_DUPLICATE' "Duplicate view condition on state '$($condition['state'])'." "$where.conditions" }
+        $seenStates[$stateKey] = $true
+    }
+    if ($view.Contains('groupBy')) {
+        $groupKey = Get-BridgeNameKey (Normalize-BridgeName ([string]$view['groupBy']))
+        $declared = @(@($blueprint['propertyDefs']) | Where-Object {
+            $_ -is [System.Collections.IDictionary] -and (Get-BridgeNameKey (Normalize-BridgeName ([string]$_['name']))) -ceq $groupKey
+        })
+        if ($declared.Count -ne 1) {
+            Add-Error 'E_MISSING_DEPENDENCY' "View grouping property '$($view['groupBy'])' must be declared once in propertyDefs." "$where.groupBy"
+        } elseif ([string]$declared[0]['dataType'] -cnotin @('Lookup', 'MultiSelectLookup')) {
+            Add-Error 'E_UNSUPPORTED' "View grouping property '$($view['groupBy'])' must be a Lookup or MultiSelectLookup." "$where.groupBy"
+        }
+    }
+}
+
 $names['transitions'] = $allTransitionNames
 foreach ($workflow in $blueprint['workflows']) {
     if ($workflow -isnot [System.Collections.IDictionary] -or -not $workflow.Contains('entryTransition')) { continue }

@@ -26072,3 +26072,1245 @@ Nothing new.
 #### Needs approval
 
 None.
+
+### Report: Step 17k-0, 2026-11-22 18:43:00 -05:00
+
+# Step 17k-0: Design review and D52 draft for views (ACME 1.3.10)
+
+#### Harry action needed
+
+Step 1: answer D1 to D6 below (each has a recommended answer). D1 is the real choice: it decides how "my" agreements are found, and it also affects the Contract Owner deviations of 1.3.5 and 1.3.8.
+Step 2: approve, change or decline the draft D52 text, and say whether Claude may add it to `docs\PRD.md`.
+
+No vault command is requested. Offline, docs only.
+
+#### Changes made
+
+This report only. Read: `docs\ACME-REQUIREMENTS.md` 1.3.10; `blueprints\acme-demo-1.0.json` (Customer and Employee object types; Contract Owner, Signer, Reviewers are lookups to Employee); earlier view reflection in `docs\PROGRESS.md` (lines 16267-16272, 19759); the schema (no `views` field). No code, schema, blueprint, test or PRD change. No vault connection.
+
+**ACME 1.3.10 mapping.**
+
+| ACME 1.3.10 says | View design | Status |
+|---|---|---|
+| My Service Agreements (current user is the Contract Owner), sortable by Customer, Effective Date, Expiry Date | Common view: class Service Agreement and Contract Owner = current user | Blocked by data model: Contract Owner is an Employee lookup, not a user (D1) |
+| Active Service Agreements grouped by customer (not discarded or expired), sortable by Contract Owner, Effective Date, Expiry Date | Common view: class Service Agreement, workflow state not Discarded and not Expired; one grouping level by Customer | Buildable |
+| Service Agreements about to expire, sortable by Customer, Contract Owner, Effective Date, Expiration Date | Common view: class Service Agreement, state = About to expire | Buildable |
+| "Sorted by the user" | Users sort by clicking column headers; the columns must be shown | Column layout is a per-folder UI state (D2) |
+| Note on the missing context-menu item in desktop client 24.8 and 24.9 | Client issue, not configuration | Not in bridge scope |
+
+**Bridge support (read in the code, Confirmed).** No view support in schema, checker, planner, apply, readback, rollback or discovery counts.
+
+#### Reflection results
+
+Confirmed by offline reflection of `IngestionPropertiesMfiles\Interop.MFilesAPI.dll`:
+
+| Interface | Members |
+|---|---|
+| `IVaultViewOperations` | `AddView(View): View`, `UpdateView(View): View`, `RemoveView(Int32)`, `GetView(Int32): View`, `GetViewsAdmin(Boolean IncludeCommonViews, Int32 UserID): Views`, `GetViewIDByGUID(String)`, `GetFolderUIStateForFolder` / `SaveFolderUIStateForFolder(Boolean SaveAsCommonSettings, ...)` |
+| `IView` | `ID`, `Name: String`, `Common: Boolean`, `Visible: Boolean`, `SearchConditions: SearchConditions`, `Levels: ExpressionExs`, `ViewType: MFViewType` (`Normal=0`, `FilterOnly=1`), `HasParent`, `Parent: Int32`, `AccessControlList`, `ViewLocation`, `SearchFlags`, `ViewFlags` all RW; `GUID: String` RO |
+| `IExpressionEx` (a grouping level) | `Expression: Expression`, `ShowEmptyFolders`, `ShowNULLFolder`, `NULLFolderName`, `FilterLevel`, `ObjectTypeToGroupBy` and others, RW |
+| Classes | `ViewClass`, `ExpressionExClass`, `ExpressionExsClass` have public constructors |
+| Built-in properties | `MFBuiltInPropertyDefClass=100`, `Workflow=38`, `State=39` |
+
+How "current user" is written as a search value is Not verified (no named constant found in this reflection pass).
+
+**Design.**
+- Blueprint (proposal): top-level `views: [ { name, common: true, conditions: [ { property | builtIn: class/state, operator, value by name } ], groupBy: [property] } ]`. Values (class, state, list item) resolved by name at plan time. Views are identified by name and journaled by ID; rollback is `RemoveView`. Discovery counts do not include views, so readback after rollback must check each view ID is gone.
+- Smallest fixture: a `ZZ_SPIKE_` value list with two items and a lookup property (grouping key, stand-in for Customer); a `ZZ_SPIKE_` workflow with `Active`, `AboutToExpire`, `Expired`, `Discarded` states and one manual transition; two common views: `ZZ_SPIKE_Active by customer` (state not Expired and not Discarded, grouped by the lookup) and `ZZ_SPIKE_About to expire` (state = AboutToExpire). No class in the spike (the class condition is the same condition shape as the state one); the "My" view waits for D1.
+- Not provable without objects: what each view lists.
+
+**D1 background (data model).** Contract Owner, Signer and Reviewers point to Employee objects. Every "current user" or "send to the person" need (1.3.5 tasks, 1.3.6 signer notification, 1.3.8 owner task, rights and notice, 1.3.10 "My" view) needs a user. Three routes:
+- (a) Add a user reference on Employee (a lookup to the built-in Users list) and follow it (indirect property path) in views and pseudo-users. Keeps Employee; needs an indirection design and its own spike.
+- (b) Change Contract Owner, Signer and Reviewers to lookups on the built-in Users list. ACME allows different field names "as long as the content is what is required". One change removes the Employee-to-user mapping problem for 1.3.5, 1.3.6, 1.3.8 and 1.3.10; Contract Manager eligibility then comes from group membership, not the Employee flag.
+- (c) Keep Employee lookups and accept deviations (for "My": a "Created by = current user" view).
+
+**Draft D52 extension (report only, not added to the PRD).**
+
+"Narrow extension approved by Harry, <date>: demo Step 17k may run offline implementation and fake-adapter testing, and a later human-run testVault cycle, of common views for one ZZ_SPIKE_ spike blueprint. Scope: (a) an optional top-level `views` array in the blueprint, schema and checker: each view with a ZZ_SPIKE_ name, `common` true, property-value conditions on the workflow state or on a blueprint property (values resolved by name), and at most one grouping level on a blueprint lookup property; (b) plan, apply, journal, readback and rollback behind a new closed scope guard opened by an explicit switch, writing only `IVaultViewOperations.AddView` with `IView.Name`, `Common`, `ViewType` (normal), `SearchConditions` and `Levels` (`ExpressionEx` with a property-value `Expression`), each member checked by reflection first, and `RemoveView` in rollback for journal-owned views only; (c) readback of each view by ID with `GetView`, comparing name, common flag, conditions and grouping level, and after rollback that each view ID is absent. The blueprint holds one ZZ_SPIKE_ value list with items, one ZZ_SPIKE_ lookup property, one ZZ_SPIKE_ workflow with four states and one manual transition, and two ZZ_SPIKE_ views; rollback removes the views first, then the workflow, property and value list. No 'current user' condition, no folder UI state or column settings, no view permissions, no object creation, no change to any existing view. Same name and GUID check, dry-run default, console approval with typed testVault, and journal as the rest of D52. This extension changes no other phase gate; checker 22 of 22 and planner 20 of 20 stay byte-identical to wp0-run-2; the existing guards are not changed."
+
+#### Blockers
+
+The "My Service Agreements" view cannot be built faithfully until D1 is decided.
+
+#### Not verified
+
+The "current user" value representation; server acceptance of views written by COM; whether a common view needs extra flags to appear for all users; column layout persistence.
+
+#### Needs approval
+
+| # | Decision | Recommended answer |
+|---|---|---|
+| D1 | People fields: (a) user reference on Employee with indirect paths; (b) Contract Owner, Signer, Reviewers as lookups to the built-in Users list; (c) keep Employee and accept deviations. | (b). One data-model change removes the Employee-to-user deviations in 1.3.5, 1.3.6, 1.3.8 and 1.3.10. It needs its own small design step before the Acme build. |
+| D2 | Column layout for sorting: leave to users (click to sort, add columns) and set it by hand for the demo, or build common folder UI state? | Leave to users and set by hand for the demo; no bridge work. |
+| D3 | Fixture: two common views (Active grouped by a lookup, About to expire) as described; the "My" view after D1? | Yes. |
+| D4 | Views identified by name, journaled by ID, removed first in rollback? | Yes. |
+| D5 | Object test of view contents now or later? | Later, in the combined object-test decision. |
+| D6 | Approve the D52 text above, and may Claude add it to the PRD? | Approve as written; Claude adds it on Harry's word. |
+
+### Report: Step 17k-0 decision D1 recorded, ACME guideline rule, 2026-11-22 18:50:27 -05:00
+
+#### Harry action needed
+
+Step 1: answer D2 to D6 of the Step 17k-0 report (recommended answers there), including approval of the D52 text.
+
+#### Changes made
+
+- Harry's decision D1 (2026-11-22, chat): option (c). Contract Owner, Signer and Reviewers stay lookups to the Employee object type, as in the ACME blueprint. Consequences, each a labelled deviation until a later decision: "My Service Agreements" uses "Created by = current user" instead of "Contract Owner = current user"; reviewer tasks (1.3.5), signer notification (1.3.6) and the owner's task, rights and notice (1.3.8) use fixed groups or recipients.
+- Harry's standing rule (2026-11-22, chat): all future configuration must follow the ACME requirements guideline (`docs\ACME-REQUIREMENTS.md`). Applied from now on in every design, build and report: (1) each step maps every ACME requirement line it touches to the design; (2) the data model of the ACME blueprint is kept (names may differ, content may not, per ACME 1.3.4 "Further information"); (3) any gap is named as a deviation with its reason and the requirement text, never silently replaced; (4) a deviation is the smallest one that keeps the requirement's intent.
+- This report only.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+D2 to D6 of Step 17k-0.
+
+### Report: Step 17k-0 decisions recorded, D52 added, 2026-11-22 18:52:23 -05:00
+
+#### Harry action needed
+
+Step 1: start Step 17k (offline build) with the prompt below when you choose.
+
+#### Changes made
+
+- Harry approved D2 to D6 of the Step 17k-0 report as recommended (2026-11-22, chat: "Approve the rest"); D1 was (c). Column layout set by hand for the demo, no bridge work; two-view fixture; views by name, journaled by ID, removed first in rollback; object test of view contents later; D52 text approved.
+- `docs\PRD.md`: the Step 17k narrow extension appended to the D52 row, text as drafted plus one sentence recording D1 (c). File stays ASCII (0 non-ASCII bytes).
+- This report.
+
+**ACME 1.3.10 mapping (standing rule: every configuration follows the ACME requirements).**
+
+| ACME 1.3.10 | Step 17k | Status |
+|---|---|---|
+| My Service Agreements (Contract Owner = current user) | Not in 17k; later step with "Created by = current user" | Labelled deviation (D1 c): the requirement asks for Contract Owner, not creator |
+| Active Service Agreements grouped by customer (not discarded or expired) | View: state not Discarded and not Expired, grouped by a lookup | Matches (spike uses stand-ins; Acme build uses the Service Agreement class and Customer) |
+| Service Agreements about to expire | View: state = About to expire | Matches |
+| Listings sortable by the user on the named columns | Users sort by column; columns set by hand for the demo (D2) | Matches in use; column layout not bridge-managed |
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Everything in the build.
+
+#### Needs approval
+
+None now.
+
+Prompt for Step 17k (offline build):
+
+```
+Read the proven scope register in docs/stepsTodemo.md first. Do not repeat any proven scope or test.
+
+Step 17k: common views (offline build), PRD D52 Step 17k extension (2026-11-22).
+
+ACME requirement (1.3.10), keep it in view under Harry's standing rule (every configuration follows docs/ACME-REQUIREMENTS.md; map each line, name each deviation). This step builds "Active grouped by customer" and "About to expire" with spike stand-ins; "My Service Agreements" is a later step and a labelled deviation (D1 c).
+
+Entry condition: the extension is in docs/PRD.md (it is). Do not run any command or MCP tool that connects to a vault. Do not edit docs/PRD.md or docs/ARCHITECTURE.md. Do not set any approval.design value to true.
+
+Tasks:
+1. State the step before any write.
+2. Reflection first: only members not yet listed in Step 17k-0 (for example IExpressionEx construction, the Views collection, GetView readback of SearchConditions and Levels). Label Confirmed or Not verified.
+3. Schema and checker: optional top-level views [ { name, common: true, conditions: [ { state | property, operator (= or !=), value by name } ], groupBy?: property } ]; ZZ_SPIKE_ names; state values must be states of a blueprint workflow; groupBy a blueprint lookup property; duplicates refused.
+4. Planner: views planned as create by name (refuse an existing view with the same name); values resolved to IDs at apply time.
+5. Apply: behind a new closed switch, AddView with Name, Common true, ViewType normal, SearchConditions (state conditions on built-in property 39 with a Lookup typed value of the state ID; property conditions as needed) and Levels (one ExpressionEx with a property-value Expression). Create views after the workflow, property and value list; journal each view ID.
+6. Readback: GetView by ID; compare name, common, condition count, each property, operator and value, and the grouping property. Rollback: RemoveView for journal-owned views first, then the rest unchanged; readback after rollback checks each view ID is absent.
+7. Write blueprints/spikes/views.json: value list ZZ_SPIKE_Customers with two items, lookup property ZZ_SPIKE_Customer, workflow ZZ_SPIKE_WF_Views with ZZ_SPIKE_Active, ZZ_SPIKE_AboutToExpire, ZZ_SPIKE_Expired, ZZ_SPIKE_Discarded and one manual transition; views "ZZ_SPIKE_Active by customer" (state != Expired and != Discarded, grouped by ZZ_SPIKE_Customer) and "ZZ_SPIKE_About to expire" (state = AboutToExpire); approval.design false.
+8. Tests: fakes that behave like the live COM objects. Cover checker and scope refusals, absent, null, empty and one-item collections, create, journal, readback match and mismatches, closed switch, rollback order (views first).
+9. Run scripts/check-ascii.ps1 after every .ps1 edit, the new tests, all 17d to 17j, 18b, entry-transition and workflow-alias tests, and run-gate.ps1 -Package d58-step15a (checker 22/22, planner 20/20 identical to wp0-run-2).
+10. Write the approval package in docs/PROGRESS.md with the ACME 1.3.10 mapping table and each deviation.
+
+Report in docs/PROGRESS.md under "### Report: Step 17k, <date and time>" (clock time). Chat reply one line. Then stop.
+```
+
+### Report: Step 17k, 2026-11-22 19:08:14 -05:00
+
+# Step 17k: Common views (offline build), PRD D52 Step 17k extension
+
+#### Harry action needed
+
+Step 1: approve the design of `blueprints\spikes\views.json` (reply "Approve design"). Claude then sets `approval.design` true.
+Step 2: confirm M-Files Admin is online for the live cycle (one plan, no groups). Commands are in "Needs approval".
+
+No command is needed now.
+
+| # | Check | Result |
+|---|---|---|
+| 1 | ASCII check after every `.ps1` edit; parse check of the three bridge scripts | PASS; 0 parse errors |
+| 2 | New test `test-step17k-views.ps1` | PASS, 65 checks |
+| 3 | Regression: entry transition, 18b, 17d, 17d2, 17e-prep2, 17e-fix, 17f, workflow aliases, 17g, 17h, 17i, 17j | PASS (59, 58, 14, 50, 24, 73, 66, 70, 64 checks where counted) |
+| 4 | Gate `run-gate.ps1 -Package d58-step15a` (run `d58-step15a-gate-21`) | PASS: checker 22 of 22, planner 20 of 20 identical to `wp0-run-2` (the schema and planner changes did not alter any baseline) |
+
+**ACME 1.3.10 mapping (standing rule: every configuration follows `docs\ACME-REQUIREMENTS.md`).**
+
+| ACME 1.3.10 says | What 17k builds | Status |
+|---|---|---|
+| My Service Agreements (Contract Owner = current user) | Not in 17k | Later step; labelled deviation (D1 c): "Created by = current user" instead of Contract Owner |
+| Active Service Agreements grouped by customer (not discarded or expired) | Common view `ZZ_SPIKE_Active by customer`: State != Expired and != Discarded, one grouping level on a lookup property (stand-in for Customer) | Matches in shape. The Acme build adds the Service Agreement class condition (not in this scope) |
+| Service Agreements about to expire | Common view `ZZ_SPIKE_About to expire`: State = About to expire | Matches in shape; Acme build adds the class condition |
+| Listings sortable by the user | Not configured; users sort by column, columns set by hand for the demo (D2) | Matches in use |
+
+Deviation to note for the Acme build: 17k supports state conditions only; restricting a view to the Service Agreement class needs one more condition type (class), which this extension does not include. That is a scope gap, not a requirement change; it needs a small D52 extension before the Acme views.
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `schema\blueprint-1.0.schema.json` | New top-level `views` array and `view` definition: `name`, `common` (const true), `conditions` (at least one `{ state, operator = or != }`), optional `groupBy`, `source`, `evidence`. |
+| `scripts\bridge-check.ps1` | Views: unique names (`E_DUPLICATE`); each condition's state in exactly one blueprint workflow (`E_MISSING_DEPENDENCY`); no state twice in one view (`E_DUPLICATE`); `groupBy` declared once and Lookup or MultiSelectLookup (`E_MISSING_DEPENDENCY`, `E_UNSUPPORTED`). |
+| `scripts\bridge-plan.ps1` | New `Get-VaultViewList` (`ViewOperations.GetViews(0, true, 0)`) and `Add-ViewDecisions`: runs only when the blueprint has views; a view with an existing name is refused (`E_DUPLICATE`, views are never reused); the state's workflow and the grouping property must be created by the plan (`E_MISSING_DEPENDENCY`); the item carries `view { common, conditions [{ workflow, state, stateRef, operator, conditionType 1 or 2 }], groupBy }`. Existing view names join the fingerprint when the plan creates views. |
+| `scripts\bridge-apply.ps1` | New switch `-OpenViewGuard` (only with `-PlanId`); `view` added to the supported kinds. New `Get-VaultViewList`, `Test-ViewPlanScope` (one ZZ_SPIKE_ value list with ZZ_SPIKE_ items, one ZZ_SPIKE_ lookup property to it, one ZZ_SPIKE_ workflow with four plain states and one manual transition, exactly two common ZZ_SPIKE_ views planned equal to the blueprint; implicit items allowed, any other item refused), `Assert-ViewApplyGuard` (`E_VIEW_GUARD_CLOSED`, before any connection), `New-ViewDefinition` (`View` with `Name`, `Common`, `ViewType 0`, `SearchConditions` on built-in property 39 with Lookup state IDs, `Levels` with one `ExpressionEx` and a property-value `Expression`) and `Test-ViewReadback` (`GetView` by ID: name, common, each expected condition found once, grouping level; extra server conditions are a warning `W_VIEW_EXTRA_CONDITION`, not a mismatch). Views are created last (work order 10) after their states and property get IDs; journal records `conditions [{ state, stateId, conditionType }]`, `groupBy`, `groupByPropertyId`. Rollback removes views first (`RemoveView`), then the rest unchanged; post-rollback readback checks each view ID is absent. |
+| `blueprints\spikes\views.json` | New fixture as described in the mapping; `approval.design` false. |
+| `scripts\spikes\test-step17k-views.ps1` | New offline test, 65 checks: schema and checker (fixture accepted; 8 refusals; five proven blueprints still accepted); planner (two creates with the resolved shape; name conflict refused; workflow not created refused; no view read when the blueprint has none); scope (in scope; implicit items allowed; six other scopes do not claim it; 18 refusals including null and empty collections); guards and builder; apply refused without the switch; dry run (12 creates); apply with readback match on all 12 items; stored views; journal; 7 readback mismatches and restore; extra server condition is a warning; rollback order view, view, workflow, property, value, value, list; post-rollback absence; switch refused outside `-PlanId`. |
+| `scripts\spikes\test-step17d-permissions.ps1` | Import list extended with the view guard functions. No assertion changed. |
+| `scripts\spikes\baselines\d58-step15a-gate-21\` | New gate run output (untracked). |
+
+No vault or server connection. No PRD change in this step.
+
+#### Reflection results
+
+Confirmed by offline reflection: `IExpressionExs.Add(Int32, ExpressionEx)`, `Count`, `GetEnumerator`; `IViews.Count`, `Item`, `GetEnumerator`; `ITypedValue.GetLookupID(): Int32`, `SetValue(MFDataType, Object)`; `ExpressionClass` and `ViewsClass` constructors; `MFViewCategory`: `Normal=0`, `OfflineFilter=1`, `TemporarySearch=2`. Earlier: `IView`, `IExpressionEx`, `IVaultViewOperations` (Step 17k-0).
+
+#### Blockers
+
+None for the build.
+
+#### Not verified
+
+Whether `GetViews(0, true, 0)` lists common views for the admin session; whether `AddView` accepts a view built this way and whether the server adds conditions (handled as a warning); whether a common view is visible to all users without extra flags; what the views list on objects.
+
+#### Needs approval
+
+1. Design approval of `blueprints\spikes\views.json`.
+2. Live cycle (after design approval; M-Files Admin confirmed online before each vault-connected command). One plan, no groups.
+
+Claude, read only:
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath '.\blueprints\spikes\views.json'
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId {{VIEW_PLAN_ID}}
+```
+Harry, console:
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{VIEW_PLAN_ID}}
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId {{VIEW_PLAN_ID}} -Apply -OpenViewGuard -ApprovalFile ".\local\approvals\{{VIEW_PLAN_ID}}.apply.json"
+```
+Expected: create 12 (list, two items, property, workflow, four states, transition, two views); readback 12 `match`. Then Claude: readback and discovery; Harry may look at the two views in the M-Files desktop client or Admin. Rollback (Harry):
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{VIEW_PLAN_ID}} -Rollback
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback {{VIEW_PLAN_ID}} -Apply -ApprovalFile ".\local\approvals\{{VIEW_PLAN_ID}}.rollback.json"
+```
+Then Claude: readback (all absent) and discovery equal to `dd0a0e8a` (value lists 11, property definitions 96, workflows 0).
+
+### Report: Step 17k design approval recorded, 2026-11-22 19:09:59 -05:00
+
+#### Harry action needed
+
+Step 1: confirm M-Files Admin is online. Claude then plans and dry-runs `views.json`; Harry approves and applies it with `-OpenViewGuard` in the console.
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `blueprints\spikes\views.json` | `approval` set to design true, approvedBy Harry, date 2026-11-22, on Harry's chat approval ("Approve design"). Nothing else changed. |
+
+`bridge-check.ps1` on the fixture: ok, 0 errors; warnings `W_DESIGNED_VALUE` for the two designed list items only. `test-step17k-views.ps1`: 65 passed. No `.ps1` changed; gate not rerun.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Any live behaviour.
+
+#### Needs approval
+
+The console approvals of the live cycle.
+
+### Report: Step 17k live cycle, plan and dry run passed, 2026-11-22 19:11:58 -05:00
+
+#### Harry action needed
+
+Step 1: in an interactive PowerShell 7 console, approve and apply (type testVault when asked), then say "done":
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId d20b603f-a3e3-4c76-9900-d8911fa2bf19
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId d20b603f-a3e3-4c76-9900-d8911fa2bf19 -Apply -OpenViewGuard -ApprovalFile ".\local\approvals\d20b603f-a3e3-4c76-9900-d8911fa2bf19.apply.json"
+```
+
+#### Changes made
+
+None to files except this report. Read only, after Harry confirmed M-Files Admin online:
+
+| # | Check | Result |
+|---|---|---|
+| 1 | `bridge-plan.ps1` on `views.json` | PASS: plan `d20b603f-a3e3-4c76-9900-d8911fa2bf19`, ok true, create 12, conflict 0. `GetViews(0, true, 0)` read the vault's views without error (first live use); no name conflict. |
+| 2 | Planned views | `ZZ_SPIKE_Active by customer`: State != Expired, != Discarded (type 2), group by `ZZ_SPIKE_Customer`; `ZZ_SPIKE_About to expire`: State = AboutToExpire (type 1), no grouping |
+| 3 | Dry run | PASS: twelve "would create", `W_DRY_RUN` only; counts before: value lists 18, properties 96, workflows 0, metadata version 644 |
+
+#### Reflection results
+
+Confirmed live (read): `IVaultViewOperations.GetViews(MFViewCategoryNormal, true, 0)` is callable from the admin session.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Apply and everything after.
+
+#### Needs approval
+
+The console approval above.
+
+### Report: Step 17k live apply failed at the first view (property not searchable), stopped, 2026-11-22 19:14:53 -05:00
+
+#### Harry action needed
+
+Step 1: roll back the partial apply in an interactive PowerShell 7 console (type testVault when asked), then say "done":
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId d20b603f-a3e3-4c76-9900-d8911fa2bf19 -Rollback
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback d20b603f-a3e3-4c76-9900-d8911fa2bf19 -Apply -ApprovalFile ".\local\approvals\d20b603f-a3e3-4c76-9900-d8911fa2bf19.rollback.json"
+```
+
+Step 2: decide the fix (see "Needs approval").
+
+#### Changes made
+
+None to files except this report. No retry.
+
+Apply by Harry (read by Claude from Harry's terminal panel): plan `d20b603f`, journal status `failed`. Written and journaled (rollback owned): value list `ZZ_SPIKE_Customers` 142 (with automatic owner property 1205, not rollback owned), items 1 and 2, property `ZZ_SPIKE_Customer` 1206, workflow 124, states 157 to 160, transition 45. The first view (`ZZ_SPIKE_Active by customer`) failed in `AddView`; the second view was not attempted. Server message (one-line summary of the encoded error): searching for objects by the property "ZZ_SPIKE_Customer" is not supported in this vault (0x80040486). Counts after: value lists 19, properties 98, workflows 1, metadata version 652.
+
+Claude, read only:
+
+| # | Check | Result |
+|---|---|---|
+| 1 | `bridge-apply.ps1 -Readback d20b603f...` | ok; all 11 journaled items `match` |
+| 2 | Property flags (scratch read script, name and GUID checked) | 1206 `ZZ_SPIKE_Customer`: `ObjectsSearchableByThisProperty` False, `AllowedAsGroupingLevel` True. 1205 owner property (made by M-Files): `ObjectsSearchableByThisProperty` True |
+| 3 | `ZZ_SPIKE_` views in the vault | 0 (nothing to clean up for views) |
+
+#### Reflection results
+
+Confirmed by offline reflection: `IPropertyDef.ObjectsSearchableByThisProperty: Boolean` RW, `HistoryVersionsSearchableByThisProperty: Boolean` RW (and `AllowedAsGroupingLevel`, listed earlier). Confirmed live: a property created by the bridge's existing create path (`New-Object MFilesAPI.PropertyDefAdmin`, no flag set) is not searchable, and a view that groups by it is refused.
+
+**Finding for ACME (standing rule).** Every property the bridge creates today is not searchable. ACME 1.3.10 needs views by Customer and by state, and users need to find contracts by their metadata. This affects the Acme build, not only the spike.
+
+#### Blockers
+
+Step 17k is blocked until the fix is decided and built. The partial apply must be rolled back first (Step 1).
+
+#### Not verified
+
+Whether setting `ObjectsSearchableByThisProperty` true at create is enough for the view; whether the server needs time to index; whether the setting can be changed on an existing property.
+
+#### Needs approval
+
+| Option | What | Recommended |
+|---|---|---|
+| A | Fix the property create path for all blueprints: set `ObjectsSearchableByThisProperty = true` (the M-Files Admin default for a new property) and read it back. Needs a small D52 amendment because it changes the proven create path; offline tests and gate rerun; then rerun the 17k live cycle. | Yes. ACME needs searchable properties. |
+| B | Set the flag only for properties in the 17k view scope. | No; the Acme build would hit the same problem. |
+| C | Group the spike view by a property M-Files makes (for example the owner property). | No; does not fix the Acme gap. |
+
+### Report: Step 17k error explained, fix prompt drafted (option A), 2026-11-22 19:15:56 -05:00
+
+#### Harry action needed
+
+Step 1 (still open): roll back the partial apply of plan `d20b603f` (commands in the previous report), then say "done".
+Step 2: approve the draft D52 amendment below and say whether Claude may add it to `docs\PRD.md`. The fix prompt runs after that.
+
+#### Changes made
+
+This report only. Harry's direction (2026-11-22, chat): the property flag must be enabled in the bridge configuration to support grouping and searching, which is option A.
+
+**What the error is (for Claude or the VS Code AI).**
+
+- M-Files rejected `IVaultViewOperations.AddView` for the view `ZZ_SPIKE_Active by customer` with 0x80040486: searching for objects by the property `ZZ_SPIKE_Customer` is not supported in this vault.
+- A view filters and groups by searching. The view's grouping level is a property-value expression on `ZZ_SPIKE_Customer` (ID 1206), so the property must be searchable.
+- The bridge created 1206 through its proven property create path (`New-Object -ComObject MFilesAPI.PropertyDefAdmin`, name, data type, lookup target, alias). That path never sets `IPropertyDef.ObjectsSearchableByThisProperty`, so the new property is stored with it False. A read-only check confirmed: 1206 False; 1205 (the owner property M-Files made itself) True; `AllowedAsGroupingLevel` on 1206 is already True.
+- It is a bridge configuration gap, not a view-builder defect: every property the bridge creates today is not searchable. ACME 1.3.10 (views by Customer and state) and everyday search by contract metadata both need searchable properties.
+- Fix: at property create, set `PropertyDef.ObjectsSearchableByThisProperty = $true` (the M-Files Admin default for a new property), and read it back. `HistoryVersionsSearchableByThisProperty` stays as the server sets it (not needed by ACME).
+
+**Draft D52 amendment (report only, not added to the PRD).**
+
+"Amended by Harry, 2026-11-22, after the Step 17k live apply: the bridge property create path sets `IPropertyDef.ObjectsSearchableByThisProperty` to true for every property it creates (the M-Files Admin default), checked by reflection first, and readback compares it. This applies to all blueprints, not only spikes; it changes no other field, guard or phase gate. Properties the bridge did not create are never changed. Checker 22 of 22 and planner 20 of 20 stay byte-identical to wp0-run-2."
+
+**Fix prompt (offline build; run after the amendment is in the PRD and the rollback is done).**
+
+```
+Read the proven scope register in docs/stepsTodemo.md first. Do not repeat any proven scope or test.
+
+Step 17k-fix: searchable properties at create (offline build), PRD D52 Step 17k amendment (2026-11-22).
+
+ACME requirement in view (standing rule): 1.3.10 views group and filter by Customer and state; users search contracts by metadata. Every property the bridge creates must be searchable.
+
+The error: AddView failed with 0x80040486 because property ZZ_SPIKE_Customer (1206) was created with ObjectsSearchableByThisProperty False. The bridge property create path never sets it.
+
+Entry condition: the amendment is in docs/PRD.md; the rollback of plan d20b603f is done and verified at baseline. Do not run any command or MCP tool that connects to a vault. Do not edit docs/PRD.md or docs/ARCHITECTURE.md.
+
+Tasks:
+1. State the step before any write.
+2. Reflection: IPropertyDef.ObjectsSearchableByThisProperty Boolean RW (Confirmed in the 17k failure report); nothing else new.
+3. bridge-apply.ps1 Invoke-Create 'propertyDef': set $admin.PropertyDef.ObjectsSearchableByThisProperty = $true before AddPropertyDefAdmin. No other change to that path.
+4. Readback for 'propertyDef' (Test-Readback): mismatch "property is not searchable" when the server reports False for a property the bridge created. Properties reused or not created by the bridge are not checked.
+5. Tests: extend the fakes of the tests that create properties (17g, 17h, 17j, 17k) so the fake PropertyDef has ObjectsSearchableByThisProperty; add checks that create sets it true and readback reports False as a mismatch. Do not weaken any existing assertion.
+6. Run scripts/check-ascii.ps1 after every .ps1 edit, all 17d to 17k, 18b, entry-transition and workflow-alias tests, and run-gate.ps1 -Package d58-step15a (checker 22/22, planner 20/20 identical to wp0-run-2).
+7. Write the approval package: a fresh plan of views.json (the old plan d20b603f is used), dry run, apply with -OpenViewGuard, readback, discovery, rollback, readback, discovery.
+
+Report in docs/PROGRESS.md under "### Report: Step 17k-fix, <date and time>" (clock time). Chat reply one line. Then stop.
+```
+
+#### Reflection results
+
+None new.
+
+#### Blockers
+
+The rollback of plan `d20b603f` (Step 1) and the amendment (Step 2) come before the fix.
+
+#### Not verified
+
+Whether the server indexes a newly searchable property at once.
+
+#### Needs approval
+
+The D52 amendment above.
+
+### Report: Step 17k amendment added to the PRD, 2026-11-22 19:16:58 -05:00
+
+#### Harry action needed
+
+Step 1 (still open): roll back the partial apply of plan `d20b603f` (commands in the report "Step 17k live apply failed at the first view"), then say "done".
+Step 2: after the rollback is verified, start Step 17k-fix with the prompt in the report "Step 17k error explained".
+
+#### Changes made
+
+- Harry approved the D52 amendment (2026-11-22, chat: "Approve amendment").
+- `docs\PRD.md`: the amendment appended to the D52 row (bridge property create sets `ObjectsSearchableByThisProperty` true for every property it creates; readback compares it; all blueprints; no other change). File stays ASCII (0 non-ASCII bytes).
+- This report. No code change.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+The rollback of plan `d20b603f` comes before the fix (journal status still `failed`).
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+None now.
+
+### Report: Step 17k partial apply rolled back, baseline restored, 2026-11-22 19:18:37 -05:00
+
+#### Harry action needed
+
+NONE for the rollback. Next: Step 17k-fix (offline build) with the prompt in the report "Step 17k error explained"; its entry conditions are now met.
+
+#### Changes made
+
+This report only.
+
+Rollback by Harry (read by Claude from Harry's terminal panel): plan `d20b603f` (journal was `failed`), now `rolledBack`; workflow 124 removed with its 5 children (stillFound 0); property 1206 removed; items 2 and 1 removed; value list 142 removed, with its automatic owner property 1205 gone with it; countsCheck match, delta none.
+
+Claude, read only:
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Readback `d20b603f` | PASS: all 11 items absent (1205 removed with its parent list) |
+| 2 | Discovery `local\discovery\1b3bfa89-ee7b-4442-9878-dbc782cfce60` | value lists 11, object types 7, property definitions 96, classes 7, workflows 0, user groups 2, named ACLs 4, unavailable reads 0, unresolved links 0, nodes 127, links 196 |
+| 3 | Compared with the start (`dd0a0e8a`) | Identical on every count |
+
+This also confirms live that a failed journal rolls back cleanly, including a value list with its automatic owner property.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+None.
+
+### Report: Step 17k-fix, 2026-11-22 19:27:15 -05:00
+
+# Step 17k-fix: searchable properties at create (offline build), PRD D52 Step 17k amendment
+
+#### Harry action needed
+
+Step 1: confirm M-Files Admin is online. Claude then makes a fresh plan of `views.json` (the old plan `d20b603f` is used and rolled back) and dry-runs it; Harry approves and applies it with `-OpenViewGuard`.
+
+| # | Check | Result |
+|---|---|---|
+| 1 | ASCII check after every `.ps1` edit; parse check of `bridge-apply.ps1` | PASS; 0 parse errors |
+| 2 | `test-step17k-views.ps1` | PASS, 67 checks (2 new 17k-fix checks) |
+| 3 | Regression: entry transition, 18b, 17d, 17d2, 17e-prep2, 17e-fix, 17f, workflow aliases, 17g, 17h, 17i, 17j; d58 tests that fake property creation (10e, 13b3, 14c) | PASS (59, 58, 14, 50, 24, 73, 66, 70, 64; 66, 10, 4 checks where counted) |
+| 4 | Gate `run-gate.ps1 -Package d58-step15a` (run `d58-step15a-gate-22`) | PASS: checker 22 of 22, planner 20 of 20 identical to `wp0-run-2` |
+
+**ACME mapping (standing rule).** ACME 1.3.10 views group and filter by Customer and state, and users find contracts by their metadata; both need searchable properties. With this fix every property the bridge creates is searchable, so the Acme build of Contract Value, Customer, dates and the other Table 2 and 3 fields can be used in views and searches. No requirement changes; no new deviation.
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `scripts\bridge-apply.ps1` | `Invoke-Create` `propertyDef`: sets `PropertyDef.ObjectsSearchableByThisProperty = $true` before `AddPropertyDefAdmin` (comment cites the amendment). `Test-Readback` `propertyDef`: mismatch "property is not searchable" when the server reports False; a test fake without the member is skipped (the COM object always has it). No other change. |
+| `scripts\spikes\test-step17g-transition-criteria.ps1`, `test-step17h-state-preconditions.ps1`, `test-step17j-date-criteria.ps1`, `test-step17k-views.ps1` | Fake `PropertyDef` classes gained the `ObjectsSearchableByThisProperty` field. `test-step17k-views.ps1`: two new checks (create sets it true; readback reports False as a mismatch). No assertion weakened. |
+| `scripts\spikes\baselines\d58-step15a-gate-22\` | New gate run output (untracked). |
+
+No vault or server connection. No PRD change in this step.
+
+#### Reflection results
+
+None new (`IPropertyDef.ObjectsSearchableByThisProperty: Boolean` RW, confirmed in the 17k failure report).
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Whether the server keeps the flag at create and indexes the property at once; whether `AddView` then accepts the grouping level.
+
+#### Needs approval
+
+The console approvals of the live cycle. Commands (Claude plans and dry-runs; Harry approves and applies):
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath '.\blueprints\spikes\views.json'
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId {{VIEW_PLAN_ID}}
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{VIEW_PLAN_ID}}
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId {{VIEW_PLAN_ID}} -Apply -OpenViewGuard -ApprovalFile ".\local\approvals\{{VIEW_PLAN_ID}}.apply.json"
+```
+Expected: create 12; readback 12 `match`, including the property searchable. Then readback, discovery, rollback and discovery equal to `1b3bfa89`.
+
+### Report: Step 17k live cycle (after 17k-fix), plan and dry run passed, 2026-11-22 19:28:45 -05:00
+
+#### Harry action needed
+
+Step 1: in an interactive PowerShell 7 console, approve and apply (type testVault when asked), then say "done":
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId c3fc8b59-751b-42d8-ace9-36decb8560e1
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId c3fc8b59-751b-42d8-ace9-36decb8560e1 -Apply -OpenViewGuard -ApprovalFile ".\local\approvals\c3fc8b59-751b-42d8-ace9-36decb8560e1.apply.json"
+```
+
+#### Changes made
+
+None to files except this report. Read only, after Harry confirmed M-Files Admin online: fresh plan `c3fc8b59-751b-42d8-ace9-36decb8560e1` of `views.json` (with the 17k-fix code), ok true, create 12, conflict 0; dry run twelve "would create", `W_DRY_RUN` only; counts before: value lists 18, properties 96, workflows 0, metadata version 656.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Apply and everything after.
+
+#### Needs approval
+
+The console approval above.
+
+### Report: Step 17k live cycle, views applied and read back, 2026-11-22 19:30:32 -05:00
+
+#### Harry action needed
+
+Step 1 (optional, no change): in the M-Files desktop client (or Admin), look for the two common views "ZZ_SPIKE_Active by customer" (grouped by ZZ_SPIKE_Customer; empty, since no objects exist) and "ZZ_SPIKE_About to expire". Report what you see.
+Step 2: in an interactive PowerShell 7 console, roll back (type testVault when asked), then say "done":
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId c3fc8b59-751b-42d8-ace9-36decb8560e1 -Rollback
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback c3fc8b59-751b-42d8-ace9-36decb8560e1 -Apply -ApprovalFile ".\local\approvals\c3fc8b59-751b-42d8-ace9-36decb8560e1.rollback.json"
+```
+
+#### Changes made
+
+None to files except this report.
+
+Apply by Harry (read by Claude from Harry's terminal panel and the journal): plan `c3fc8b59`, journal `complete`; value list 143 (automatic owner property 1207, not rollback owned), items 1 and 2, property `ZZ_SPIKE_Customer` 1208, workflow 125, states 161 to 164, transition 46, views `ZZ_SPIKE_Active by customer` 175 and `ZZ_SPIKE_About to expire` 176; readback 13 `match`; no `W_VIEW_EXTRA_CONDITION` warning.
+
+Claude, read only:
+
+| # | Check | Result |
+|---|---|---|
+| 1 | `bridge-apply.ps1 -Readback c3fc8b59...` | PASS, 13 `match`. Property 1208 read back searchable (17k-fix). View 175: common, conditions State != 163 and != 164, one grouping level on 1208. View 176: common, State = 162, no grouping. The server added no conditions. |
+| 2 | Discovery `local\discovery\a1ba0a80-2ae6-4ae5-8e05-05b2242281dc` | value lists 12, object types 7, property definitions 98, classes 7, workflows 1, user groups 2, named ACLs 4, unavailable reads 0, unresolved links 0, nodes 136, links 207 |
+
+**ACME 1.3.10 result (configuration level).**
+
+| ACME 1.3.10 | Live result |
+|---|---|
+| Active Service Agreements grouped by customer | Common view stored: excludes Expired and Discarded, grouped by a searchable lookup property |
+| Service Agreements about to expire | Common view stored: State = About to expire |
+| My Service Agreements | Not in 17k (deviation D1 c, later step) |
+
+#### Reflection results
+
+Confirmed live: `IVaultViewOperations.AddView` accepts a common `View` with state conditions on built-in property 39 (Lookup typed values) and a grouping level on a searchable property; `GetView` reads them back unchanged. Confirmed live (17k-fix): a property created with `ObjectsSearchableByThisProperty = true` is stored searchable and can be used as a view grouping level.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+What the views list with objects; whether common views appear for non-admin users; client display. Rollback and post-rollback state.
+
+#### Needs approval
+
+The console rollback approval above.
+
+### Report: Step 17k live cycle complete, baseline restored, 2026-11-22 19:32:30 -05:00
+
+#### Harry action needed
+
+Step 1: confirm the maturity level for views and searchable properties (level 4 proposed).
+
+#### Changes made
+
+- `docs\stepsTodemo.md`: views tracker row (line 334) records the passed live cycle, level 4 proposed, with the "My" view deviation and the class-condition gap; new row in the proven scope register (plan `c3fc8b59`).
+- This report.
+
+Rollback by Harry (read by Claude from Harry's terminal panel and the journal): plan `c3fc8b59`, journal `rolledBack`; views 175 and 176 removed first, workflow 125 with its 5 children (stillFound 0), property 1208, items 1 and 2, value list 143 with its owner property 1207; countsCheck match, delta none.
+
+Claude, read only:
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Readback `c3fc8b59` | PASS: all 13 items absent (1207 with its parent list); both views `not present after rollback` |
+| 2 | Discovery `local\discovery\7ed8a4e5-105f-4108-b273-e374ef782f2f` | value lists 11, object types 7, property definitions 96, classes 7, workflows 0, user groups 2, named ACLs 4, unavailable reads 0, unresolved links 0, nodes 127, links 196 |
+| 3 | Compared with the start (`1b3bfa89`) | Identical on every count |
+
+Step 17k summary: first apply `d20b603f` failed at `AddView` (property not searchable) and was rolled back; Step 17k-fix (searchable properties at create, D52 amendment) built and tested; fresh plan `c3fc8b59` applied with `-OpenViewGuard`, readback 13 `match`, discovery, rollback, readback absent, discovery at baseline.
+
+#### Reflection results
+
+None new.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Views with objects; visibility for non-admin users; client display.
+
+#### Needs approval
+
+Level confirmation (Step 1).
+
+### Report: Views level 4 confirmed, 2026-11-22 19:33:08 -05:00
+
+#### Harry action needed
+
+NONE. Remaining ACME items (suggested order): automatic values and the Contract Owner filter (1.3.4, 1.3.3), named ACLs (1.3.3); a small D52 extension for the class condition in views; the "My" view; then the Acme build of the proven pieces and one combined D52 decision for tests on objects. Commit of Steps 17k and 17k-fix is Harry's call.
+
+#### Changes made
+
+`docs\stepsTodemo.md`: views tracker row records level 4 for the views configuration (Harry confirmed 2026-11-22, plan `c3fc8b59`); proven scope register row marked level 4. This report.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+None.
+
+### Report: Step 17l-0, 2026-11-22 19:34:57 -05:00
+
+# Step 17l-0: Design review and D52 draft for automatic values, defaults and the Contract Owner filter (ACME 1.3.4, 1.3.3)
+
+#### Harry action needed
+
+Step 1: answer D1 to D7 below (each has a recommended answer). D1 decides the scope of the next build.
+Step 2: approve, change or decline the draft D52 text, and say whether Claude may add it to `docs\PRD.md`.
+
+No vault command is requested. Offline, docs only.
+
+#### Changes made
+
+This report only. Read: `docs\ACME-REQUIREMENTS.md` 1.3.3 and 1.3.4 (Tables 2 and 3, "Further information"); `blueprints\acme-demo-1.0.json`; the bridge's class create path (`NamePropertyDef` bound to the built-in name property). No code, schema, blueprint, test or PRD change. No vault connection. Property Calculator stays off the ACME path (earlier decision).
+
+**ACME mapping (standing rule: every configuration follows the ACME requirements).**
+
+| ACME says | Mechanism | Status |
+|---|---|---|
+| Contract Number: unique, starting from 1, may be common to both contract types (1.3.4) | One Integer property with automatic value "auto-number" (`MFAutomaticValueTypeAutoNumberSimple`, increment 1), used by both classes | Buildable. Start value 1 Not verified |
+| Contract Title "Service Agreement - Subject - Customer" (Table 2) | A Text property calculated with placeholders (`CalculatedWithPlaceholders`, `CVSExpression`), set as the Service Agreement class name property | Buildable. Placeholder syntax Not verified |
+| Contract Title "NDA - Employee - Customer" (Table 3) | A second calculated Text property, set as the NDA class name property | Buildable, same check |
+| Document Date: current date proposed as default (Tables 2, 3) | An editable default: Metadata Card default rule (D63 path) or a script value calculated once | Needs a choice (D4) |
+| Contract Owner: current user proposed as default (Table 2) | Contract Owner is an Employee lookup (D1 c), so "current user" cannot be set directly | Labelled deviation unless the Employee-to-user reference is added later |
+| Only Contract Managers may be Contract Owner (1.3.3) | A filter on the Contract Owner property (`IPropertyDef.StaticFilter`): Employee objects with Contract Manager = yes | Blocked by a data-model gap: the Acme blueprint has no "Contract Manager" flag on Employee |
+| Employee Roles from a predefined list (1.3.4 "Further information"; Harry's earlier note: CEO, CFO, Sales Director, ...) | A Role value list and a Role property on Employee | Data-model gap in the Acme blueprint |
+
+**Data-model gaps in `blueprints\acme-demo-1.0.json` (named under the standing rule, not changed here).** No Contract Title properties (classes use the built-in name property); no Contract Manager flag and no Role list on Employee. The Acme build must add them; they are configuration of the ACME data model, not deviations.
+
+#### Reflection results
+
+Confirmed by offline reflection of `IngestionPropertiesMfiles\Interop.MFilesAPI.dll`:
+
+| Member | Type, access |
+|---|---|
+| `IPropertyDef.AutomaticValueType` | `MFAutomaticValueType` RW: `None=0`, `CalculatedWithPlaceholders=1`, `CalculatedWithVBScript=2`, `AutoNumberSimple=3`, `WithVBScript=4` |
+| `IPropertyDef.UpdateType` | `MFUpdateType` RW: `Normal=0`, `ServerAuto=1`, `ClientAuto=2` |
+| `IPropertyDefAdmin.AutomaticValue` | `AutomaticValue` RW; `IAutomaticValue`: `ANSIncrement: Int32`, `CVSExpression: String`, `ANVCode`, `CVVCode: String`, `CalculationOrderNumber: Int32`, all RW; `AutomaticValueClass` has a public constructor |
+| `IPropertyDef.StaticFilter` | `SearchConditions` RW (the lookup filter) |
+| `IObjectClassAdmin.NamePropertyDef` | `Int32` RW (already used by the bridge's class create path) |
+
+The placeholder syntax in `CVSExpression` (for example property placeholders by ID), the auto-number start value, and which `UpdateType` the server needs for each automatic type are Not verified; they are the live questions of the spike.
+
+**Design.**
+- Blueprint (proposal): `propertyDefs[].automaticValue: { type: "autoNumber", increment: 1 }` or `{ type: "placeholders", expression: "<text with {property names}>" }`; `classes[].nameProperty: "<property name>"`. Property names in the expression are resolved to IDs at apply time.
+- Smallest fixture for the first build (D1): Integer `ZZ_SPIKE_ContractNumber` (auto-number), Text `ZZ_SPIKE_Subject`, a `ZZ_SPIKE_Customers` value list with a lookup `ZZ_SPIKE_Customer`, Text `ZZ_SPIKE_Title` calculated as "Service Agreement - {ZZ_SPIKE_Subject} - {ZZ_SPIKE_Customer}", and a `ZZ_SPIKE_` Document class whose name property is `ZZ_SPIKE_Title`. Rollback: class, then properties, then the list.
+- Not provable without objects: the numbers issued, the title text on an object.
+
+**Draft D52 extension (report only, not added to the PRD).**
+
+"Narrow extension approved by Harry, <date>: demo Step 17l may run offline implementation and fake-adapter testing, and a later human-run testVault cycle, of automatic property values for one ZZ_SPIKE_ spike blueprint. Scope: (a) an optional `propertyDefs[].automaticValue` with type `autoNumber` (increment) or `placeholders` (an expression whose property names are declared in the blueprint) and an optional `classes[].nameProperty`, in the blueprint, schema and checker; (b) plan, apply, journal, readback and rollback behind a new closed scope guard opened by an explicit switch, writing only `IPropertyDef.AutomaticValueType`, `IPropertyDefAdmin.AutomaticValue` (`ANSIncrement` or `CVSExpression`), `IPropertyDef.UpdateType` as the server requires, and the class `NamePropertyDef`, each member checked by reflection first; (c) readback of the automatic value type, increment or expression and the class name property. The blueprint holds ZZ_SPIKE_ properties, one ZZ_SPIKE_ value list and one ZZ_SPIKE_ class on the Document object type, all created by the plan; rollback removes the class, then the properties, then the list. No VBScript, no default value, no lookup filter, no object creation, no change to existing properties or classes. Same name and GUID check, dry-run default, console approval with typed testVault, and journal as the rest of D52. This extension changes no other phase gate; checker 22 of 22 and planner 20 of 20 stay byte-identical to wp0-run-2; the existing guards are not changed."
+
+#### Blockers
+
+The Contract Owner filter and Roles wait for the Employee data-model additions (D5, D6).
+
+#### Not verified
+
+Placeholder syntax and evaluation; auto-number start and sharing across classes; server rules for `UpdateType`; Metadata Card default rules for dates.
+
+#### Needs approval
+
+| # | Decision | Recommended answer |
+|---|---|---|
+| D1 | Scope of the next build: Contract Number (auto-number) and Contract Title (placeholders and class name property) first; defaults and the Owner filter in a later step? | Yes. They are independent and the first two are fully buildable now. |
+| D2 | One Contract Number property shared by both classes (one counter, as 1.3.4 allows)? | Yes. |
+| D3 | Contract Title as two calculated Text properties, one per class, each the class name property? | Yes; the formats differ per contract type. |
+| D4 | Document Date default "current date": Metadata Card default rule (UI default, editable) or a script value calculated once? | Metadata Card default rule (no VBScript), designed in the later step. |
+| D5 | Contract Owner default "current user": with Employee lookups (D1 c) it cannot be set; accept it as a labelled deviation? | Yes, deviation, recorded with the requirement text. |
+| D6 | Add the missing ACME data model to the Acme build: Contract Manager (Boolean) and Role (value list) on Employee, the two title properties; then the Owner filter as a lookup filter? | Yes; they are part of the ACME data model, not deviations. |
+| D7 | Approve the D52 text above, and may Claude add it to the PRD? | Approve as written; Claude adds it on Harry's word. |
+
+### Report: Step 17l-0 decisions recorded, D52 added, 2026-11-22 19:36:11 -05:00
+
+#### Harry action needed
+
+Step 1: start Step 17l (offline build) with the prompt below when you choose.
+
+#### Changes made
+
+- Harry approved D1 to D7 of the Step 17l-0 report as recommended (2026-11-22, chat: "Approve all"): next build covers Contract Number (auto-number, one property shared by both classes) and Contract Title (one calculated Text property per class, used as the class name property); Document Date default by a Metadata Card default rule in a later step; Contract Owner default is a labelled deviation (Employee lookups, D1 c of Step 17k-0); the Acme build adds the missing ACME data model (Contract Manager flag and Role list on Employee, the title properties) and then the Owner filter; D52 text approved.
+- `docs\PRD.md`: the Step 17l narrow extension appended to the D52 row, text as drafted, dated 2026-11-22. File stays ASCII (0 non-ASCII bytes).
+- This report. No code change.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Everything in the build.
+
+#### Needs approval
+
+None now.
+
+Prompt for Step 17l (offline build):
+
+```
+Read the proven scope register in docs/stepsTodemo.md first. Do not repeat any proven scope or test.
+
+Step 17l: automatic property values, auto-number and placeholder title with class name property (offline build), PRD D52 Step 17l extension (2026-11-22).
+
+ACME requirement (standing rule: every configuration follows docs/ACME-REQUIREMENTS.md; map each line, name each deviation): 1.3.4 Contract Number unique, starting from 1, may be common to both contract types; Contract Title in a fixed format per type ("Service Agreement - Subject - Customer", "NDA - Employee - Customer"). Defaults and the Contract Owner filter are a later step.
+
+Entry condition: the extension is in docs/PRD.md (it is). Do not run any command or MCP tool that connects to a vault. Do not edit docs/PRD.md or docs/ARCHITECTURE.md. Do not set any approval.design value to true.
+
+Tasks:
+1. State the step before any write.
+2. Reflection first: only members not yet listed in Step 17l-0 (for example how PropertyDefAdmin.AutomaticValue is assigned, ObjectClassAdmin.NamePropertyDef on create). Label Confirmed or Not verified.
+3. Schema and checker: propertyDefs[].automaticValue { type: autoNumber, increment } on an Integer property, or { type: placeholders, expression } on a Text property where each {name} in the expression is a declared property; classes[].nameProperty naming a declared Text property associated with the class. Refuse other combinations.
+4. Planner: carry the automatic value and the class name property in the plan items; only on items the plan creates.
+5. Apply: behind a new closed switch, on newly created ZZ_SPIKE_ items only: AutomaticValueType 3 with ANSIncrement, or 1 with CVSExpression built from the expression with each {name} replaced by the server placeholder for that property ID; UpdateType as the server requires (record what is used); the class NamePropertyDef set to the title property. Keep the searchable flag (17k-fix). Journal it all.
+6. Readback: automatic value type, increment or expression (compare after the same placeholder substitution), class name property. Rollback unchanged (class, then properties, then the list).
+7. Write blueprints/spikes/automatic-values.json: ZZ_SPIKE_Customers list (two items), lookup ZZ_SPIKE_Customer, Text ZZ_SPIKE_Subject, Integer ZZ_SPIKE_ContractNumber (autoNumber, increment 1), Text ZZ_SPIKE_Title (placeholders "Service Agreement - {ZZ_SPIKE_Subject} - {ZZ_SPIKE_Customer}"), class ZZ_SPIKE_Class_Agreement on Document with those properties and nameProperty ZZ_SPIKE_Title; approval.design false.
+8. Tests: fakes that behave like the live COM objects. Cover checker and scope refusals, absent, null, empty and one-item collections, create, journal, readback match and mismatches, closed switch, rollback order.
+9. Run scripts/check-ascii.ps1 after every .ps1 edit, the new tests, all 17d to 17k, 18b, entry-transition, workflow-alias and the d58 10e, 13b3, 14c tests, and run-gate.ps1 -Package d58-step15a (checker 22/22, planner 20/20 identical to wp0-run-2).
+10. Write the approval package in docs/PROGRESS.md with the ACME 1.3.4 mapping table and each deviation.
+
+Report in docs/PROGRESS.md under "### Report: Step 17l, <date and time>" (clock time). Chat reply one line. Then stop.
+```
+
+### Report: Step 17l, 2026-11-22 19:54:49 -05:00
+
+# Step 17l: Automatic property values and class name property (offline build), PRD D52 Step 17l extension
+
+#### Harry action needed
+
+Step 1: approve the design of `blueprints\spikes\automatic-values.json` (reply "Approve design"). Claude then sets `approval.design` true.
+Step 2: confirm M-Files Admin is online for the live cycle (one plan, no groups).
+
+No command is needed now.
+
+| # | Check | Result |
+|---|---|---|
+| 1 | ASCII check after every `.ps1` edit; parse check of the three bridge scripts | PASS; 0 parse errors |
+| 2 | New test `test-step17l-automatic-values.ps1` | PASS, 67 checks |
+| 3 | Regression: entry transition, 18b, 17d, 17d2, 17e-prep2, 17e-fix, 17f, workflow aliases, 17g, 17h, 17i, 17j, 17k; d58 10e, 13b3, 14c | PASS (59, 58, 14, 50, 24, 73, 66, 70, 64, 67; 66, 10, 4 checks where counted) |
+| 4 | Gate `run-gate.ps1 -Package d58-step15a` (run `d58-step15a-gate-23`) | PASS: checker 22 of 22, planner 20 of 20 identical to `wp0-run-2` |
+
+**ACME 1.3.4 mapping (standing rule).**
+
+| ACME 1.3.4 | What 17l builds | Status |
+|---|---|---|
+| Contract Number: unique, from 1, may be common to both types | Integer property with auto-number, increment 1 (one property, to be shared by both classes in the Acme build) | Built offline; start value Not verified |
+| Contract Title "Service Agreement - Subject - Customer" | Text property calculated with placeholders, used as the class name property | Built offline (spike stand-ins for Subject and Customer); placeholder syntax `%PROPERTY_<id>%` Not verified |
+| Contract Title "NDA - Employee - Customer" | Same pattern on the NDA class | Acme build |
+| Document Date default "current date" | Not in 17l | Later step (Metadata Card default rule, D4) |
+| Contract Owner default "current user" | Not in 17l | Labelled deviation (D1 c of 17k-0) |
+| Contract Owner limited to Contract Managers (1.3.3) | Not in 17l | After the Contract Manager flag is added to Employee (D6) |
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `schema\blueprint-1.0.schema.json` | `propertyDefs[].automaticValue { type: autoNumber or placeholders, increment, expression }`; `classes[].nameProperty`. |
+| `scripts\bridge-check.ps1` | autoNumber only on Integer with an increment and no expression; placeholders only on Text with an expression whose `{names}` are properties declared earlier; at least one placeholder; class `nameProperty` declared, Text, and not also listed in the class properties. |
+| `scripts\bridge-plan.ps1` | New `Add-AutomaticValuePlans`: carries the automatic value (type, increment or expression and placeholder names) and the class name property into the plan items; only on items the plan creates; placeholder properties must be usable. |
+| `scripts\bridge-apply.ps1` | New switch `-OpenAutoValueGuard` (only with `-PlanId`). New `Test-AutoValuePlanScope` (Document reused; at most one ZZ_SPIKE_ list; ZZ_SPIKE_ properties all created, at least one automatic; one ZZ_SPIKE_ class on Document, no workflow, name property with a placeholders value; implicit items allowed), `Assert-AutoValueApplyGuard` (`E_AUTO_VALUE_GUARD_CLOSED`, before any connection), `Get-ClassNamePropertyId` (guarded name property, otherwise the built-in name property as before) and `ConvertTo-PlaceholderExpression` (`{name}` to `%PROPERTY_<id>%`). Property create writes `AutomaticValueType` 3 with `ANSIncrement`, or 1 with `CVSExpression`, through a new `AutomaticValue`; `UpdateType` is left as created and recorded at readback. The class create path takes the name property from `Get-ClassNamePropertyId`. Journal records the automatic value (resolved and source expression). Readback compares type, increment or expression, and the class name property; it records the update type as an observation. `Test-ClassScope` allows `nameProperty` only inside the exact scope. Rollback unchanged. |
+| `blueprints\spikes\automatic-values.json` | New fixture: list `ZZ_SPIKE_AV_Customers` (two items), lookup `ZZ_SPIKE_AV_Customer`, Text `ZZ_SPIKE_AV_Subject`, Integer `ZZ_SPIKE_AV_ContractNumber` (auto-number 1), Text `ZZ_SPIKE_AV_Title` ("Service Agreement - {ZZ_SPIKE_AV_Subject} - {ZZ_SPIKE_AV_Customer}"), class `ZZ_SPIKE_AV_Agreement` on Document with name property `ZZ_SPIKE_AV_Title`. `approval.design` false. |
+| `scripts\spikes\test-step17l-automatic-values.ps1` | New offline test, 67 checks: schema and checker (10 refusals; four proven blueprints still accepted); planner; scope (in scope; implicit items allowed; four other scopes do not claim it; 19 refusals including null and empty collections); guards and helpers; apply refused without the switch; dry run (8 creates); apply with readback match on all 8 items; stored values; class name property first and required; journal; update-type observations; 5 readback mismatches; rollback order class, four properties, two values, list; post-rollback absence; switch refused outside `-PlanId`. |
+| `docs\stepsTodemo.md` | On Harry's request: ACME status table rows 2, 9, 10, 12, 13, 15, 16, 17, 20, 21 and the count line updated to today's proven state. Row 2 corrected: neither Acme blueprint declares a Role list or a Contract Manager flag. |
+| `scripts\spikes\baselines\d58-step15a-gate-23\` | New gate run output (untracked). |
+
+No vault or server connection. No PRD change in this step.
+
+#### Reflection results
+
+No new member beyond Step 17l-0 (`IPropertyDef.AutomaticValueType`, `UpdateType`; `IPropertyDefAdmin.AutomaticValue`; `IAutomaticValue.ANSIncrement`, `CVSExpression`; `AutomaticValueClass`; `IObjectClassAdmin.NamePropertyDef`).
+
+#### Blockers
+
+None for the build.
+
+#### Not verified
+
+Placeholder syntax `%PROPERTY_<id>%` and whether the server keeps it unchanged; the update type the server needs for each automatic type; auto-number start value; values on objects.
+
+#### Needs approval
+
+1. Design approval of `blueprints\spikes\automatic-values.json`.
+2. Live cycle (after design approval; M-Files Admin confirmed online before each vault-connected command). One plan:
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-plan.ps1 -BlueprintPath '.\blueprints\spikes\automatic-values.json'
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId {{AV_PLAN_ID}}
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId {{AV_PLAN_ID}}
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId {{AV_PLAN_ID}} -Apply -OpenAutoValueGuard -ApprovalFile ".\local\approvals\{{AV_PLAN_ID}}.apply.json"
+```
+Expected: create 8 (list, two items, four properties, class) plus Document reused; readback 8 `match`. Then readback, discovery, rollback, discovery equal to `7ed8a4e5`.
+
+### Report: Step 17l design approval recorded, 2026-11-22 19:56:38 -05:00
+
+#### Harry action needed
+
+Step 1: confirm M-Files Admin is online. Claude then plans and dry-runs `automatic-values.json`; Harry approves and applies it with `-OpenAutoValueGuard` in the console.
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `blueprints\spikes\automatic-values.json` | `approval` set to design true, approvedBy Harry, date 2026-11-22, on Harry's chat approval ("Approve design"). Nothing else changed. |
+
+`bridge-check.ps1` on the fixture: ok, 0 errors; warnings `W_DESIGNED_VALUE` for the two designed list items only. `test-step17l-automatic-values.ps1`: 67 passed. No `.ps1` changed; gate not rerun.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Any live behaviour.
+
+#### Needs approval
+
+The console approvals of the live cycle.
+
+### Report: Chat hand-over written, 2026-11-22 19:58:16 -05:00
+
+#### Harry action needed
+
+NONE. To continue in a new chat, paste the kick-off prompt from section 1 of `docs\HANDOVER-NEXT-CHAT.md`.
+
+#### Changes made
+
+`docs\HANDOVER-NEXT-CHAT.md` rewritten on Harry's request (the 2026-11-16 version stays in git history): kick-off prompt, project summary, rules, current state (vault at baseline, commits, uncommitted work), proven capabilities with switches and plans, decisions in force, next steps (Step 17l live cycle first), working notes and key files. This report.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Nothing new.
+
+#### Needs approval
+
+None.
+
+### Report: Step 17l live cycle, plan passed, dry run refused (E_UNSUPPORTED), 2026-11-22 20:03:00 -05:00
+
+#### Harry action needed
+
+Step 1: decide on the fix below (recommended: Claude fixes Test-AutoValuePlanScope in scripts\bridge-apply.ps1 and adds a test with the live plan shape; no vault connection). Nothing to run in the console yet. Do NOT approve plan f6a4d504; it cannot apply.
+
+#### Changes made
+
+None to code, blueprints or the PRD. Read only, after Harry confirmed M-Files Admin online (2026-11-22 20:01): MCP bridge_plan and bridge_apply (no approval file, dry run). This report and the stepsTodemo.md row 20 note.
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Plan of blueprints\spikes\automatic-values.json | ok true. Plan f6a4d504-1cb7-4d22-8600-2b6f31589b9c, fingerprint a5cf1c87..., 8 create, 3 reuse (Document object type, its implicit property and class), 0 implicit, 0 conflict. Warnings: W_DESIGNED_VALUE x2 (the two list items). Plan items carry autoNumber (increment 1), the placeholders expression with its two placeholder names, and nameProperty ZZ_SPIKE_AV_Title on the class |
+| 2 | Dry run of f6a4d504 | ok false, exit 1. Error E_UNSUPPORTED: "Field 'nameProperty' on a class is outside the 8d scope" at class.ZZ_SPIKE_AV_Agreement. Eight "would create" items shown, W_DRY_RUN. Counts before: value lists 18, object types 7, properties 96, classes 7, workflows 0, metadata version 668. Nothing written |
+
+#### ACME mapping (standing rule)
+
+| ACME line | Design item | Status now |
+|---|---|---|
+| 1.3.4 Contract Number unique, from 1, common to both types | Integer ZZ_SPIKE_AV_ContractNumber, autoNumber increment 1 | Planned; apply blocked. Start value Not verified |
+| 1.3.4 Contract Title "Service Agreement - Subject - Customer" | Text ZZ_SPIKE_AV_Title, placeholders, class name property | Planned; apply blocked. Placeholder syntax Not verified |
+| Deviations | None added by this step | Unchanged from Step 17l report |
+
+#### Reflection results
+
+None new.
+
+#### Blockers
+
+Finding (cause from reading the code; Not verified by a run): Test-AutoValuePlanScope (scripts\bridge-apply.ps1, around lines 636 to 640) builds its non-create list as every plan item whose action is not 'implicit', then requires exactly one such item (the Document object type). The live plan lists the Document implicit property and class with action 'reuse' (reason "implicit item of the reused object type"), so the list has three items, the function returns false, and the class field nameProperty is refused at line 1799 (the allowed-field list). The offline test (67 checks) used fakes whose implicit items had action 'implicit', so it did not catch this. The same check would also close the guard for the real apply (E_AUTO_VALUE_GUARD_CLOSED), so the apply cannot proceed with the current code. No other 17l function is implicated by this reading.
+
+Proposed fix (smallest): in Test-AutoValuePlanScope, ignore reuse items that are implicit items of the reused Document type (kind propertyDef key Document, kind class key Document), or also treat them as implicit; add a test using the exact live plan shape (3 reuse items); rerun the 17l test, the 17d to 17k, 18b, entry-transition, workflow-alias and d58 10e, 13b3, 14c regression tests, check-ascii.ps1 and the gate (checker 22 of 22, planner 20 of 20). This touches only the new 17l scope function, no proven path.
+
+#### Not verified
+
+The cause above (no run); every live behaviour of the cycle (placeholder syntax kept, auto-number start, UpdateType).
+
+#### Needs approval
+
+Harry: may Claude make the fix and test described above (offline, no vault connection)? After it, Claude makes a fresh plan (new Admin-online confirmation) and dry-runs again; plan f6a4d504 stays unused.
+
+### Report: Step 17l-fix, scope function rejected the live plan shape (offline fix, tests not yet run), 2026-11-22 20:07:44 -05:00
+
+#### Harry action needed
+
+Step 1: in your PowerShell 7 console, run the offline tests below (no vault connection) and paste back the last lines of the output. Then say "go" and confirm M-Files Admin is online; Claude makes a fresh plan and dry-runs it.
+
+```powershell
+pwsh -NoProfile -File .\scripts\check-ascii.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-step17l-automatic-values.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-step17k-views.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-step17j-date-criteria.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-step17h-state-preconditions.ps1
+pwsh -NoProfile -File .\scripts\spikes\test-step17g-transition-criteria.ps1
+```
+
+Expected: ASCII check clean; 17l reports PASS with 71 checks (67 plus 4 new); the other four report their earlier counts (67, 64, 66, 70 per the 17l report: 17k 67, 17j 64, 17h 66, 17g 70). Only these five tests are asked for because the change is in one function that no other scope calls; the full regression set and the gate can run after the live cycle if you want them.
+
+#### Changes made
+
+Duplicate-work check first (read only): git log and status, a search for the function in all copies, the MCP server's script path, PROGRESS.md. Result: Test-AutoValuePlanScope is uncommitted 17l work (never in git history), exists only in scripts\bridge-apply.ps1 and its test, and the MCP server calls that same file. No earlier fix or report covers this. Earlier scope functions did not meet the shape because their fixtures did not reuse the Document type.
+
+| File | Change |
+|---|---|
+| scripts\bridge-apply.ps1 (Test-AutoValuePlanScope, line 630) | The non-create filter now also skips a plan item only when ALL hold: action reuse, kind propertyDef or class, key Document, reason exactly "implicit item of the reused object type" (the planner's text, bridge-plan.ps1 line 598). Everything else is unchanged; exactly one other non-create item (the Document object type reuse) is still required |
+| scripts\spikes\test-step17l-automatic-values.ps1 | 4 new checks after the "implicit plan items are allowed" check: live shape with the two Document reuse items is in scope; refused: Document property reuse with another reason, reuse of another property with the implicit reason, reuse of another kind with the implicit reason |
+
+ASCII: no non-ASCII byte in either file (grep). check-ascii.ps1 not run by Claude. No vault connection. No PRD change. Plan f6a4d504 stays unused.
+
+#### ACME mapping (standing rule)
+
+Same as the preceding report: 1.3.4 Contract Number and Contract Title are the lines touched; no requirement change, no new deviation.
+
+#### Reflection results
+
+None new.
+
+#### Blockers
+
+Claude cannot run PowerShell here: the VM has no pwsh, and the attempt to install one in the cloud workspace was refused by the permission check (not worked around). The tests need Harry's console.
+
+#### Not verified
+
+That the fix passes the tests (not run); that the live dry run then returns ok true; every live behaviour of the cycle.
+
+#### Needs approval
+
+None beyond running the commands above.
+
+### Report: Step 17l-fix offline tests passed, 2026-11-22 20:11:56 -05:00
+
+#### Harry action needed
+
+Step 1: confirm the M-Files Admin tools are online. Claude then makes a fresh plan of blueprints\spikes\automatic-values.json and dry-runs it (MCP bridge_plan and bridge_apply without approval; no write). Plan f6a4d504 stays unused.
+
+#### Changes made
+
+Duplicate-work check first (read only): git log, git diff --stat, and the PROGRESS.md reports from Step 17l-0 through Step 17l-fix. Result: the class name-property refusal ("Field 'nameProperty' on a class is outside the 8d scope") is already fixed in Test-AutoValuePlanScope (scripts\bridge-apply.ps1, uncommitted Step 17l-fix work). No new code change was needed and none was made. Claude checked that the five tests use fake COM objects only (no vault connection) and ran them on this machine (pwsh is available here; the blocker in the 17l-fix report does not apply to this session).
+
+| # | Command | Result |
+|---|---|---|
+| 1 | scripts\check-ascii.ps1 | OK, exit 0 |
+| 2 | test-step17l-automatic-values.ps1 | PASS, 71 checks (67 plus 4 new) |
+| 3 | test-step17k-views.ps1 | PASS, 67 checks |
+| 4 | test-step17j-date-criteria.ps1 | PASS, 64 checks |
+| 5 | test-step17h-state-preconditions.ps1 | PASS, 66 checks |
+| 6 | test-step17g-transition-criteria.ps1 | PASS, 73 checks |
+
+Correction: the 17l-fix report expected 70 checks for 17g. Every earlier 17g run in this file reports 73 (for example the 17g build report and both regression rows). 70 is the 17i count. 73 is the correct result.
+
+#### Reflection results
+
+None new.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+That the live dry run now returns ok true. Every live behaviour of the cycle (placeholder syntax kept, auto-number start, UpdateType). The full regression set and the gate were not run.
+
+#### Needs approval
+
+None beyond the Admin-online confirmation above.
+
+### Report: Step 17l live cycle (after 17l-fix), plan and dry run passed, 2026-11-22 20:14:47 -05:00
+
+#### Harry action needed
+
+Step 1: in an interactive PowerShell 7 console, approve and apply (type testVault when asked), then say "done":
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId 56a13f0f-b6b9-475d-af32-14c05cfcd097
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -PlanId 56a13f0f-b6b9-475d-af32-14c05cfcd097 -Apply -OpenAutoValueGuard -ApprovalFile ".\local\approvals\56a13f0f-b6b9-475d-af32-14c05cfcd097.apply.json"
+```
+
+Expected: 8 creates, Document reused, readback 8 match. Do NOT use plan f6a4d504.
+
+#### Changes made
+
+None to files except this report. Read only, after Harry confirmed M-Files Admin online: MCP bridge_plan and bridge_apply (no approval file, dry run).
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Plan of blueprints\spikes\automatic-values.json | ok true. Plan 56a13f0f-b6b9-475d-af32-14c05cfcd097, fingerprint a5cf1c87... (same as f6a4d504), create 8, reuse 3 (Document object type, its implicit property 1013 and class), implicit 0, conflict 0. Warnings W_DESIGNED_VALUE x2. Items carry autoNumber (increment 1), the placeholders expression and nameProperty ZZ_SPIKE_AV_Title |
+| 2 | Dry run of 56a13f0f | ok true, exit 0. Eight "would create" items, three reuse "not written", W_DRY_RUN only. The nameProperty E_UNSUPPORTED refusal is gone. Counts before: value lists 18, object types 7, properties 96, classes 7, workflows 0, metadata version 668. Nothing written |
+
+#### ACME mapping (standing rule)
+
+| ACME line | Design item | Status now |
+|---|---|---|
+| 1.3.4 Contract Number | Integer ZZ_SPIKE_AV_ContractNumber, autoNumber increment 1 | Dry run passed; apply pending |
+| 1.3.4 Contract Title | Text ZZ_SPIKE_AV_Title, placeholders, class name property | Dry run passed; apply pending |
+
+#### Reflection results
+
+None new.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+The apply and everything after it: whether the server keeps the %PROPERTY_<id>% placeholders and the auto-number, which UpdateType it reports, readback, rollback and the baseline check.
+
+#### Needs approval
+
+The console approval and apply above.
+
+### Report: Step 17l live cycle, automatic values applied and read back, 2026-11-22 20:18:54 -05:00
+
+#### Harry action needed
+
+Step 1 (optional, no change): in M-Files Admin, open property ZZ_SPIKE_AV_Title (1213) and ZZ_SPIKE_AV_ContractNumber (1212), Automatic Values tab, and class ZZ_SPIKE_AV_Agreement (55). Report what you see (expected: calculated value with placeholders "Service Agreement - Subject - Customer"; automatic numbering, increment 1; class name property ZZ_SPIKE_AV_Title).
+Step 2: in an interactive PowerShell 7 console, roll back (type testVault when asked), then say "done":
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-approve.ps1 -PlanId 56a13f0f-b6b9-475d-af32-14c05cfcd097 -Rollback
+```
+
+```powershell
+pwsh -NoProfile -File .\scripts\bridge-apply.ps1 -Rollback 56a13f0f-b6b9-475d-af32-14c05cfcd097 -Apply -ApprovalFile ".\local\approvals\56a13f0f-b6b9-475d-af32-14c05cfcd097.rollback.json"
+```
+
+#### Changes made
+
+None to files except this report.
+
+Apply by Harry (read by Claude from Harry's terminal panel and the journal): plan 56a13f0f, journal complete. Value list ZZ_SPIKE_AV_Customers 144 (automatic owner property 1209, W_VALUELIST_PROPERTY as expected), items 1 and 2, properties ZZ_SPIKE_AV_Customer 1210, ZZ_SPIKE_AV_Subject 1211, ZZ_SPIKE_AV_ContractNumber 1212, ZZ_SPIKE_AV_Title 1213, class ZZ_SPIKE_AV_Agreement 55 with namePropertyDef 1213. Counts before: value lists 18, object types 7, properties 96, classes 7, workflows 0, metadata version 668. After: 19, 7, 101, 8, 0, 674.
+
+Claude, read only (Admin online confirmed by Harry for this cycle):
+
+| # | Check | Result |
+|---|---|---|
+| 1 | MCP bridge_readback 56a13f0f | ok true, 9 match (list, its implicit property, 2 items, 4 properties, class). Journal status complete |
+| 2 | Journal automatic values | 1212: autoNumber, increment 1. 1213: placeholders, stored as "Service Agreement - %PROPERTY_1211% - %PROPERTY_1210%" from the source "{ZZ_SPIKE_AV_Subject} - {ZZ_SPIKE_AV_Customer}"; readback compares the expression and reports match |
+| 3 | Observation UpdateType | 0 for both 1212 and 1213 (left as created) |
+
+#### ACME mapping (standing rule)
+
+| ACME line | Design item | Live result |
+|---|---|---|
+| 1.3.4 Contract Number | Integer, autoNumber increment 1 | Stored and read back. Start value with objects Not verified |
+| 1.3.4 Contract Title "Service Agreement - Subject - Customer" | Text, placeholders, class name property | Stored and read back; server kept the %PROPERTY_<id>% expression; class name property 1213 read back |
+| Deviations | None added | Unchanged |
+
+#### Reflection results
+
+Confirmed live: PropertyDefAdmin.AutomaticValue with AutomaticValueType 3 (ANSIncrement) and 1 (CVSExpression with %PROPERTY_<id>% placeholders) is stored and read back unchanged; ObjectClassAdmin.NamePropertyDef set to a created Text property on class create is stored. UpdateType reported as 0.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Values computed on real objects (auto-number start, title text with lookup display values); client display; the meaning of UpdateType 0. Rollback and post-rollback state.
+
+#### Needs approval
+
+The console rollback approval above.
+
+### Report: Step 17l live cycle complete, baseline restored, 2026-11-22 20:21:02 -05:00
+
+#### Harry action needed
+
+Step 1: confirm the maturity level for automatic values (auto-number, placeholder title as class name property): level 4 proposed.
+
+#### Changes made
+
+- docs\stepsTodemo.md: tracker row 20 records the passed live cycle (plan 56a13f0f), level 4 proposed; new row in the proven scope register after the views row.
+- This report.
+
+Rollback by Harry (read by Claude from Harry's terminal panel): plan 56a13f0f, would remove 8, removed in order class 55, properties 1213, 1212, 1211, 1210, items 2 and 1, value list 144 with its implicit property 1209 (removed with parent); countsCheck against journal countsBefore match, delta none. Warning W_OBJECTS_NOT_CHECKED for class 55 (expected; no objects were created).
+
+Claude, read only:
+
+| # | Check | Result |
+|---|---|---|
+| 1 | MCP bridge_readback 56a13f0f | ok true, 9 match, every item "not present after rollback"; journal status rolledBack |
+| 2 | Counts now | value lists 18, object types 7, properties 96, classes 7, workflows 0 (metadata version 681). Identical to the counts before apply |
+
+Discovery was not run (the 17k cycle ran one); counts and readback cover the owned items.
+
+Step 17l summary: first plan f6a4d504 refused at dry run (scope function, E_UNSUPPORTED on nameProperty); Step 17l-fix built and tested offline (17l 71, 17k 67, 17j 64, 17h 66, 17g 73 checks); fresh plan 56a13f0f dry run ok, applied with -OpenAutoValueGuard, readback 9 match, rollback, readback absent, counts at baseline.
+
+#### Reflection results
+
+None new (see the apply report).
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Values on real objects (auto-number start, title text with lookup display values); client display; meaning of UpdateType 0; a full discovery after rollback.
+
+#### Needs approval
+
+Level confirmation (Step 1).
+
+### Report: Automatic values level 4 confirmed, 2026-11-22 20:21:53 -05:00
+
+#### Harry action needed
+
+NONE.
+
+#### Changes made
+
+docs\stepsTodemo.md: tracker row 20 now reads level 4 (configuration; Harry confirmed 2026-11-22); the proven scope register row for automatic values reads level 4. This report.
+
+#### Reflection results
+
+None.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Values on real objects; client display; meaning of UpdateType 0.
+
+#### Needs approval
+
+None. Step 17l work (17l, 17l-fix, live cycle) is uncommitted; commit only on Harry's request.

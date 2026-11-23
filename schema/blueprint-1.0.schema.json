@@ -35,7 +35,8 @@
     "workflows": { "type": "array", "items": { "$ref": "#/definitions/workflow" } },
     "classes": { "type": "array", "items": { "$ref": "#/definitions/class" } },
     "usersAndGroups": { "type": "array", "items": { "$ref": "#/definitions/userAndGroup" } },
-    "peopleToProvision": { "type": "array", "items": { "$ref": "#/definitions/provisionPerson" } }
+    "peopleToProvision": { "type": "array", "items": { "$ref": "#/definitions/provisionPerson" } },
+    "views": { "type": "array", "items": { "$ref": "#/definitions/view" } }
   },
   "definitions": {
     "nonempty": { "type": "string", "pattern": "\\S" },
@@ -89,6 +90,29 @@
       },
       "allOf": [{ "$ref": "#/definitions/evidenceWhenExtracted" }]
     },
+    "view": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "common", "conditions", "source"],
+      "properties": {
+        "name": { "$ref": "#/definitions/nonempty" },
+        "common": { "const": true },
+        "conditions": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["state", "operator"],
+            "properties": {
+              "state": { "$ref": "#/definitions/nonempty" },
+              "operator": { "enum": ["=", "!="] }
+            }
+          }
+        },
+        "groupBy": { "$ref": "#/definitions/nonempty" },
+        "source": { "$ref": "#/definitions/source" },
+        "evidence": { "$ref": "#/definitions/evidence" }
+      },
+      "allOf": [{ "$ref": "#/definitions/evidenceWhenExtracted" }]
+    },
     "valueList": {
       "type": "object", "additionalProperties": false,
       "required": ["name", "source", "values"],
@@ -132,6 +156,15 @@
         "alias": { "$ref": "#/definitions/nonempty" },
         "mode": { "$ref": "#/definitions/mode" },
         "dataType": { "enum": ["Text", "Integer", "Floating", "Date", "Timestamp", "Boolean", "MultiLineText", "Lookup", "MultiSelectLookup"] },
+        "automaticValue": {
+          "type": "object", "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": { "enum": ["autoNumber", "placeholders"] },
+            "increment": { "type": "integer", "minimum": 1 },
+            "expression": { "$ref": "#/definitions/nonempty" }
+          }
+        },
         "lookupTarget": {
           "type": "object", "additionalProperties": false,
           "required": ["kind", "name"],
@@ -289,6 +322,7 @@
         "properties": { "type": "array", "items": { "$ref": "#/definitions/association" } },
         "workflow": { "oneOf": [{ "$ref": "#/definitions/nonempty" }, { "type": "null" }] },
         "workflowMode": { "enum": ["default", "forced"] },
+        "nameProperty": { "$ref": "#/definitions/nonempty" },
         "source": { "$ref": "#/definitions/source" },
         "evidence": { "$ref": "#/definitions/evidence" }
       },

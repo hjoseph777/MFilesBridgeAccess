@@ -15,6 +15,8 @@ param(
     [switch]$OpenPreconditionGuard,
     [switch]$OpenAssignmentGuard,
     [switch]$OpenDateCriteriaGuard,
+    [switch]$OpenViewGuard,
+    [switch]$OpenAutoValueGuard,
     [ValidateSet('FirstPass', 'PersonGroup')][string]$ProvisioningProfile = 'FirstPass',
     [switch]$DeleteOwnedAccounts
 )
@@ -42,7 +44,9 @@ $script:criteriaScopeOpen = $false
 $script:preconditionScopeOpen = $false
 $script:assignmentScopeOpen = $false
 $script:dateCriteriaScopeOpen = $false
-$SupportedKinds = @('valueList', 'value', 'objectType', 'propertyDef', 'implicitClassAssociation', 'workflow', 'state', 'transition', 'class', 'userGroup')
+$script:viewScopeOpen = $false
+$script:autoValueScopeOpen = $false
+$SupportedKinds = @('valueList', 'value', 'objectType', 'propertyDef', 'implicitClassAssociation', 'workflow', 'state', 'transition', 'class', 'userGroup', 'view')
 # Property 0 (name or title) and the 11 system properties; class readback ignores them.
 $SystemPropertyIds = @(0, 20, 21, 22, 23, 24, 25, 30, 31, 32, 89, 101)
 $NamePropertyName = 'Name or title'
@@ -560,6 +564,281 @@ function New-TransitionCriteria($Condition, [int]$PropertyId) {
     $criteria = New-Object -ComObject MFilesAPI.SearchConditions
     $criteria.Add(-1, $searchCondition)
     return , $criteria
+}
+
+# Step 17l (PRD D52, 2026-11-22): the only plan that may write automatic values or a class name property. Built-in
+# Document type reused; at most one ZZ_SPIKE_ value list with ZZ_SPIKE_ items; ZZ_SPIKE_ properties, all created, at
+# least one with an automatic value; exactly one ZZ_SPIKE_ class on Document, created, no workflow, with a name
+# property that has a placeholders value. No workflow, group or person. Implicit plan items are allowed.
+function Test-AutoValuePlanScope($Plan, $Blueprint) {
+    if ($Plan -isnot [System.Collections.IDictionary] -or $Blueprint -isnot [System.Collections.IDictionary] -or
+        $Plan.items -isnot [array] -or $Blueprint.propertyDefs -isnot [array] -or $Blueprint.propertyDefs.Count -eq 0 -or
+        $Blueprint.propertyDefs.Count -gt 6 -or $Blueprint.classes -isnot [array] -or $Blueprint.classes.Count -ne 1 -or
+        $Blueprint.objectTypes -isnot [array] -or $Blueprint.objectTypes.Count -ne 1 -or $Blueprint.valueLists -isnot [array] -or
+        $Blueprint.valueLists.Count -gt 1 -or $Blueprint.Contains('peopleToProvision')) { return $false }
+    if ($Blueprint.workflows -isnot [array] -or $Blueprint.workflows.Count -ne 0) { return $false }
+    foreach ($field in @('usersAndGroups', 'views')) {
+        if ($Blueprint.Contains($field) -and ($Blueprint[$field] -isnot [array] -or $Blueprint[$field].Count -ne 0)) { return $false }
+    }
+    $type = $Blueprint.objectTypes[0]
+    if ($type -isnot [System.Collections.IDictionary] -or [string]$type.name -cne 'Document' -or $type.mode -cne 'reuse') { return $false }
+    $expected = [System.Collections.Generic.List[string]]::new()
+    $listName = ''
+    if ($Blueprint.valueLists.Count -eq 1) {
+        $list = $Blueprint.valueLists[0]
+        if ($list -isnot [System.Collections.IDictionary] -or $list.name -isnot [string] -or
+            -not $list.name.StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or $list.mode -cne 'create' -or $list.values -isnot [array]) { return $false }
+        $listName = [string]$list.name
+        $expected.Add("valueList|$listName")
+        foreach ($value in $list.values) {
+            if ($value -isnot [System.Collections.IDictionary] -or $value.name -isnot [string] -or
+                -not $value.name.StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal)) { return $false }
+            $expected.Add("value|$listName/$($value.name)")
+        }
+    }
+    $properties = @{}
+    $automaticCount = 0
+    foreach ($property in $Blueprint.propertyDefs) {
+        if ($property -isnot [System.Collections.IDictionary] -or $property.name -isnot [string] -or
+            -not $property.name.StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or $property.mode -cne 'create') { return $false }
+        foreach ($field in $property.Keys) { if ($field -cnotin @('name', 'alias', 'dataType', 'mode', 'source', 'evidence', 'lookupTarget', 'automaticValue')) { return $false } }
+        if ($property.Contains('lookupTarget') -and ([string]$property.lookupTarget.kind -cne 'valueList' -or [string]$property.lookupTarget.name -cne $listName)) { return $false }
+        $items = @($Plan.items | Where-Object { $_ -is [System.Collections.IDictionary] -and $_.kind -ceq 'propertyDef' -and $_.key -ceq $property.name })
+        if ($items.Count -ne 1) { return $false }
+        if ($property.Contains('automaticValue')) {
+            $automaticCount++
+            $declared = $property.automaticValue
+            $planned = $items[0].automaticValue
+            if ($planned -isnot [System.Collections.IDictionary] -or [string]$planned.type -cne [string]$declared.type) { return $false }
+            if ([string]$declared.type -ceq 'autoNumber') {
+                if ([int]$planned.increment -ne [int]$declared.increment) { return $false }
+            } elseif ([string]$planned.expression -cne [string]$declared.expression) { return $false }
+        } elseif ($items[0].Contains('automaticValue')) { return $false }
+        $properties[$property.name] = $property
+        $expected.Add("propertyDef|$($property.name)")
+    }
+    if ($automaticCount -eq 0) { return $false }
+    $class = $Blueprint.classes[0]
+    if ($class -isnot [System.Collections.IDictionary] -or $class.name -isnot [string] -or
+        -not $class.name.StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or $class.mode -cne 'create' -or
+        [string]$class.objectType -cne 'Document' -or $null -ne $class.workflow -or -not $class.Contains('nameProperty')) { return $false }
+    $nameProperty = $properties[[string]$class.nameProperty]
+    if ($null -eq $nameProperty -or -not $nameProperty.Contains('automaticValue') -or [string]$nameProperty.automaticValue.type -cne 'placeholders') { return $false }
+    $classItems = @($Plan.items | Where-Object { $_ -is [System.Collections.IDictionary] -and $_.kind -ceq 'class' -and $_.key -ceq $class.name })
+    if ($classItems.Count -ne 1 -or [string]$classItems[0].nameProperty -cne [string]$class.nameProperty) { return $false }
+    $expected.Add("class|$($class.name)")
+    # The planner lists the implicit Document property and class of the reused Document type as 'reuse' (bridge-plan.ps1, reason below), not as 'implicit'.
+    $others = @($Plan.items | Where-Object { $_ -is [System.Collections.IDictionary] -and $_.action -cne 'implicit' -and -not ($_.action -ceq 'reuse' -and $_.kind -cin @('propertyDef', 'class') -and [string]$_.key -ceq 'Document' -and [string]$_.reason -ceq 'implicit item of the reused object type') })
+    $creates = @($others | Where-Object { $_.action -ceq 'create' })
+    $nonCreates = @($others | Where-Object { $_.action -cne 'create' })
+    if ($nonCreates.Count -ne 1 -or $nonCreates[0].kind -cne 'objectType' -or [string]$nonCreates[0].key -cne 'Document' -or $nonCreates[0].action -cne 'reuse') { return $false }
+    if ($creates.Count -ne $expected.Count) { return $false }
+    foreach ($want in $expected) {
+        $parts = $want.Split('|', 2)
+        if (@($creates | Where-Object { $_.kind -ceq $parts[0] -and $_.key -ceq $parts[1] }).Count -ne 1) { return $false }
+    }
+    return $true
+}
+
+# Without -OpenAutoValueGuard and the exact Step 17l scope, any automatic value or class name property is refused.
+function Assert-AutoValueApplyGuard($Blueprint, $Plan = $null) {
+    if ($Blueprint -isnot [System.Collections.IDictionary]) { return }
+    $usesAutomatic = @(@($Blueprint.propertyDefs) | Where-Object { $_ -is [System.Collections.IDictionary] -and $_.Contains('automaticValue') }).Count -gt 0 -or
+        @(@($Blueprint.classes) | Where-Object { $_ -is [System.Collections.IDictionary] -and $_.Contains('nameProperty') }).Count -gt 0
+    if (-not $usesAutomatic) { return }
+    if (-not $OpenAutoValueGuard -or -not (Test-AutoValuePlanScope $Plan $Blueprint)) {
+        throw (New-BridgeError 'E_AUTO_VALUE_GUARD_CLOSED' 'Automatic-value apply requires -OpenAutoValueGuard and the exact Step 17l spike scope.')
+    }
+    $script:autoValueScopeOpen = $true
+}
+
+# The class name property: a declared property of this run (Step 17l, guarded) or the built-in name property.
+function Get-ClassNamePropertyId($Vault, $Entry, $Ids) {
+    if ($Entry -is [System.Collections.IDictionary] -and $Entry.Contains('nameProperty')) {
+        if (-not $OpenAutoValueGuard -or -not $script:autoValueScopeOpen) {
+            throw (New-BridgeError 'E_AUTO_VALUE_GUARD_CLOSED' 'Automatic-value apply requires -OpenAutoValueGuard and the exact Step 17l spike scope.')
+        }
+        $key = "propertyDef:$((Normalize-BridgeName ([string]$Entry.nameProperty)))"
+        if (-not $Ids.ContainsKey($key)) { throw (New-BridgeError 'E_MISSING_DEPENDENCY' "Name property '$($Entry.nameProperty)' has no ID.") }
+        return [int]$Ids[$key]
+    }
+    return Get-NamePropertyId $Vault
+}
+
+# Replaces each {property name} with the server placeholder for that property ID.
+function ConvertTo-PlaceholderExpression([string]$Expression, $Ids) {
+    $text = $Expression
+    foreach ($match in [regex]::Matches($Expression, '\{([^{}]+)\}')) {
+        $key = "propertyDef:$((Normalize-BridgeName $match.Groups[1].Value))"
+        if (-not $Ids.ContainsKey($key)) { throw (New-BridgeError 'E_MISSING_DEPENDENCY' "Placeholder property '$($match.Groups[1].Value)' has no ID.") }
+        $text = $text.Replace($match.Value, "%PROPERTY_$([int]$Ids[$key])%")
+    }
+    return $text
+}
+
+# Step 17k (PRD D52, 2026-11-22): views. The vault's views visible to the admin session (normal category, all).
+function Get-VaultViewList($Vault) {
+    return @($Vault.ViewOperations.GetViews(0, $true, 0) | ForEach-Object { [pscustomobject]@{ id = [int]$_.ID; name = [string]$_.Name } })
+}
+
+# The only plan that may write views: one ZZ_SPIKE_ value list with ZZ_SPIKE_ items and one ZZ_SPIKE_ lookup property
+# to it, all created; one ZZ_SPIKE_ workflow created whole with four plain states and one manual transition; exactly
+# two common ZZ_SPIKE_ views with state conditions on that workflow and at most a grouping level on that property.
+# Implicit plan items are allowed (never written); any other item is refused.
+function Test-ViewPlanScope($Plan, $Blueprint) {
+    if ($Plan -isnot [System.Collections.IDictionary] -or $Blueprint -isnot [System.Collections.IDictionary] -or
+        $Plan.items -isnot [array] -or $Blueprint.views -isnot [array] -or $Blueprint.views.Count -ne 2 -or
+        $Blueprint.valueLists -isnot [array] -or $Blueprint.valueLists.Count -ne 1 -or
+        $Blueprint.propertyDefs -isnot [array] -or $Blueprint.propertyDefs.Count -ne 1 -or
+        $Blueprint.workflows -isnot [array] -or $Blueprint.workflows.Count -ne 1 -or $Blueprint.Contains('peopleToProvision')) { return $false }
+    foreach ($field in @('objectTypes', 'classes')) {
+        if ($Blueprint[$field] -isnot [array] -or $Blueprint[$field].Count -ne 0) { return $false }
+    }
+    if ($Blueprint.Contains('usersAndGroups') -and ($Blueprint.usersAndGroups -isnot [array] -or $Blueprint.usersAndGroups.Count -ne 0)) { return $false }
+    $list = $Blueprint.valueLists[0]
+    if ($list -isnot [System.Collections.IDictionary] -or $list.name -isnot [string] -or
+        -not $list.name.StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or $list.mode -cne 'create' -or
+        $list.values -isnot [array] -or $list.values.Count -eq 0) { return $false }
+    foreach ($value in $list.values) {
+        if ($value -isnot [System.Collections.IDictionary] -or $value.name -isnot [string] -or
+            -not $value.name.StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal)) { return $false }
+    }
+    $property = $Blueprint.propertyDefs[0]
+    if ($property -isnot [System.Collections.IDictionary] -or $property.name -isnot [string] -or
+        -not $property.name.StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or $property.mode -cne 'create' -or
+        [string]$property.dataType -cne 'Lookup' -or $property.lookupTarget -isnot [System.Collections.IDictionary] -or
+        [string]$property.lookupTarget.kind -cne 'valueList' -or [string]$property.lookupTarget.name -cne [string]$list.name) { return $false }
+    $wf = $Blueprint.workflows[0]
+    if ($wf -isnot [System.Collections.IDictionary] -or $wf.name -isnot [string] -or
+        -not $wf.name.StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or $wf.mode -cne 'create' -or
+        $wf.states -isnot [array] -or $wf.states.Count -ne 4 -or $wf.transitions -isnot [array] -or $wf.transitions.Count -ne 1) { return $false }
+    foreach ($field in $wf.Keys) { if ($field -cnotin @('name', 'mode', 'source', 'evidence', 'states', 'transitions')) { return $false } }
+    $stateNames = @{}
+    foreach ($state in $wf.states) {
+        if ($state -isnot [System.Collections.IDictionary] -or $state.name -isnot [string] -or
+            -not $state.name.StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal)) { return $false }
+        foreach ($field in $state.Keys) { if ($field -cnotin @('id', 'name', 'x', 'y', 'source', 'evidence', 'mode')) { return $false } }
+        $stateNames[(Get-BridgeNameKey $state.name)] = [string]$state.id
+    }
+    $transition = $wf.transitions[0]
+    if ($transition -isnot [System.Collections.IDictionary] -or
+        ($transition.Contains('automatic') -and $transition.automatic -cne $false)) { return $false }
+    foreach ($field in $transition.Keys) { if ($field -cnotin @('name', 'from', 'to', 'automatic', 'source', 'evidence', 'mode')) { return $false } }
+    $expected = [System.Collections.Generic.List[string]]::new()
+    $expected.Add("valueList|$($list.name)")
+    foreach ($value in $list.values) { $expected.Add("value|$($list.name)/$($value.name)") }
+    $expected.Add("propertyDef|$($property.name)")
+    $expected.Add("workflow|$($wf.name)")
+    foreach ($state in $wf.states) { $expected.Add("state|$($wf.name)/$($state.name)") }
+    $expected.Add("transition|$($wf.name)/$($transition.name)")
+    $seenViews = @{}
+    foreach ($view in $Blueprint.views) {
+        if ($view -isnot [System.Collections.IDictionary] -or $view.name -isnot [string] -or
+            -not $view.name.StartsWith('ZZ_SPIKE_', [StringComparison]::Ordinal) -or $view.common -ne $true -or
+            $view.conditions -isnot [array] -or $view.conditions.Count -eq 0 -or $seenViews.ContainsKey($view.name)) { return $false }
+        foreach ($field in $view.Keys) { if ($field -cnotin @('name', 'common', 'conditions', 'groupBy', 'source', 'evidence')) { return $false } }
+        $seenViews[$view.name] = $true
+        if ($view.Contains('groupBy') -and [string]$view.groupBy -cne [string]$property.name) { return $false }
+        $items = @($Plan.items | Where-Object { $_ -is [System.Collections.IDictionary] -and $_.kind -ceq 'view' -and $_.key -ceq $view.name })
+        if ($items.Count -ne 1 -or $items[0].view -isnot [System.Collections.IDictionary]) { return $false }
+        $planned = $items[0].view
+        $plannedConditions = @($planned.conditions)
+        if ($planned.common -ne $true -or $plannedConditions.Count -ne $view.conditions.Count -or
+            [string]$planned.groupBy -cne $(if ($view.Contains('groupBy')) { [string]$view.groupBy } else { '' })) { return $false }
+        for ($i = 0; $i -lt $view.conditions.Count; $i++) {
+            $c = $view.conditions[$i]
+            $p = $plannedConditions[$i]
+            $key = Get-BridgeNameKey ([string]$c.state)
+            if ($c -isnot [System.Collections.IDictionary] -or $p -isnot [System.Collections.IDictionary] -or -not $stateNames.ContainsKey($key) -or
+                [string]$p.workflow -cne [string]$wf.name -or [string]$p.stateRef -cne $stateNames[$key] -or
+                -not (Test-BridgeNameEqual ([string]$p.state) ([string]$c.state)) -or [string]$p.operator -cne [string]$c.operator -or
+                [int]$p.conditionType -ne $(if ([string]$c.operator -ceq '!=') { 2 } else { 1 })) { return $false }
+        }
+        $expected.Add("view|$($view.name)")
+    }
+    $creates = @($Plan.items | Where-Object { $_ -is [System.Collections.IDictionary] -and $_.action -cne 'implicit' })
+    if ($creates.Count -ne $expected.Count) { return $false }
+    foreach ($want in $expected) {
+        $parts = $want.Split('|', 2)
+        $matches = @($creates | Where-Object { $_.kind -ceq $parts[0] -and $_.key -ceq $parts[1] -and $_.action -ceq 'create' })
+        if ($matches.Count -ne 1) { return $false }
+    }
+    return $true
+}
+
+# Without -OpenViewGuard and the exact Step 17k scope, any view is refused.
+function Assert-ViewApplyGuard($Blueprint, $Plan = $null) {
+    if ($Blueprint -isnot [System.Collections.IDictionary] -or -not $Blueprint.Contains('views') -or @($Blueprint.views | Where-Object { $null -ne $_ }).Count -eq 0) { return }
+    if (-not $OpenViewGuard -or -not (Test-ViewPlanScope $Plan $Blueprint)) {
+        throw (New-BridgeError 'E_VIEW_GUARD_CLOSED' 'View apply requires -OpenViewGuard and the exact Step 17k spike scope.')
+    }
+    $script:viewScopeOpen = $true
+}
+
+# Builds one common view: state conditions on the built-in State property (39) with Lookup values, and at most one
+# grouping level on a property.
+function New-ViewDefinition($Work) {
+    $planned = $Work.planItem.view
+    $conditions = @($planned.conditions)
+    $stateIdList = @($Work.viewStateIds)
+    $view = New-Object -ComObject MFilesAPI.View
+    $view.Name = Normalize-BridgeName ([string]$Work.name)
+    $view.Common = $true
+    $view.ViewType = 0
+    $searchConditions = New-Object -ComObject MFilesAPI.SearchConditions
+    for ($i = 0; $i -lt $conditions.Count; $i++) {
+        $condition = New-Object -ComObject MFilesAPI.SearchCondition
+        $condition.Expression.DataPropertyValuePropertyDef = 39
+        $condition.ConditionType = [int]$conditions[$i].conditionType
+        $condition.TypedValue.SetValue(9, [int]$stateIdList[$i])
+        $searchConditions.Add(-1, $condition)
+    }
+    $view.SearchConditions = $searchConditions
+    if ([int]$Work.viewGroupById -gt 0) {
+        $levels = New-Object -ComObject MFilesAPI.ExpressionExs
+        $level = New-Object -ComObject MFilesAPI.ExpressionEx
+        $expression = New-Object -ComObject MFilesAPI.Expression
+        $expression.DataPropertyValuePropertyDef = [int]$Work.viewGroupById
+        $level.Expression = $expression
+        $levels.Add(-1, $level)
+        $view.Levels = $levels
+    }
+    return $view
+}
+
+# Readback of one view from the server. Expected conditions must each be found once; extra conditions the server
+# adds are reported as a warning, not a mismatch (Not verified whether it adds any).
+function Test-ViewReadback($Vault, $Entry, $Work) {
+    $view = $null
+    try { $view = $Vault.ViewOperations.GetView([int]$Entry.vaultId) } catch { return 'view not found' }
+    if ($null -eq $view) { return 'view not found' }
+    if (-not (Test-BridgeNameEqual ([string]$view.Name) ([string]$Entry.name))) { return "name is '$($view.Name)'" }
+    if ($null -eq $Work -or $Work.entry -isnot [System.Collections.IDictionary]) { return 'blueprint entry not found' }
+    if (@($Work.entry.conditions).Count -ne @($Entry.conditions).Count) { return 'blueprint and journal view conditions differ' }
+    if (-not [bool]$view.Common) { return 'view is not common' }
+    $searchConditions = $null
+    $searchConditions = $view.SearchConditions
+    $items = @(foreach ($item in $searchConditions) { $item })
+    foreach ($expected in @($Entry.conditions)) {
+        $found = @($items | Where-Object {
+            [int]$_.Expression.DataPropertyValuePropertyDef -eq 39 -and [int]$_.ConditionType -eq [int]$expected.conditionType -and
+            [int]$_.TypedValue.GetLookupID() -eq [int]$expected.stateId
+        })
+        if ($found.Count -ne 1) { return "view condition on state $($expected.stateId) not found exactly once" }
+    }
+    if ($items.Count -gt @($Entry.conditions).Count) {
+        Add-Warning 'W_VIEW_EXTRA_CONDITION' "View '$($Entry.name)' holds $($items.Count) conditions, $(@($Entry.conditions).Count) written." "view.$($Entry.key)"
+    }
+    $levels = $null
+    $levels = $view.Levels
+    $levelItems = @(foreach ($item in $levels) { $item })
+    if ([int]$Entry.groupByPropertyId -gt 0) {
+        if ($levelItems.Count -ne 1) { return "view holds $($levelItems.Count) grouping levels, expected 1" }
+        if ([int]$levelItems[0].Expression.DataPropertyValuePropertyDef -ne [int]$Entry.groupByPropertyId) {
+            return "view groups by property $([int]$levelItems[0].Expression.DataPropertyValuePropertyDef), expected $($Entry.groupByPropertyId)"
+        }
+    } elseif ($levelItems.Count -ne 0) { return "view holds $($levelItems.Count) grouping levels, expected 0" }
+    return ''
 }
 
 # Step 17j (PRD D52, 2026-11-22): the only plan that may write a days-to date criterion. One ZZ_SPIKE_ Date property
@@ -1517,6 +1796,8 @@ function Test-ApplyGates($Plan, $Blueprint, $Verification) {
 # workflow (forced flag). Anything else on a class or an association is refused.
 function Test-ClassScope($Plan, $Blueprint) {
     $allowedClass = @('name', 'alias', 'mode', 'objectType', 'properties', 'workflow', 'workflowMode', 'source', 'evidence')
+    # Step 17l: inside the exact automatic-value spike scope, a class may name its name property.
+    if (Test-AutoValuePlanScope $Plan $Blueprint) { $allowedClass += 'nameProperty' }
     $allowedAssociation = @('name', 'required', 'mode')
     foreach ($class in @($Blueprint.classes)) {
         $key = [string]$class.name
@@ -1735,6 +2016,10 @@ function Get-WorkList($Plan, $Blueprint) {
     }
     foreach ($class in $Blueprint.classes) {
         $work.Add((New-Work 9 'class' ([string]$class.name) $class (Get-PlanItem $Plan 'class' ([string]$class.name))))
+    }
+    # Step 17k: views last, after everything they refer to.
+    foreach ($view in @($Blueprint.views | Where-Object { $null -ne $_ })) {
+        $work.Add((New-Work 10 'view' ([string]$view.name) $view (Get-PlanItem $Plan 'view' ([string]$view.name))))
     }
     return $work
 }
@@ -2104,6 +2389,9 @@ function Find-VaultMatches($Vault, [string]$Kind, [string]$Name, [string]$Alias,
                 }
             }
         }
+        'view' {
+            foreach ($view in @(Get-VaultViewList $Vault)) { [pscustomobject]@{ id = $view.id; name = $view.name; aliases = @() } }
+        }
         { $_ -in @('state', 'transition') } {
             # $ListId carries the workflow ID for workflow children.
             $snapshot = Get-WorkflowSnapshot $Vault $ListId
@@ -2157,12 +2445,49 @@ function Invoke-Create($Vault, $Work, [int]$ParentId, [int]$TargetId, [int]$Seco
             $admin = New-Object -ComObject MFilesAPI.PropertyDefAdmin
             $admin.PropertyDef.Name = $name
             $admin.PropertyDef.DataType = $DataTypes[[string]$entry.dataType]
+            # Step 17k-fix (PRD D52 amendment, 2026-11-22): searchable like the M-Files Admin default, so views and
+            # searches can use the property.
+            $admin.PropertyDef.ObjectsSearchableByThisProperty = $true
+            # Step 17l: automatic value only with its own switch, the accepted scope and the planned value.
+            if ($entry.Contains('automaticValue')) {
+                if (-not $OpenAutoValueGuard -or -not $script:autoValueScopeOpen) {
+                    throw (New-BridgeError 'E_AUTO_VALUE_GUARD_CLOSED' 'Automatic-value apply requires -OpenAutoValueGuard and the exact Step 17l spike scope.')
+                }
+                $plannedValue = if ($Work.planItem -is [System.Collections.IDictionary]) { $Work.planItem.automaticValue } else { $null }
+                if ($plannedValue -isnot [System.Collections.IDictionary] -or [string]$plannedValue.type -cne [string]$entry.automaticValue.type) {
+                    throw (New-BridgeError 'E_PLAN_STALE' "Property '$($Work.key)' has no planned automatic value; nothing written.")
+                }
+                $automatic = New-Object -ComObject MFilesAPI.AutomaticValue
+                if ([string]$plannedValue.type -ceq 'autoNumber') {
+                    $admin.PropertyDef.AutomaticValueType = 3
+                    $automatic.ANSIncrement = [int]$plannedValue.increment
+                } else {
+                    if ($null -eq $Work.PSObject.Properties['autoValueExpression']) {
+                        throw (New-BridgeError 'E_PLAN_STALE' "Property '$($Work.key)' has no resolved placeholder expression; nothing written.")
+                    }
+                    $admin.PropertyDef.AutomaticValueType = 1
+                    $automatic.CVSExpression = [string]$Work.autoValueExpression
+                }
+                $admin.AutomaticValue = $automatic
+            }
             if ($entry.Contains('lookupTarget')) {
                 $admin.PropertyDef.BasedOnValueList = $true
                 $admin.PropertyDef.ValueList = $TargetId
             }
             if ($alias) { $admin.SemanticAliases.Value = $alias }
             return [int]$Vault.PropertyDefOperations.AddPropertyDefAdmin($admin, $null).PropertyDef.ID
+        }
+        'view' {
+            if (-not $OpenViewGuard -or -not $script:viewScopeOpen) {
+                throw (New-BridgeError 'E_VIEW_GUARD_CLOSED' 'View apply requires -OpenViewGuard and the exact Step 17k spike scope.')
+            }
+            if ($Work.planItem -isnot [System.Collections.IDictionary] -or $Work.planItem.view -isnot [System.Collections.IDictionary] -or
+                $null -eq $Work.PSObject.Properties['viewStateIds'] -or @($Work.viewStateIds).Count -ne @($Work.planItem.view.conditions).Count -or
+                @($Work.viewStateIds).Count -eq 0) {
+                throw (New-BridgeError 'E_PLAN_STALE' "View '$($Work.key)' has no planned shape or resolved states; nothing written.")
+            }
+            $view = New-ViewDefinition $Work
+            return [int]$Vault.ViewOperations.AddView($view).ID
         }
         'workflow' {
             $admin = New-Object -ComObject MFilesAPI.WorkflowAdmin
@@ -2363,7 +2688,7 @@ function Resolve-ClassBinding($Vault, $Work, $Plan, $Ids, $Journal) {
     }
     return [pscustomobject]@{
         objectTypeId = [int]$Ids["objectType:$typeName"]; workflowId = $workflowId; forceWorkflow = [bool]$force
-        namePropertyDef = Get-NamePropertyId $Vault; associations = @($associations)
+        namePropertyDef = Get-ClassNamePropertyId $Vault $entry $Ids; associations = @($associations)
     }
 }
 
@@ -2455,6 +2780,28 @@ function Test-Readback($Vault, $Entry, $Work, $Ids, $Journal = $null) {
             if (-not (Test-BridgeNameEqual ([string]$property.Name) ([string]$Entry.name))) { return "name is '$($property.Name)'" }
             if ($null -eq $Work) { return 'blueprint entry not found' }
             if ([int]$property.DataType -ne $DataTypes[[string]$Work.entry.dataType]) { return "data type is $([int]$property.DataType)" }
+            # Step 17k-fix: a property the bridge created must be searchable (journal entries are bridge-created).
+            # A test fake without the member is not checked; the COM object always has it.
+            $searchable = $property.PSObject.Properties['ObjectsSearchableByThisProperty']
+            if ($null -ne $searchable -and -not [bool]$searchable.Value) { return 'property is not searchable' }
+            # Step 17l: the automatic value journaled and declared must agree, then match what the server stores.
+            $journalAutomatic = $Entry -is [System.Collections.IDictionary] -and $Entry.Contains('automaticValue')
+            $blueprintAutomatic = $Work.entry -is [System.Collections.IDictionary] -and $Work.entry.Contains('automaticValue')
+            if ($journalAutomatic -ne $blueprintAutomatic) { return 'blueprint and journal differ on the automatic value' }
+            if ($journalAutomatic) {
+                $expectedValue = $Entry.automaticValue
+                $expectedType = if ([string]$expectedValue.type -ceq 'autoNumber') { 3 } else { 1 }
+                if ([int]$property.AutomaticValueType -ne $expectedType) { return "automatic value type is $([int]$property.AutomaticValueType), expected $expectedType" }
+                $automaticValue = $null
+                $automaticValue = $admin.AutomaticValue
+                if ($null -eq $automaticValue) { return 'automatic value is missing' }
+                if ($expectedType -eq 3) {
+                    if ([int]$automaticValue.ANSIncrement -ne [int]$expectedValue.increment) { return "auto-number increment is $([int]$automaticValue.ANSIncrement), expected $($expectedValue.increment)" }
+                } elseif ([string]$automaticValue.CVSExpression -cne [string]$expectedValue.expression) {
+                    return "placeholder expression is '$($automaticValue.CVSExpression)'"
+                }
+                $result.observations.Add([ordered]@{ question = 'automatic value update type'; propertyId = $id; updateType = [int]$property.UpdateType })
+            }
             if ($Work.entry.Contains('lookupTarget')) {
                 $target = $Ids["$($Work.entry.lookupTarget.kind):$($Work.entry.lookupTarget.name.Trim())"]
                 if (-not $property.BasedOnValueList -or $null -eq $target -or [int]$property.ValueList -ne [int]$target) {
@@ -2873,7 +3220,7 @@ function Invoke-Readback($Vault, $Journal, $Work, $Ids) {
             $reason = try {
                 if ($entry.kind -notin @(
                     'implicitClassAssociation', 'propertyDef', 'implicitPropertyDef', 'ownerPropertyDef',
-                    'objectType', 'valueList', 'value', 'implicitClass', 'class', 'workflow', 'userGroup',
+                    'objectType', 'valueList', 'value', 'implicitClass', 'class', 'workflow', 'userGroup', 'view',
                     'state', 'transition', 'automaticState', 'automaticTransition'
                 )) {
                     "journal kind '$($entry.kind)' cannot be checked for absence after rollback"
@@ -2900,6 +3247,7 @@ function Invoke-Readback($Vault, $Journal, $Work, $Ids) {
         $workItem = if ($match.Count -eq 1) { $match[0] } else { $null }
         $reason = try {
             if ($WorkflowKinds -ccontains $entry.kind) { Test-WorkflowReadback $Vault $entry $workItem $Journal }
+            elseif ($entry.kind -ceq 'view') { Test-ViewReadback $Vault $entry $workItem }
             elseif ($entry.kind -ceq 'class') { Test-ClassReadback $Vault $entry $workItem }
             else { Test-Readback $Vault $entry $workItem $Ids $Journal }
         } catch { "read failed: $($_.Exception.Message)" }
@@ -3179,6 +3527,8 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
     $assignmentPlan = $false
     $script:assignmentScopeOpen = $false
     $script:dateCriteriaScopeOpen = $false
+    $script:viewScopeOpen = $false
+    $script:autoValueScopeOpen = $false
     $script:criteriaScopeOpen = $false
     $script:permissionScopePlan = $null
     $script:permissionScopeBlueprint = $null
@@ -3239,6 +3589,8 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
     if ($DoApply -and $null -ne $blueprint) { Assert-EntryTransitionApplyGuard $blueprint $plan }
     if ($DoApply -and $null -ne $blueprint) { Assert-PreconditionApplyGuard $blueprint $plan }
     if ($DoApply -and $null -ne $blueprint) { Assert-DateCriteriaApplyGuard $blueprint $plan }
+    if ($DoApply -and $null -ne $blueprint) { Assert-ViewApplyGuard $blueprint $plan }
+    if ($DoApply -and $null -ne $blueprint) { Assert-AutoValueApplyGuard $blueprint $plan }
     $verification = Invoke-PlanVerify $Id
     if ($null -ne $blueprint) { $result.blueprintVersion = [string]$blueprint.version }
     Test-ApplyGates $plan $blueprint $verification
@@ -3319,6 +3671,31 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
             if ($parentKey) {
                 if (-not $ids.ContainsKey($parentKey)) { throw (New-BridgeError 'E_MISSING_DEPENDENCY' "Parent '$parentKey' has no ID.") }
                 $parentId = [int]$ids[$parentKey]
+            }
+            # Step 17l: placeholder names become server placeholders for properties of this run.
+            if ($w.kind -ceq 'propertyDef' -and $w.planItem -is [System.Collections.IDictionary] -and
+                $w.planItem.automaticValue -is [System.Collections.IDictionary] -and [string]$w.planItem.automaticValue.type -ceq 'placeholders') {
+                $w | Add-Member -NotePropertyName autoValueExpression -NotePropertyValue (ConvertTo-PlaceholderExpression ([string]$w.planItem.automaticValue.expression) $ids) -Force
+            }
+            # Step 17k: view states and grouping property are items of this run, resolved to their new IDs.
+            if ($w.kind -ceq 'view') {
+                $plannedView = $w.planItem.view
+                $viewStates = [System.Collections.Generic.List[int]]::new()
+                foreach ($c in @($plannedView.conditions)) {
+                    $stateKey = "$($c.workflow)|$($c.stateRef)"
+                    if (-not $stateIds.ContainsKey($stateKey)) {
+                        throw (New-BridgeError 'E_MISSING_DEPENDENCY' "View state '$($c.state)' of view '$($w.key)' has no ID.")
+                    }
+                    $viewStates.Add([int]$stateIds[$stateKey])
+                }
+                $groupId = 0
+                if ([string]$plannedView.groupBy) {
+                    $groupKey = "propertyDef:$($plannedView.groupBy)"
+                    if (-not $ids.ContainsKey($groupKey)) { throw (New-BridgeError 'E_MISSING_DEPENDENCY' "Grouping property '$($plannedView.groupBy)' has no ID.") }
+                    $groupId = [int]$ids[$groupKey]
+                }
+                $w | Add-Member -NotePropertyName viewStateIds -NotePropertyValue @($viewStates) -Force
+                $w | Add-Member -NotePropertyName viewGroupById -NotePropertyValue $groupId -Force
             }
             # Step 17h: precondition properties are propertyDefs of this run, resolved by name to their new IDs.
             if ($w.kind -ceq 'state' -and $w.entry -is [System.Collections.IDictionary] -and $w.entry.Contains('preconditions') -and
@@ -3453,6 +3830,23 @@ function Invoke-ApplyPlan([string]$Id, [bool]$DoApply) {
                     }
                     $transitionExtra
                 }
+                'propertyDef' {
+                    if ($w.planItem -is [System.Collections.IDictionary] -and $w.planItem.automaticValue -is [System.Collections.IDictionary]) {
+                        $av = [ordered]@{ type = [string]$w.planItem.automaticValue.type }
+                        if ($av.type -ceq 'autoNumber') { $av.increment = [int]$w.planItem.automaticValue.increment }
+                        else { $av.expression = [string]$w.autoValueExpression; $av.source = [string]$w.planItem.automaticValue.expression }
+                        @{ automaticValue = $av }
+                    } else { @{} }
+                }
+                'view' {
+                    $plannedConditions = @($w.planItem.view.conditions)
+                    @{
+                        common = $true; groupBy = [string]$w.planItem.view.groupBy; groupByPropertyId = [int]$w.viewGroupById
+                        conditions = @(for ($i = 0; $i -lt $plannedConditions.Count; $i++) {
+                            [ordered]@{ state = [string]$plannedConditions[$i].state; stateId = [int]$w.viewStateIds[$i]; conditionType = [int]$plannedConditions[$i].conditionType }
+                        })
+                    }
+                }
                 'class' {
                     @{ objectTypeId = $w.binding.objectTypeId; workflowId = $w.binding.workflowId; forceWorkflow = $w.binding.forceWorkflow
                         namePropertyDef = $w.binding.namePropertyDef; associations = @($w.binding.associations) }
@@ -3574,6 +3968,9 @@ function Get-CurrentRecord($Vault, $Entry) {
         'userGroup' {
             $matches = @($Vault.UserGroupOperations.GetUserGroupList() | Where-Object { [int]$_.Key -eq $id })
             if ($matches.Count -eq 1) { $found = @([pscustomobject]@{ id = $id; name = [string]$matches[0].Name }) }
+        }
+        'view' {
+            $found = @(Get-VaultViewList $Vault | Where-Object { $_.id -eq $id })
         }
         { $_ -in @('state', 'transition', 'automaticState', 'automaticTransition') } {
             # Search every workflow by ID: a child must not be reported absent only because its parent ID moved.
@@ -3767,6 +4164,7 @@ function Invoke-Remove($Vault, $Entry) {
         'workflow' { $Vault.WorkflowOperations.RemoveWorkflowAdmin($id); return }
         'userGroup' { $Vault.UserGroupOperations.RemoveUserGroupAdmin($id); return }
         'class' { $Vault.ClassOperations.RemoveObjectClassAdmin($id); return }
+        'view' { $Vault.ViewOperations.RemoveView($id); return }
         { $_ -in @('state', 'transition') } { Remove-WorkflowChild $Vault $Entry; return }
     }
     throw (New-BridgeError 'E_NOT_OURS' "Journal kind '$($Entry.kind)' is never removed by the bridge.")
@@ -3778,7 +4176,7 @@ function Invoke-Remove($Vault, $Entry) {
 # moves before its associated property definition; the association goes with the parent type.
 function Get-RollbackTargets($Journal) {
     $targets = [System.Collections.Generic.List[object]]::new()
-    foreach ($kind in @('class', 'workflow', 'userGroup', 'transition', 'state', 'implicitClassAssociation', 'propertyDef', 'objectType', 'value', 'valueList')) {
+    foreach ($kind in @('view', 'class', 'workflow', 'userGroup', 'transition', 'state', 'implicitClassAssociation', 'propertyDef', 'objectType', 'value', 'valueList')) {
         foreach ($entry in @($Journal.entries | Where-Object { $_.kind -ceq $kind -and $_.rollback -and -not ($_.Contains('removedAt') -and $_.removedAt) } | Sort-Object { [int]$_.seq } -Descending)) {
             $targets.Add($entry)
         }
@@ -4346,6 +4744,12 @@ function Invoke-Main {
     }
     if ($OpenSetPermissionsGuard -and -not $PlanId) {
         throw (New-BridgeError 'E_SCHEMA' '-OpenSetPermissionsGuard is used only with -PlanId.')
+    }
+    if ($OpenAutoValueGuard -and -not $PlanId) {
+        throw (New-BridgeError 'E_SCHEMA' '-OpenAutoValueGuard is used only with -PlanId.')
+    }
+    if ($OpenViewGuard -and -not $PlanId) {
+        throw (New-BridgeError 'E_SCHEMA' '-OpenViewGuard is used only with -PlanId.')
     }
     if ($OpenDateCriteriaGuard -and -not $PlanId) {
         throw (New-BridgeError 'E_SCHEMA' '-OpenDateCriteriaGuard is used only with -PlanId.')

@@ -734,6 +734,12 @@ function Get-Fingerprint($Vault, $Inventory, $Decisions) {
             }
         }
     }
+    # Step 17k: existing view names are part of the vault state a view plan is bound to.
+    if ($createKinds.ContainsKey('view') -and $null -ne $script:viewInventory) {
+        foreach ($view in @($script:viewInventory)) {
+            $records.Add((ConvertTo-Json -InputObject ([ordered]@{ category = 'view-inventory'; vaultId = $view.id; name = (Normalize-BridgeName ([string]$view.name)) }) -Compress))
+        }
+    }
     foreach ($kind in @('valueList', 'objectType', 'propertyDef', 'workflow', 'class')) {
         if ($createKinds.ContainsKey($kind) -or
             ($kind -in @('valueList', 'objectType') -and
@@ -1144,6 +1150,103 @@ function Add-SecurityChanges($Declarations, $Inventory, $PeopleByName = @{}) {
             }
         }
         items = @($securityItems)
+    }
+}
+
+# Step 17l (PRD D52): automatic values and a class name property, only on items this plan creates. The plan item
+# carries the type and the increment or the expression with its placeholder names; IDs are resolved at apply time.
+function Add-AutomaticValuePlans($Blueprint, $Decisions, $Resolved) {
+    foreach ($property in @($Blueprint.propertyDefs)) {
+        if ($property -isnot [System.Collections.IDictionary] -or -not $property.Contains('automaticValue')) { continue }
+        $name = Normalize-BridgeName ([string]$property.name)
+        $decision = @($Decisions | Where-Object { $_.item.kind -ceq 'propertyDef' -and $_.item.key -ceq $name })
+        if ($decision.Count -ne 1 -or $decision[0].item.action -cne 'create') {
+            Add-Error 'E_UNSUPPORTED' 'An automatic value requires a property created by this plan.' "propertyDef.$name"
+            continue
+        }
+        $automatic = $property.automaticValue
+        $planned = [ordered]@{ type = [string]$automatic.type }
+        if ([string]$automatic.type -ceq 'autoNumber') {
+            $planned.increment = [int]$automatic.increment
+        } else {
+            $planned.expression = [string]$automatic.expression
+            $planned.placeholders = @([regex]::Matches([string]$automatic.expression, '\{([^{}]+)\}') | ForEach-Object { Normalize-BridgeName $_.Groups[1].Value })
+            foreach ($placeholder in $planned.placeholders) {
+                $key = "propertyDef:$placeholder"
+                if ($null -eq $Resolved[$key] -or $Resolved[$key].action -ceq 'refuse') {
+                    Add-Error 'E_MISSING_DEPENDENCY' "Placeholder property '$placeholder' cannot be used." "propertyDef.$name.automaticValue"
+                }
+            }
+        }
+        $decision[0].item.automaticValue = $planned
+    }
+    foreach ($class in @($Blueprint.classes)) {
+        if ($class -isnot [System.Collections.IDictionary] -or -not $class.Contains('nameProperty')) { continue }
+        $name = Normalize-BridgeName ([string]$class.name)
+        $decision = @($Decisions | Where-Object { $_.item.kind -ceq 'class' -and $_.item.key -ceq $name })
+        $nameProperty = Normalize-BridgeName ([string]$class.nameProperty)
+        $propertyKey = "propertyDef:$nameProperty"
+        if ($decision.Count -ne 1 -or $decision[0].item.action -cne 'create' -or $null -eq $Resolved[$propertyKey] -or $Resolved[$propertyKey].action -cne 'create') {
+            Add-Error 'E_UNSUPPORTED' 'A class name property requires a class and a property created by this plan.' "class.$name"
+            continue
+        }
+        $decision[0].item.nameProperty = $nameProperty
+    }
+}
+
+# Step 17k (PRD D52): views. Read the vault's views only when the blueprint has views; a view with the same name
+# is a conflict (views are never reused). Dependencies: the workflow of each state and the grouping property must
+# be usable in this plan. The plan item carries the resolved shape; IDs are resolved at apply time.
+function Get-VaultViewList($Vault) {
+    return @($Vault.ViewOperations.GetViews(0, $true, 0) | ForEach-Object { [pscustomobject]@{ id = [int]$_.ID; name = [string]$_.Name } })
+}
+
+function Add-ViewDecisions($Blueprint, $Vault, $Decisions, $Resolved) {
+    $views = @($Blueprint.views | Where-Object { $null -ne $_ })
+    if ($views.Count -eq 0) { return }
+    $existing = @()
+    try { $existing = @(Get-VaultViewList $Vault) }
+    catch { Add-Error 'E_API' "Views could not be read: $($_.Exception.Message)" 'views'; return }
+    $script:viewInventory = @($existing)
+    foreach ($view in $views) {
+        $name = Normalize-BridgeName ([string]$view.name)
+        $action = 'create'; $reason = 'No view with this name.'; $code = ''
+        $matches = @($existing | Where-Object { Test-BridgeNameEqual ([string]$_.name) $name -IgnoreCase })
+        if ($matches.Count -gt 0) { $action = 'refuse'; $reason = 'A view with this name already exists; views are never reused.'; $code = 'E_DUPLICATE' }
+        $conditions = [System.Collections.Generic.List[object]]::new()
+        foreach ($condition in @($view.conditions)) {
+            $stateName = Normalize-BridgeName ([string]$condition.state)
+            $owner = $null
+            $stateRef = ''
+            foreach ($workflow in @($Blueprint.workflows)) {
+                $states = @(@($workflow.states) | Where-Object { Test-BridgeNameEqual ([string]$_.name) $stateName })
+                if ($states.Count -eq 1) { $owner = $workflow; $stateRef = [string]$states[0].id }
+            }
+            $workflowKey = if ($null -ne $owner) { "workflow:$((Normalize-BridgeName ([string]$owner.name)))" } else { '' }
+            if (-not $workflowKey -or $null -eq $Resolved[$workflowKey] -or $Resolved[$workflowKey].action -cne 'create') {
+                if ($action -cne 'refuse') { $action = 'refuse'; $reason = "View state '$stateName' needs a workflow created by this plan."; $code = 'E_MISSING_DEPENDENCY' }
+                continue
+            }
+            $operator = [string]$condition.operator
+            $conditions.Add([ordered]@{
+                workflow = Normalize-BridgeName ([string]$owner.name); state = $stateName; stateRef = $stateRef
+                operator = $operator; conditionType = $(if ($operator -ceq '!=') { 2 } else { 1 })
+            })
+        }
+        $groupBy = ''
+        if ($view.Contains('groupBy')) {
+            $groupBy = Normalize-BridgeName ([string]$view.groupBy)
+            $propertyKey = "propertyDef:$groupBy"
+            if ($null -eq $Resolved[$propertyKey] -or $Resolved[$propertyKey].action -cne 'create') {
+                if ($action -cne 'refuse') { $action = 'refuse'; $reason = "Grouping property '$groupBy' needs a property created by this plan."; $code = 'E_MISSING_DEPENDENCY' }
+            }
+        }
+        $item = [ordered]@{ kind = 'view'; key = $name; name = $name; alias = ''; action = $action; reason = $reason }
+        if ($matches.Count -gt 0) { $item.vaultId = [int]$matches[0].id }
+        $item.view = [ordered]@{ common = $true; conditions = @($conditions); groupBy = $groupBy }
+        $result.items.Add($item)
+        if ($code) { Add-Error $code $reason "view.$name" }
+        $Decisions.Add([pscustomobject]@{ item = $item; record = $null; candidates = @() })
     }
 }
 
@@ -1600,6 +1703,8 @@ try {
             Finish-Result
         }
     }
+    Add-ViewDecisions $blueprint $vault $decisions $resolved
+    Add-AutomaticValuePlans $blueprint $decisions $resolved
     Add-WorkflowPermissionPlans $blueprint $securityChanges $decisions
     Add-WorkflowCriteriaPlans $blueprint $decisions
     Add-WorkflowDateCriteriaPlans $blueprint $decisions

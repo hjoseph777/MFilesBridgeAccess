@@ -1,0 +1,47 @@
+{
+  "version": "1.0",
+  "target": { "vaultName": "testVault" },
+  "approval": { "design": true, "approvedBy": "Harry", "date": "2026-11-22" },
+  "valueLists": [
+    {
+      "name": "ZZ_SPIKE_AV_Customers", "alias": "ZZ_SPIKE.AVCustomers", "mode": "create", "source": "Designed",
+      "values": [
+        { "name": "ZZ_SPIKE_Oceanic", "source": "Designed" },
+        { "name": "ZZ_SPIKE_Acme Corp", "source": "Designed" }
+      ]
+    }
+  ],
+  "objectTypes": [
+    { "name": "Document", "plural": "Documents", "mode": "reuse", "source": "Designed", "evidence": "Built-in type. The Step 17l spike class is created under it. Not created or changed." }
+  ],
+  "propertyDefs": [
+    {
+      "name": "ZZ_SPIKE_AV_Customer", "alias": "ZZ_SPIKE.AVCustomer", "dataType": "Lookup", "mode": "create", "source": "Designed",
+      "lookupTarget": { "kind": "valueList", "name": "ZZ_SPIKE_AV_Customers" }
+    },
+    { "name": "ZZ_SPIKE_AV_Subject", "alias": "ZZ_SPIKE.AVSubject", "dataType": "Text", "mode": "create", "source": "Designed" },
+    {
+      "name": "ZZ_SPIKE_AV_ContractNumber", "alias": "ZZ_SPIKE.AVContractNumber", "dataType": "Integer", "mode": "create", "source": "Designed",
+      "automaticValue": { "type": "autoNumber", "increment": 1 }
+    },
+    {
+      "name": "ZZ_SPIKE_AV_Title", "alias": "ZZ_SPIKE.AVTitle", "dataType": "Text", "mode": "create", "source": "Designed",
+      "automaticValue": { "type": "placeholders", "expression": "Service Agreement - {ZZ_SPIKE_AV_Subject} - {ZZ_SPIKE_AV_Customer}" }
+    }
+  ],
+  "workflows": [],
+  "classes": [
+    {
+      "name": "ZZ_SPIKE_AV_Agreement", "alias": "ZZ_SPIKE.AVAgreement", "mode": "create", "objectType": "Document",
+      "properties": [
+        { "name": "ZZ_SPIKE_AV_ContractNumber", "required": true },
+        { "name": "ZZ_SPIKE_AV_Subject", "required": true },
+        { "name": "ZZ_SPIKE_AV_Customer", "required": true }
+      ],
+      "nameProperty": "ZZ_SPIKE_AV_Title",
+      "workflow": null,
+      "workflowMode": "default",
+      "source": "Designed"
+    }
+  ]
+}

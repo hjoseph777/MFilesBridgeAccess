@@ -47,7 +47,8 @@ Import-Functions (Join-Path $root 'scripts\bridge-apply.ps1') @(
     'Test-TransitionCriteriaPlanScope', 'Assert-TransitionCriteriaApplyGuard',
     'Test-PreconditionPlanScope', 'Assert-PreconditionApplyGuard',
     'Test-AssignmentPlanScope', 'Assert-AssignmentApplyGuard',
-    'Test-DateCriteriaPlanScope', 'Assert-DateCriteriaApplyGuard'
+    'Test-DateCriteriaPlanScope', 'Assert-DateCriteriaApplyGuard',
+    'Test-ViewPlanScope', 'Assert-ViewApplyGuard', 'Get-VaultViewList'
 )
 $fixturePath = Join-Path $root 'blueprints\spikes\state-permissions.json'
 $raw = [IO.File]::ReadAllText($fixturePath)

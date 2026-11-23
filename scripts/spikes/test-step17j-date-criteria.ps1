@@ -23,7 +23,7 @@ public class FakeStateTransition17j {
     public FakeAliases17j SemanticAliases = new FakeAliases17j();
     public object this[int index] { get { throw new System.MissingMemberException("Error while invoking [PROPERTYGET, DISPID(0)]. Could not find member."); } }
 }
-public class FakePropertyDef17j { public int ID; public string Name = ""; public int DataType; public bool BasedOnValueList; public int ValueList; }
+public class FakePropertyDef17j { public int ID; public string Name = ""; public int DataType; public bool BasedOnValueList; public int ValueList; public bool ObjectsSearchableByThisProperty; }
 public class FakePropertyDefAdmin17j {
     public FakePropertyDef17j PropertyDef = new FakePropertyDef17j();
     public FakeAliases17j SemanticAliases = new FakeAliases17j();

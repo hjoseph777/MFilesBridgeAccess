@@ -1,0 +1,54 @@
+{
+  "version": "1.0",
+  "target": { "vaultName": "testVault" },
+  "approval": { "design": true, "approvedBy": "Harry", "date": "2026-11-22" },
+  "valueLists": [
+    {
+      "name": "ZZ_SPIKE_Customers", "alias": "ZZ_SPIKE.Customers", "mode": "create", "source": "Designed",
+      "values": [
+        { "name": "ZZ_SPIKE_Customer A", "source": "Designed" },
+        { "name": "ZZ_SPIKE_Customer B", "source": "Designed" }
+      ]
+    }
+  ],
+  "objectTypes": [],
+  "propertyDefs": [
+    {
+      "name": "ZZ_SPIKE_Customer", "alias": "ZZ_SPIKE.Customer", "dataType": "Lookup", "mode": "create", "source": "Designed",
+      "lookupTarget": { "kind": "valueList", "name": "ZZ_SPIKE_Customers" }
+    }
+  ],
+  "workflows": [
+    {
+      "name": "ZZ_SPIKE_WF_Views",
+      "mode": "create",
+      "source": "Designed",
+      "states": [
+        { "id": "active", "name": "ZZ_SPIKE_Active", "x": 0, "y": 0, "source": "Designed" },
+        { "id": "aboutToExpire", "name": "ZZ_SPIKE_AboutToExpire", "x": 200, "y": 0, "source": "Designed" },
+        { "id": "expired", "name": "ZZ_SPIKE_Expired", "x": 400, "y": 0, "source": "Designed" },
+        { "id": "discarded", "name": "ZZ_SPIKE_Discarded", "x": 200, "y": 160, "source": "Designed" }
+      ],
+      "transitions": [
+        { "name": "ZZ_SPIKE_Discard", "from": "active", "to": "discarded", "automatic": false, "source": "Designed" }
+      ]
+    }
+  ],
+  "classes": [],
+  "views": [
+    {
+      "name": "ZZ_SPIKE_Active by customer", "common": true, "source": "Designed",
+      "conditions": [
+        { "state": "ZZ_SPIKE_Expired", "operator": "!=" },
+        { "state": "ZZ_SPIKE_Discarded", "operator": "!=" }
+      ],
+      "groupBy": "ZZ_SPIKE_Customer"
+    },
+    {
+      "name": "ZZ_SPIKE_About to expire", "common": true, "source": "Designed",
+      "conditions": [
+        { "state": "ZZ_SPIKE_AboutToExpire", "operator": "=" }
+      ]
+    }
+  ]
+}
