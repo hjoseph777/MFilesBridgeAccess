@@ -27340,3 +27340,55 @@ Nothing new.
 #### Needs approval
 
 None.
+
+### Report: Hand-over steps 1 to 5, design review only, 2026-11-30 10:58 -05:00
+
+#### Harry action needed
+
+See docs/design-review-steps-1-to-5.md, section 6 (decisions 1.1 to 5.2) and section 7 (reflection command to run on the console; paste the output back).
+
+#### Changes made
+
+New file docs/design-review-steps-1-to-5.md (design only). No script, blueprint or PRD change. No vault call. No commit.
+
+#### Reflection results
+
+Not verified. Linux VM, no PowerShell. A string scan of Interop.MFilesAPI.dll shows GetView, GetViews, SearchCondition, ObjectClass and ObjectClassAdmin exist. Member signatures not checked.
+
+#### Blockers
+
+Step 1 build needs the Class property ID and condition members (reflection). Step 2 needs a current-date expression (not verified). Step 3 needs the Contract Owner filter member (not verified) and the employee record decision (content is outside the bridge). Step 4 needs a named ACL create method (not verified) or a fixed-group deviation approval.
+
+#### Not verified
+
+All items in section 8 of the design review.
+
+#### Needs approval
+
+Decisions 1.1 to 5.2. D52 text for step 1 after reflection. The fixed-group deviation in step 4.
+
+### Report: Step 1 decisions recorded (Harry), 2026-11-30 11:00 -05:00
+
+#### Harry action needed
+
+Paste the reflection output from docs/design-review-steps-1-to-5.md section 7. Approve the step 1 D52 text after reflection (decision 1.3).
+
+#### Changes made
+
+Decision 1.1: class and state conditions combine with AND. Decision 1.2: the spike creates its own ZZ_SPIKE_ class in the same plan. Recorded here only; no script, blueprint or PRD change.
+
+#### Reflection results
+
+Not run yet (needs Harry console).
+
+#### Blockers
+
+Reflection output for the Class property ID and condition members. D52 text approval (1.3). No build until both.
+
+#### Not verified
+
+All step 1 items in section 8 of the design review.
+
+#### Needs approval
+
+D52 text for step 1 (after reflection). No commit.

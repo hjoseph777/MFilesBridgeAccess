@@ -1,0 +1,53 @@
+KEYWORD: vault
+Pick up where we left off: 2026-11-30 (updated 10:59 America/New_York)
+Previous save: 2026-11-22 20:35
+
+To restart: open a new chat, say "vault", and paste the kick-off prompt from docs\HANDOVER-NEXT-CHAT.md section 1.
+Then read: HANDOVER-NEXT-CHAT.md, CLAUDE.md, the last ten "### Report:" entries at the end of docs\PROGRESS.md,
+the "Proven scope register" and "Acme requirements, one row each" in docs\stepsTodemo.md.
+
+STANDING RULES
+- Every configuration follows docs\ACME-REQUIREMENTS.md; map each ACME line touched; name every deviation and its reason.
+- Before any command or tool that connects to a vault (plan, dry run, readback, discovery), Harry confirms M-Files Admin is online.
+- Live writes: Claude plans and dry-runs; Harry approves and applies in the console, says "done"; Claude reads the Terminal panel, then readback and discovery (read-only).
+- After every step: full report in docs\PROGRESS.md (clock time) and update docs\stepsTodemo.md.
+- No commit unless Harry asks. No PRD edit unless Harry approves the text.
+- Do not repeat a scope or test that already passed live (see the Proven scope register).
+
+DONE SINCE THE 2026-11-22 NOTE
+- Step 17l (automatic values) passed live on 2026-11-22 at about 20:18 to 20:21. Plan 56a13f0f: 8 create, readback 9 match, rollback, baseline restored. Harry confirmed level 4 (PROGRESS report 2026-11-22 20:21:53).
+- The earlier plan f6a4d504 was refused at dry run (E_UNSUPPORTED). It was never applied. Do NOT approve or apply it.
+- Commit 692e9a2 (local) on 2026-11-22 20:24: Steps 17k, 17k-fix, 17l-0, 17l, 17l-fix. Commit only when Harry asks; never push.
+- Design review of hand-over steps 1 to 5 (2026-11-30): docs\design-review-steps-1-to-5.md. Design only. No build, no vault call, no commit.
+
+CURRENT QUEUE (in order)
+1. Step 1: class condition on the Service Agreement views (ACME 1.3.10, row 17).
+   a. Harry runs the reflection command in section 7 of docs\design-review-steps-1-to-5.md on the console and pastes the output. Needed: the Class property ID and the condition members.
+   b. Harry decides 1.1 (AND logic for class and state), 1.2 (spike creates its own ZZ_SPIKE_ class), 1.3 (approve D52 text after reflection).
+   c. Build behind a new closed switch with an exact spike scope. Offline tests. Then Harry approves the fixture design.
+   d. Live: Harry confirms Admin online; Claude plans and dry-runs; Harry approves and applies; Claude reads back and runs discovery; rollback to baseline; Harry confirms level.
+2. Step 2: Document Date default (ACME 1.3.4). Decide 2.1 (order: automatic value expression, then metadata card default rule, then manual) and 2.2 (default must be changeable by the user). Verify a current-date expression by reflection first.
+3. Step 3: Employee data model (ACME 1.2, 1.3.3, 1.3.4). Role list (8 values), Contract Manager flag, Contract Owner filter (IPropertyDef.StaticFilter, not verified). Decide 3.1 to 3.4, including the 8 employee records (outside the bridge today) and the mapping of Table 1 people to sample logins (open since 2026-11-12).
+4. Step 4: Named ACLs (ACME 1.3.3, row 6). Proposed labelled deviation: fixed Contract Managers group. Decide 4.1 to 4.3. Rules 1 and 4 stay design only.
+5. Step 5: Combined Acme build. Blocked by steps 1 to 4. Decide 5.1 and 5.2 (rehearsal plan unchanged).
+
+OPEN ITEMS OUTSIDE THE QUEUE
+- Notification delivery (ACME 1.3.6 row 11): not tested. Needs a recipient account name (Step 15b).
+- Metadata card W3 (property placement on the card): approved, not started. Card layout belongs to another agent.
+- Word template and PDF conversion: shown by hand.
+- Rehearsal log (docs\REHEARSAL-LOG.md): no rows yet. Green-light criteria 3 (two clean repeats) and 7 (recorded fallback) not started.
+- Baseline: re-run discovery (read-only, after Admin is online) before the next plan. The last confirmed baseline is in the 2026-11-22 report.
+
+OFFLINE TEST COMMANDS (regression reference; run in a PowerShell 7 console)
+     pwsh -NoProfile -File .\scripts\check-ascii.ps1
+     pwsh -NoProfile -File .\scripts\spikes\test-step17l-automatic-values.ps1     (expect PASS, 71 checks)
+     pwsh -NoProfile -File .\scripts\spikes\test-step17k-views.ps1                (67)
+     pwsh -NoProfile -File .\scripts\spikes\test-step17j-date-criteria.ps1        (64)
+     pwsh -NoProfile -File .\scripts\spikes\test-step17h-state-preconditions.ps1  (66)
+     pwsh -NoProfile -File .\scripts\spikes\test-step17g-transition-criteria.ps1  (70)
+Full regression set: run-gate.ps1 (see HANDOVER-NEXT-CHAT.md section 6).
+
+OPEN NOTES
+- Claude cannot run PowerShell in its own workspace. Offline tests and reflection need Harry's console (or the VS Code AI).
+- Untracked gate folders, left out of commits by Harry's decision: d58-step15a-gate-10, wp3-gate-5, wp3-gate-6.
+- HANDOVER-NEXT-CHAT.md section 5 still lists 17l as the next step. It is out of date; this file is the current queue.
