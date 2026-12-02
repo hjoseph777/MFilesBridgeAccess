@@ -27392,3 +27392,165 @@ All step 1 items in section 8 of the design review.
 #### Needs approval
 
 D52 text for step 1 (after reflection). No commit.
+
+### Report: Standalone JSON mapping correction, 2026-12-02 07:57 -05:00
+
+#### Harry action needed
+
+NONE. Commands to run: none.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | JSON parses and both conditions reference the calculation target | PASS | Local PowerShell JSON check |
+| 2 | Threshold operators and Boolean outputs preserved | PASS | Local PowerShell JSON check |
+| 3 | Application behavior | NOT RUN | No vault or application connection |
+
+#### Changes made
+
+Updated the two condition property references in `docs/Untitled.json`. No vault changes.
+
+#### Reflection results
+
+Not applicable; no COM API members used.
+
+#### Blockers
+
+None.
+
+#### Not verified
+
+Application execution order, null handling, floating-point behavior, and live display.
+
+#### Needs approval
+
+None.
+
+### Report: Standalone JSON invoice calculations, 2026-12-02 08:11 -05:00
+
+#### Harry action needed
+
+NONE. Commands to run: none.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | JSON parses; calculation targets, order, expressions and condition structure | PASS | Local PowerShell JSON check |
+| 2 | Supplied variance examples and zero | PASS | Decimal simulation of eight examples |
+| 3 | Tax rates and two-decimal rounding | PASS | Decimal simulation with subtotal 100 |
+| 4 | Property Calculator runtime behavior | NOT RUN | No vault or application connection |
+
+#### Changes made
+
+Updated `docs/Untitled.json`: restored the requested tolerance, added conditional tax calculations for empty properties, enabled expression evaluation for the variance, aligned the variance target with its alias, and placed dependent calculations in one ordered group. No vault or add-in configuration was changed.
+
+#### Reflection results
+
+Not applicable; no COM API members used. The Property Calculator documentation describes expression mode, `Abs`, `Round`, and sequential execution within a group.
+
+#### Blockers
+
+None for the local JSON update.
+
+#### Not verified
+
+Application compatibility, property alias resolution and types, null and condition handling, calculation order in the installed version, midpoint rounding, floating-point boundary behavior, and live display. No live application test or configuration save was performed.
+
+#### Needs approval
+
+None.
+
+### Report: Standalone Boolean tolerance verification, 2026-12-02 08:13 -05:00
+
+#### Harry action needed
+
+NONE. Commands to run: none.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | JSON parses; both Boolean conditions reference the absolute variance target and the requested threshold | PASS | Local PowerShell JSON check |
+| 2 | Supplied positive and negative examples and zero produce the requested Boolean | PASS | Decimal simulation using the configured conditions and outputs |
+| 3 | Installed application behavior | NOT RUN | No vault or application connection |
+
+#### Changes made
+
+No change to `docs/Untitled.json`. This report was added to `docs/PROGRESS.md`.
+
+#### Reflection results
+
+Not applicable; no COM API members used.
+
+#### Blockers
+
+None for the local check.
+
+#### Not verified
+
+Live expression evaluation, alias resolution, null handling, floating-point boundary behavior, and Boolean display.
+
+#### Needs approval
+
+None.
+
+### Report: Standalone JSON comparison, 2026-12-02 08:19 -05:00
+
+#### Harry action needed
+
+NONE. Commands to run: none.
+
+| Requirement | Untitled.json | Untitled2.json |
+|---|---|---|
+| Variance calculation | Formula present, expression evaluation enabled, target uses variance alias | Formula present, expression evaluation setting absent, target uses GUID whose alias is not verified |
+| Absolute variance and Boolean threshold | Both conditions use the calculated absolute variance property and the requested threshold | Oui uses the calculated absolute variance alias; Non uses a different alias, whose identity is not verified |
+| Missing taxes | Conditional calculations are configured, with two-decimal rounding | No conditional tax calculations in this JSON |
+| Calculation ordering | Dependent rules are in one group in sequence | Dependent rules are in separate groups; execution order is not verified |
+
+#### Changes made
+
+Neither JSON file was changed. This comparison report was added to `docs/PROGRESS.md`. `docs/Untitled.json` is the closer configuration on inspection; runtime compliance is not confirmed.
+
+#### Reflection results
+
+Not applicable; no COM API members used. Both JSON files were parsed and their rules compared locally.
+
+#### Blockers
+
+None for the local comparison.
+
+#### Not verified
+
+Alias and GUID resolution, application version compatibility, cross-group execution order, null handling, rounding, floating-point boundary behavior, Boolean display, and any calculations configured outside the supplied JSON. No vault or application connection was made.
+
+#### Needs approval
+
+None.
+
+### Report: Connecting GitHub remote, 2026-12-02 15:31 -05:00
+
+#### Harry action needed
+
+NONE. Commands to run: none.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | No existing Git remote | PASS | `git remote` |
+| 2 | Origin uses the supplied repository URL | PASS | `git remote get-url origin` |
+| 3 | Network access, authentication and repository permissions | NOT RUN | Local configuration only |
+
+#### Changes made
+
+Added the Git remote `origin` for `https://github.com/hjoseph777/MFilesBridgeAccess.git` and recorded this report. Nothing was staged, committed, pushed, or fetched.
+
+#### Reflection results
+
+Not applicable; no COM API members used.
+
+#### Blockers
+
+None for local remote configuration.
+
+#### Not verified
+
+GitHub access, repository visibility, remote contents, and permission to push.
+
+#### Needs approval
+
+Any staging, commit, or push requires Harry's separate request.

@@ -1,0 +1,192 @@
+{
+    "Classes": [
+        {
+            "Name": "Custom (EcartAbs)",
+            "Description": "EcartAbs",
+            "CustomGroup": false,
+            "Class": "CL.Facture",
+            "Properties": [
+                {
+                    "Name": "Calculation (EcartAbsolu)",
+                    "Description": "EcartAbsolu",
+                    "SetValueTo": "PD.Ecartabsolu1",
+                    "DataType": "Calculate Expression",
+                    "Expression": "Abs(%PROPERTY_{PD.Ecart}%)",
+                    "KeepPreviousContent": false,
+                    "EvaluateAsExpression": true,
+                    "Condition": [
+                        {
+                            "Name": "Basic: Ecart != ; ",
+                            "ConditionType": "Basic Conditions",
+                            "BasicConditions": [
+                                {
+                                    "conditionType": "notEqual",
+                                    "expression": {
+                                        "type": "propertyValue",
+                                        "propertyDef": "PD.Ecart",
+                                        "indirectionLevels": []
+                                    },
+                                    "typedValue": {
+                                        "dataType": "float",
+                                        "value": {
+                                            "isNull": true
+                                        }
+                                    }
+                                }
+                            ],
+                            "arrayElementGuid": "b22a71ff-b73d-45af-b673-b0174d0ecdc1"
+                        }
+                    ],
+                    "arrayElementGuid": "07d8bcf4-9999-4062-9ce7-438711aad966"
+                }
+            ],
+            "arrayElementGuid": "6108afae-96f6-4fd5-a6e5-dde1dc140d49"
+        },
+        {
+            "Name": "Custom (Montant Valide)",
+            "Description": "Montant Valide",
+            "CustomGroup": false,
+            "Class": "CL.Facture",
+            "Properties": [
+                {
+                    "Name": "Set Static Value (ecart dans la limite oui)",
+                    "Description": "ecart dans la limite oui",
+                    "SetValueTo": "PD.MontantvalideBoleen",
+                    "DataType": "Set Static Values",
+                    "KeepPreviousContent": false,
+                    "StaticLookupValue": {
+                        "KeepPreviousContent": false,
+                        "Value": {
+                            "Mode": "Static",
+                            "TypedValue": {
+                                "dataType": "boolean",
+                                "value": {
+                                    "boolean": true
+                                }
+                            }
+                        }
+                    },
+                    "Condition": [
+                        {
+                            "Name": "Basic: EcartAbsolu <= 0.02; ",
+                            "ConditionType": "Basic Conditions",
+                            "BasicConditions": [
+                                {
+                                    "conditionType": "lessThanOrEqual",
+                                    "expression": {
+                                        "type": "propertyValue",
+                                        "propertyDef": "PD.Ecartabsolu1",
+                                        "indirectionLevels": []
+                                    },
+                                    "typedValue": {
+                                        "dataType": "float",
+                                        "value": {
+                                            "float": 0.02
+                                        }
+                                    }
+                                }
+                            ],
+                            "arrayElementGuid": "3437660c-7cfc-48c5-8619-4c9b87b4ee9e"
+                        }
+                    ],
+                    "arrayElementGuid": "147a8790-1a66-4aad-8cc8-7c965a082bd1"
+                },
+                {
+                    "Name": "Set Static Value (ecart superior value is no)",
+                    "Description": "ecart superior value is no",
+                    "SetValueTo": "PD.MontantvalideBoleen",
+                    "DataType": "Set Static Values",
+                    "KeepPreviousContent": false,
+                    "StaticLookupValue": {
+                        "KeepPreviousContent": false,
+                        "Value": {
+                            "Mode": "Static",
+                            "TypedValue": {
+                                "dataType": "boolean",
+                                "value": {
+                                    "boolean": false
+                                }
+                            }
+                        }
+                    },
+                    "Condition": [
+                        {
+                            "Name": "Basic: EcartAbsolu > 0.02; ",
+                            "ConditionType": "Basic Conditions",
+                            "BasicConditions": [
+                                {
+                                    "conditionType": "greaterThan",
+                                    "expression": {
+                                        "type": "propertyValue",
+                                        "propertyDef": "PD.Ecartabs2",
+                                        "indirectionLevels": []
+                                    },
+                                    "typedValue": {
+                                        "dataType": "float",
+                                        "value": {
+                                            "float": 0.02
+                                        }
+                                    }
+                                }
+                            ],
+                            "arrayElementGuid": "798b1f81-9ee7-40ac-9339-58e942e78e33"
+                        }
+                    ],
+                    "arrayElementGuid": "bb9073fb-0a1b-44ff-9228-646157d28a5d"
+                }
+            ],
+            "arrayElementGuid": "e6801d53-fac0-4e69-abd8-c742fcd86efb"
+        },
+        {
+            "Name": "Custom (Ecart)",
+            "Description": "Ecart",
+            "CustomGroup": false,
+            "Class": "CL.Facture",
+            "Properties": [
+                {
+                    "Name": "Calculation (Ecart)",
+                    "Description": "Ecart",
+                    "SetValueTo": "{2DC99F11-A42E-4314-8BE9-F40A0F7F251F}",
+                    "DataType": "Calculate Expression",
+                    "Expression": "%PROPERTY_{PD.Total}% - (%PROPERTY_{PD.Soustotal}% + %PROPERTY_{PD.Tps}% + %PROPERTY_{PD.Tvq}%)",
+                    "KeepPreviousContent": false,
+                    "arrayElementGuid": "af79af39-7e82-4c08-b6bf-5b517ede7b2a"
+                }
+            ],
+            "arrayElementGuid": "ed9c3d00-315b-41bc-b469-a81d054f30b5"
+        }
+    ],
+    "Settings": {
+        "RelobjSettings": {
+            "Frequency": {
+                "RecurrenceType": 1,
+                "Interval": {
+                    "Hours": 0,
+                    "Minutes": 5,
+                    "Seconds": 0,
+                    "RunOnVaultStartup": true
+                }
+            },
+            "StateTransitionFrequency": {
+                "RecurrenceType": 1,
+                "Interval": {
+                    "Hours": 0,
+                    "Minutes": 5,
+                    "Seconds": 0,
+                    "RunOnVaultStartup": true
+                }
+            },
+            "CleanupFrequency": {
+                "RecurrenceType": 1,
+                "Interval": {
+                    "Hours": 0,
+                    "Minutes": 5,
+                    "Seconds": 0,
+                    "RunOnVaultStartup": true
+                }
+            }
+        },
+        "LoopDetection": {},
+        "StatusReport": {}
+    }
+}

@@ -1,0 +1,285 @@
+{
+    "Classes": [
+        {
+            "Name": "Custom (Calcul facture)",
+            "Description": "Taxes et validation du montant",
+            "CustomGroup": false,
+            "Class": "CL.Facture",
+            "Properties": [
+                {
+                    "Name": "Calculation (TPS)",
+                    "Description": "Calculer la TPS si elle est vide",
+                    "SetValueTo": "PD.Tps",
+                    "DataType": "Calculate Expression",
+                    "Expression": "Round(%PROPERTY_{PD.Soustotal}% * 0.05, 2)",
+                    "KeepPreviousContent": false,
+                    "EvaluateAsExpression": true,
+                    "Condition": [
+                        {
+                            "Name": "Basic: TPS vide",
+                            "ConditionType": "Basic Conditions",
+                            "ReverseConditions": true,
+                            "BasicConditions": [
+                                {
+                                    "conditionType": "notEqual",
+                                    "expression": {
+                                        "type": "propertyValue",
+                                        "propertyDef": "PD.Tps",
+                                        "indirectionLevels": []
+                                    },
+                                    "typedValue": {
+                                        "dataType": "float",
+                                        "value": {
+                                            "isNull": true
+                                        }
+                                    }
+                                }
+                            ],
+                            "arrayElementGuid": "ba5bbeaf-a722-46c5-87fb-3053e2a6f4bc"
+                        },
+                        {
+                            "Name": "Basic: Sous-total non vide",
+                            "ConditionType": "Basic Conditions",
+                            "BasicConditions": [
+                                {
+                                    "conditionType": "notEqual",
+                                    "expression": {
+                                        "type": "propertyValue",
+                                        "propertyDef": "PD.Soustotal",
+                                        "indirectionLevels": []
+                                    },
+                                    "typedValue": {
+                                        "dataType": "float",
+                                        "value": {
+                                            "isNull": true
+                                        }
+                                    }
+                                }
+                            ],
+                            "arrayElementGuid": "c90a3b50-330a-4b24-99b7-b9a08c0e2079"
+                        }
+                    ],
+                    "arrayElementGuid": "d5099bda-13a6-4297-af2a-55a0cb908bbe"
+                },
+                {
+                    "Name": "Calculation (TVQ)",
+                    "Description": "Calculer la TVQ si elle est vide",
+                    "SetValueTo": "PD.Tvq",
+                    "DataType": "Calculate Expression",
+                    "Expression": "Round(%PROPERTY_{PD.Soustotal}% * 0.09975, 2)",
+                    "KeepPreviousContent": false,
+                    "EvaluateAsExpression": true,
+                    "Condition": [
+                        {
+                            "Name": "Basic: TVQ vide",
+                            "ConditionType": "Basic Conditions",
+                            "ReverseConditions": true,
+                            "BasicConditions": [
+                                {
+                                    "conditionType": "notEqual",
+                                    "expression": {
+                                        "type": "propertyValue",
+                                        "propertyDef": "PD.Tvq",
+                                        "indirectionLevels": []
+                                    },
+                                    "typedValue": {
+                                        "dataType": "float",
+                                        "value": {
+                                            "isNull": true
+                                        }
+                                    }
+                                }
+                            ],
+                            "arrayElementGuid": "3e2cc403-10ba-4014-9442-fce8ee5a6a11"
+                        },
+                        {
+                            "Name": "Basic: Sous-total non vide",
+                            "ConditionType": "Basic Conditions",
+                            "BasicConditions": [
+                                {
+                                    "conditionType": "notEqual",
+                                    "expression": {
+                                        "type": "propertyValue",
+                                        "propertyDef": "PD.Soustotal",
+                                        "indirectionLevels": []
+                                    },
+                                    "typedValue": {
+                                        "dataType": "float",
+                                        "value": {
+                                            "isNull": true
+                                        }
+                                    }
+                                }
+                            ],
+                            "arrayElementGuid": "fe511e2a-2ac2-4579-adf1-1ced1e65bbf2"
+                        }
+                    ],
+                    "arrayElementGuid": "2996f267-fe4f-4c1b-82b4-d303e89958f3"
+                },
+                {
+                    "Name": "Calculation (Ecart)",
+                    "Description": "Ecart",
+                    "SetValueTo": "PD.Ecart",
+                    "DataType": "Calculate Expression",
+                    "Expression": "%PROPERTY_{PD.Total}% - (%PROPERTY_{PD.Soustotal}% + %PROPERTY_{PD.Tps}% + %PROPERTY_{PD.Tvq}%)",
+                    "KeepPreviousContent": false,
+                    "EvaluateAsExpression": true,
+                    "arrayElementGuid": "af79af39-7e82-4c08-b6bf-5b517ede7b2a"
+                },
+                {
+                    "Name": "Calculation (EcartAbsolu)",
+                    "Description": "EcartAbsolu",
+                    "SetValueTo": "PD.Ecartabsolu1",
+                    "DataType": "Calculate Expression",
+                    "Expression": "Abs(%PROPERTY_{PD.Ecart}%)",
+                    "KeepPreviousContent": false,
+                    "EvaluateAsExpression": true,
+                    "Condition": [
+                        {
+                            "Name": "Basic: Ecart != ; ",
+                            "ConditionType": "Basic Conditions",
+                            "BasicConditions": [
+                                {
+                                    "conditionType": "notEqual",
+                                    "expression": {
+                                        "type": "propertyValue",
+                                        "propertyDef": "PD.Ecart",
+                                        "indirectionLevels": []
+                                    },
+                                    "typedValue": {
+                                        "dataType": "float",
+                                        "value": {
+                                            "isNull": true
+                                        }
+                                    }
+                                }
+                            ],
+                            "arrayElementGuid": "b22a71ff-b73d-45af-b673-b0174d0ecdc1"
+                        }
+                    ],
+                    "arrayElementGuid": "07d8bcf4-9999-4062-9ce7-438711aad966"
+                },
+                {
+                    "Name": "Set Static Value (Oui)",
+                    "Description": "ecart dans la limite oui",
+                    "SetValueTo": "PD.MontantvalideBoleen",
+                    "DataType": "Set Static Values",
+                    "KeepPreviousContent": false,
+                    "StaticLookupValue": {
+                        "KeepPreviousContent": false,
+                        "Value": {
+                            "Mode": "Static",
+                            "TypedValue": {
+                                "dataType": "boolean",
+                                "value": {
+                                    "boolean": true
+                                }
+                            }
+                        }
+                    },
+                    "Condition": [
+                        {
+                            "Name": "Basic: EcartAbsolu <= 0.02; ",
+                            "ConditionType": "Basic Conditions",
+                            "BasicConditions": [
+                                {
+                                    "conditionType": "lessThanOrEqual",
+                                    "expression": {
+                                        "type": "propertyValue",
+                                        "propertyDef": "PD.Ecartabsolu1",
+                                        "indirectionLevels": []
+                                    },
+                                    "typedValue": {
+                                        "dataType": "float",
+                                        "value": {
+                                            "float": 0.02
+                                        }
+                                    }
+                                }
+                            ],
+                            "arrayElementGuid": "3437660c-7cfc-48c5-8619-4c9b87b4ee9e"
+                        }
+                    ],
+                    "arrayElementGuid": "147a8790-1a66-4aad-8cc8-7c965a082bd1"
+                },
+                {
+                    "Name": "Set Static Value (Non)",
+                    "Description": "ecart superieur a la limite non",
+                    "SetValueTo": "PD.MontantvalideBoleen",
+                    "DataType": "Set Static Values",
+                    "KeepPreviousContent": false,
+                    "StaticLookupValue": {
+                        "KeepPreviousContent": false,
+                        "Value": {
+                            "Mode": "Static",
+                            "TypedValue": {
+                                "dataType": "boolean",
+                                "value": {
+                                    "boolean": false
+                                }
+                            }
+                        }
+                    },
+                    "Condition": [
+                        {
+                            "Name": "Basic: EcartAbsolu > 0.02; ",
+                            "ConditionType": "Basic Conditions",
+                            "BasicConditions": [
+                                {
+                                    "conditionType": "greaterThan",
+                                    "expression": {
+                                        "type": "propertyValue",
+                                        "propertyDef": "PD.Ecartabsolu1",
+                                        "indirectionLevels": []
+                                    },
+                                    "typedValue": {
+                                        "dataType": "float",
+                                        "value": {
+                                            "float": 0.02
+                                        }
+                                    }
+                                }
+                            ],
+                            "arrayElementGuid": "798b1f81-9ee7-40ac-9339-58e942e78e33"
+                        }
+                    ],
+                    "arrayElementGuid": "bb9073fb-0a1b-44ff-9228-646157d28a5d"
+                }
+            ],
+            "arrayElementGuid": "6108afae-96f6-4fd5-a6e5-dde1dc140d49"
+        }
+    ],
+    "Settings": {
+        "RelobjSettings": {
+            "Frequency": {
+                "RecurrenceType": 1,
+                "Interval": {
+                    "Hours": 0,
+                    "Minutes": 5,
+                    "Seconds": 0,
+                    "RunOnVaultStartup": true
+                }
+            },
+            "StateTransitionFrequency": {
+                "RecurrenceType": 1,
+                "Interval": {
+                    "Hours": 0,
+                    "Minutes": 5,
+                    "Seconds": 0,
+                    "RunOnVaultStartup": true
+                }
+            },
+            "CleanupFrequency": {
+                "RecurrenceType": 1,
+                "Interval": {
+                    "Hours": 0,
+                    "Minutes": 5,
+                    "Seconds": 0,
+                    "RunOnVaultStartup": true
+                }
+            }
+        },
+        "LoopDetection": {},
+        "StatusReport": {}
+    }
+}
