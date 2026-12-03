@@ -27523,6 +27523,49 @@ Alias and GUID resolution, application version compatibility, cross-group execut
 
 None.
 
+---
+
+### Report: Bridge apply preflight, 2026-12-02 18:53 -05:00
+
+#### Harry action needed
+
+See Blockers. Do not run an apply approval for the supplied GUID until a valid plan exists and the PRD phase entry conditions are met.
+
+#### Changes made
+
+Added this preflight report only. No script, blueprint, plan, approval, or vault data was changed.
+
+#### Reflection results
+
+No COM API members used.
+
+#### Blockers
+
+| Check | Result | Evidence |
+|---|---|---|
+| Current phase | BLOCKED | `docs/PROGRESS.md` says Phase 0 exit gate passed and Phase 1 awaits Harry's go-ahead; `docs/PHASES-CHECKLIST.md` still marks its steps unchecked. |
+| Apply entry condition | NOT MET | PRD Phase D requires steps 2.1, 2.2, 2.3, and 2.9 to pass before apply. |
+| Saved plan | NOT FOUND | `local\plans` contains no plan files; the supplied GUID `{11D342AD-9E42-4667-89BB-B2588535C645}` has no local plan to apply. |
+| Apply approval | NOT AVAILABLE | `bridge-approve.ps1` requires an existing valid plan and an interactive human confirmation. |
+
+The correct discovery script is `scripts\bridge-discover.ps1 -VaultName testVault`; the older `scripts\test-connection.ps1` has a different hard-coded vault GUID and was not run. No vault-connected command was run, despite the confirmation that M-Files Admin is online.
+
+#### Not verified
+
+Live Admin connectivity, current `testVault` metadata, whether the approved Acme blueprint still plans cleanly against the vault, and whether the supplied GUID was intended as a plan ID.
+
+#### Needs approval
+
+No apply approval can be issued without a valid plan and the required phase gates. Harry must perform the console approval himself when those prerequisites are met.
+
+#### Exact commands Harry must run now
+
+None. No valid apply command can be run for the supplied GUID.
+
+#### Not done
+
+No discovery, plan generation, approval-file creation, apply, readback, or rollback was performed.
+
 ### Report: Connecting GitHub remote, 2026-12-02 15:31 -05:00
 
 #### Harry action needed
@@ -27554,3 +27597,203 @@ GitHub access, repository visibility, remote contents, and permission to push.
 #### Needs approval
 
 Any staging, commit, or push requires Harry's separate request.
+
+### Report: Local MCP setup preflight, 2026-12-02 18:57 -05:00
+
+#### Harry action needed
+
+See Blockers. Complete the PRD Phase D.1 entry conditions before configuring or starting the MCP bridge.
+
+#### Changes made
+
+Added this report only. No MCP configuration, server code, package, or vault data was changed.
+
+#### Reflection results
+
+No COM API members used.
+
+#### Blockers
+
+| Check | Result | Evidence |
+|---|---|---|
+| Existing bridge implementation | PRESENT | `mcp\server.py` and the `scripts\bridge-*.ps1` commands are already in the repository. |
+| Local MCP configuration | STALE | `.mcp.json` points to `C:\Users\50594893\...`, not this checkout under `C:\Users\Owner\Xerox\MFilesBridgeAccess`. |
+| Runtime dependency | MISSING | Python 3.11 is available, but `mcp` is not installed outside the repository. |
+| MCP entry gate | NOT MET | PRD Phase D.1 requires steps 2.1, 2.2, 2.3, and 2.9; `docs\PROGRESS.md` says Phase 1 awaits Harry's go-ahead. |
+
+#### Not verified
+
+No virtual environment or package was installed, the MCP server was not started, and no stdio handshake or tool call was tested. No vault connection was made.
+
+#### Needs approval
+
+No vault approval was requested or created. This setup remains blocked by the PRD phase entry conditions.
+
+#### Exact commands Harry must run now
+
+None. Do not launch the MCP server until the entry conditions are met.
+
+#### Not done
+
+No `.mcp.json` edit, dependency installation, server startup, or vault operation was performed.
+
+#### Unexpected result
+
+The prior "Bridge apply preflight" report was inserted before a later report rather than at the end of this file. This report is at the end. Stopped without attempting to move or rewrite the earlier report.
+
+---
+
+### Report: Home computer MCP setup (DESKTOP-DKCS42P), 2026-12-02 20:19 -05:00
+
+Step: environment setup for the local MCP server on the home computer, at Harry's request in chat. Not a PRD phase step. No vault connection.
+
+#### Harry action needed
+
+Step 1: Restart the Claude desktop app (or reload this session) so it reloads `.mcp.json`. If Claude Code asks you to approve the project MCP server `mfiles-bridge`, approve it.
+Step 2: Before any vault tool (`vault_status`, `bridge_plan`, readback), confirm in chat that M-Files Admin is online (Hard rule 13).
+Step 3: Decide the PRD gate question in Blockers (whether the earlier "Local MCP setup preflight" block still applies).
+
+#### Changes made
+
+| Item | Result |
+|---|---|
+| Python 3.12.10 (64-bit) | Installed for user Owner with winget (`Python.Python.3.12`) at `C:\Python312`. The `py` launcher already listed 3.12 at that path, but the folder was missing. |
+| Virtual environment | Created at `C:\Users\Owner\MFilesBridge\venv` (Python 3.12.10, `mcp` 2.3.0). Outside the repo. |
+| `.mcp.json` | Now points to `C:\Users\Owner\MFilesBridge\venv\Scripts\python.exe` and `C:\Users\Owner\Xerox\MFilesBridgeAccess\mcp\server.py`. `env` stays empty: writes off. |
+| `.mcp.work.json` | New. An exact copy of the previous `.mcp.json` (work laptop paths under `C:\Users\50594893\...`). |
+| `.mcp.home.json` | New. Same content as the new `.mcp.json`, so you can switch machines by copying one over `.mcp.json`. |
+
+Not changed: `mcp\server.py`, `mcp\test_server.py`, `mcp\README.md` (it still shows the work laptop paths), scripts, blueprints.
+
+#### Reflection results
+
+No COM API members used.
+
+#### Checks run (Confirmed)
+
+| Check | Result |
+|---|---|
+| Offline tests `python -I mcp\test_server.py` | 21 tests, OK (child process mocked, no vault). |
+| JSON parse of `.mcp.json` | OK. |
+| Stdio `initialize` handshake to `server.py` | Answered with `serverInfo.name = mfiles-bridge`. No tool called. |
+| pwsh 7 | 64-bit at `C:\Program Files\PowerShell\7\pwsh.exe`; `server.py` picks this path first. A 32-bit pwsh 7.5.0 under `Program Files (x86)` comes first on PATH and is not used by the server. |
+
+#### Blockers
+
+The "Local MCP setup preflight" report (2026-12-02 18:57) states that PRD Phase D.1 entry conditions (steps 2.1, 2.2, 2.3, 2.9) are not met and says not to launch the MCP server. This setup was done at Harry's direct request and connects to no vault. Harry decides whether that block still applies before any vault tool is used.
+
+#### Not verified
+
+- Claude Code loading the new `.mcp.json` and listing the `mfiles-bridge` tools (needs an app restart).
+- `vault_status` and every other vault tool: not run (Hard rule 13).
+- M-Files COM access from 64-bit pwsh on this computer (M-Files 26.11.16675.2 and 26.8.16330.5 folders are present).
+- Whether `testVault` exists on this computer with GUID `A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2` (the GUID hard-coded in `server.py`).
+
+#### Needs approval
+
+None for this setup. Commit of `.mcp.json`, `.mcp.home.json`, `.mcp.work.json` only if Harry asks (Hard rule 8). Note: `.mcp.json` is tracked, so a commit with home paths breaks the work laptop until it copies `.mcp.work.json` back.
+
+#### Unexpected result
+
+The first venv, created under `%LOCALAPPDATA%\MFilesBridge\venv`, was redirected by the Claude app package into `AppData\Local\Packages\Claude_pzs8sxrjxfjjc\LocalCache\...`, so it would be invisible to a normal terminal. It was deleted and rebuilt at `C:\Users\Owner\MFilesBridge\venv`. Server logs still go to `%LOCALAPPDATA%\MFilesBridge\logs` and may land in that redirected folder when the server is started by the Claude app.
+
+---
+
+### Report: Home computer first vault_status (read-only), 2026-12-03
+
+Step: environment check of the home MCP bridge, at Harry's request in chat. Not a PRD phase step. Harry confirmed in chat that M-Files Admin is online (Hard rule 13).
+
+#### Harry action needed
+
+Step 1: Choose how the home `testVault` GUID `{11D342AD-9E42-4667-89BB-B2588535C645}` should be allowed (see Needs approval). No command to run until then.
+
+#### Changes made
+
+Added this report only. No script, server code, configuration or vault data was changed.
+
+#### Reflection results
+
+No COM API members used directly. The guard in `scripts\lib\bridge-guard.ps1` (line 3) pins `{A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2}`; `mcp\server.py` line 91 pins the same GUID. 48 files outside `docs\` contain that GUID (guard, `bridge-approve.ps1`, `bridge-apply.ps1`, `mcp\server.py`, `mcp\test_server.py`, and 43 spike scripts).
+
+#### Checks run (Confirmed)
+
+| Check | Result |
+|---|---|
+| Claude Code loaded `.mcp.json` | Yes. `mfiles-bridge` lists 7 tools. |
+| `bridge_status` (no vault) | ok; server 0.3.0, Python 3.12.10, pwsh 7.6.10, `writesEnabled` false. |
+| `vault_status` (read-only) | Refused: `E_VAULT_NOT_ALLOWED`, "Required vault name or GUID does not match.", exit code 1. The child process started; no counts returned; nothing written. |
+
+#### Blockers
+
+The home `testVault` GUID (`{11D342AD-9E42-4667-89BB-B2588535C645}`, given by Harry) differs from the GUID pinned in the guard (work laptop `testVault`). The guard refuses every vault call on this computer, as designed (Hard rule 1).
+
+#### Not verified
+
+- The home `testVault` GUID was stated by Harry, not read by the bridge.
+- Vault counts, metadata version and COM access from 64-bit pwsh on this computer.
+- Whether the earlier PRD gate block ("Local MCP setup preflight", 2026-12-02 18:57) still applies.
+
+#### Needs approval
+
+Changing the pinned GUID changes a safety guard, so Harry decides. Options:
+1. (Recommended) Allow the GUID per machine: the guard and `server.py` read an expected GUID from one source (for example a `BRIDGE_VAULT_GUID` value in `.mcp.home.json` / `.mcp.work.json`, or a git-ignored file under `local\`) and still refuse any mismatch. The work laptop keeps its GUID.
+2. Add the home GUID as a second allowed GUID in the guard, `server.py` and tests.
+3. Replace the pinned GUID with the home GUID (breaks the work laptop).
+Spike scripts under `scripts\spikes\` keep the work GUID in any option unless Harry asks otherwise.
+
+#### Not done
+
+No guard, server or config edit; no plan, approval, apply, readback or rollback.
+
+---
+
+### Report: Vault lookup by name instead of a fixed GUID, 2026-12-03
+
+Step: bridge guard change, at Harry's direct request in chat ("we should have never map using GUID because we change vault in real life; this was for testing"). Not a PRD phase step. Harry confirmed M-Files Admin online.
+
+#### Harry action needed
+
+Step 1: Restart the Claude desktop app (or reload the session) so the running MCP server loads the changed `mcp\server.py` (approval check). Read-only tools already use the new guard.
+Step 2: Commit only if you ask (Hard rule 8).
+
+#### Changes made
+
+| File | Change |
+|---|---|
+| `scripts\lib\bridge-guard.ps1` | `Connect-BridgeVault` resolves the vault by the exact name `testVault` (case-sensitive) and requires a valid GUID; the fixed GUID `{A7B85B37-...}` is removed. The logged-in vault must have the same GUID as the vault resolved by name. New helper `Test-BridgeVaultGuidText`. |
+| `scripts\bridge-apply.ps1` | Fixed GUID removed. New `Test-BoundVaultGuid`: the first GUID checked in a run (plan target, approval, journal, or connected vault) binds the run, and every later GUID must be the same. Used in the approval, plan target, connected vault and both journal checks; the provisioning preflight gets the bound GUID. |
+| `scripts\bridge-approve.ps1` | Fixed GUID removed. The approval file records the GUID from the plan (apply) or journal (rollback); `bridge-apply.ps1` then requires it to be the connected vault. |
+| `mcp\server.py` | `EXPECTED_VAULT_GUID` removed. The approval must name `testVault` and carry a valid GUID; the match to the plan and the connected vault is enforced by `bridge-apply.ps1`. |
+
+Not changed: `mcp\test_server.py` (fixture GUID only), 43 scripts under `scripts\spikes\` that still contain the office GUID (historical spikes and tests), `scripts\test-connection.ps1`, PRD (F18, F64, D43 say the GUID is recorded, not pinned in code).
+
+#### Reflection results
+
+No new COM API members. Members used were already in use: `GetVaultByName`, `.GUID`, `.Name`, `LogInToVaultAdministrative`, `GetGUID`.
+
+#### Checks run (Confirmed)
+
+| Check | Result |
+|---|---|
+| `scripts\check-ascii.ps1` | OK |
+| PowerShell parse of the 3 changed `.ps1` files | 0 errors each |
+| `python -I mcp\test_server.py` | 21 tests, OK |
+| `Test-BoundVaultGuid` offline | home binds; same GUID again true; office after home false; empty false; all-zero false |
+| `vault_status` (read-only, home computer) | ok. testVault: value lists 18, object types 7, properties 96, classes 7, workflows 0, metadata version 2 |
+
+Home `testVault` GUID (given by Harry): `{11D342AD-9E42-4667-89BB-B2588535C645}`. Office `testVault` GUID: `{A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2}`.
+
+#### Blockers
+
+None for read-only use. The earlier PRD gate note (Local MCP setup preflight, 2026-12-02 18:57) still needs Harry's decision before any plan or apply.
+
+#### Not verified
+
+- The changed approval check in `mcp\server.py` in the running server (needs a restart).
+- Plan, approve, apply, readback and rollback with the new guard; none was run.
+- The spike tests under `scripts\spikes\` with the new guard; not run.
+- The home vault GUID was not printed by the bridge (`vault_status` does not return it).
+
+#### Needs approval
+
+None. Commit on request only.

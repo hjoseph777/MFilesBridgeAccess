@@ -33,7 +33,15 @@ param(
 # workflows, states, (manual) transitions and classes.
 $ErrorActionPreference = 'Stop'
 $ExpectedVaultName = 'testVault'
-$ExpectedVaultGuid = [guid]'{A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2}'
+# The vault is found by name (libridge-guard.ps1). The first GUID checked in a run (plan, approval, journal
+# or connected vault) binds the run; every later GUID must be the same vault.
+$script:BoundVaultGuid = [guid]::Empty
+function Test-BoundVaultGuid([string]$Text) {
+    $parsed = [guid]::Empty
+    if (-not [guid]::TryParse($Text, [ref]$parsed) -or $parsed -eq [guid]::Empty) { return $false }
+    if ($script:BoundVaultGuid -eq [guid]::Empty) { $script:BoundVaultGuid = $parsed; return $true }
+    return ($parsed -eq $script:BoundVaultGuid)
+}
 $PlanDirectory = Join-Path $PSScriptRoot '..\local\plans'
 $JournalDirectory = Join-Path $PSScriptRoot '..\local\applied'
 $ApprovalDirectory = Join-Path $PSScriptRoot '..\local\approvals'
@@ -1598,8 +1606,7 @@ function Use-ApprovalFile([string]$Action, [string]$Id, [string]$Binding) {
     $approvedPlan = [guid]::Empty
     if (-not [guid]::TryParse([string]$approval.planId, [ref]$approvedPlan) -or $approvedPlan.ToString() -cne $planGuid) { return (& $fail 'E_NOT_APPROVED' 'The approval is for another plan.') }
     if ([string]$approval.action -cne $Action) { return (& $fail 'E_NOT_APPROVED' "The approval is not for $Action.") }
-    $approvedVault = [guid]::Empty
-    if ([string]$approval.vaultName -cne $ExpectedVaultName -or -not [guid]::TryParse([string]$approval.vaultGuid, [ref]$approvedVault) -or $approvedVault -ne $ExpectedVaultGuid) {
+    if ([string]$approval.vaultName -cne $ExpectedVaultName -or -not (Test-BoundVaultGuid ([string]$approval.vaultGuid))) {
         return (& $fail 'E_VAULT_NOT_ALLOWED' "The approval must name $ExpectedVaultName with its GUID.")
     }
     $field = if ($Action -ceq 'apply') { 'planFingerprint' } else { 'journalSha256' }
@@ -1722,7 +1729,7 @@ function Add-JournalEntry($Journal, [string]$Kind, [string]$Key, [string]$Name, 
 function Test-PlanTarget($Plan) {
     $guid = [guid]::Empty
     if ([string]$Plan.target.vaultName -cne $ExpectedVaultName -or
-        -not [guid]::TryParse([string]$Plan.target.vaultGuid, [ref]$guid) -or $guid -ne $ExpectedVaultGuid) {
+        -not (Test-BoundVaultGuid ([string]$Plan.target.vaultGuid))) {
         Add-Error 'E_VAULT_NOT_ALLOWED' "The plan target must be $ExpectedVaultName with its recorded GUID." 'plan.target'
         return $false
     }
@@ -1732,7 +1739,7 @@ function Test-PlanTarget($Plan) {
 function Test-ConnectedVault($Vault, [string]$Where) {
     $guid = [guid]::Empty
     if ($null -eq $Vault -or [string]$Vault.Name -cne $ExpectedVaultName -or
-        -not [guid]::TryParse([string]$Vault.GetGUID(), [ref]$guid) -or $guid -ne $ExpectedVaultGuid) {
+        -not (Test-BoundVaultGuid ([string]$Vault.GetGUID()))) {
         Add-Error 'E_VAULT_NOT_ALLOWED' 'Connected vault name or GUID does not match.' $Where
         return $false
     }
@@ -3450,7 +3457,7 @@ function Invoke-ProvisioningLiveApply([string]$Id, $Plan) {
         Add-Error 'E_API_READ' 'The provisioning adapter could not read the before-state.' 'securityChanges'
         return
     }
-    $preflightError = Get-ProvisioningFirstPassError $Plan $snapshot $apiFields $ExpectedVaultName $ExpectedVaultGuid.ToString() $ProvisioningProfile
+    $preflightError = Get-ProvisioningFirstPassError $Plan $snapshot $apiFields $ExpectedVaultName $script:BoundVaultGuid.ToString() $ProvisioningProfile
     if ($null -ne $preflightError) {
         Add-Error $preflightError.code $preflightError.message $preflightError.where
         return
@@ -4290,7 +4297,7 @@ function Invoke-RollbackPlan([string]$Id, [bool]$DoApply) {
     }
     $result.vault = [string]$journal.vaultName
     $guid = [guid]::Empty
-    if ([string]$journal.vaultName -cne $ExpectedVaultName -or -not [guid]::TryParse([string]$journal.vaultGuid, [ref]$guid) -or $guid -ne $ExpectedVaultGuid) {
+    if ([string]$journal.vaultName -cne $ExpectedVaultName -or -not (Test-BoundVaultGuid ([string]$journal.vaultGuid))) {
         Add-Error 'E_VAULT_NOT_ALLOWED' "The journal target must be $ExpectedVaultName with its recorded GUID." 'journal'
         return
     }
@@ -4490,7 +4497,7 @@ function Invoke-ProvisioningLiveReadback([string]$Id, $Journal) {
     $result.vault = [string]$Journal.vaultName
     $guid = [guid]::Empty
     if ($Journal.vaultName -cne $ExpectedVaultName -or
-        -not [guid]::TryParse([string]$Journal.vaultGuid, [ref]$guid) -or $guid -ne $ExpectedVaultGuid) {
+        -not (Test-BoundVaultGuid ([string]$Journal.vaultGuid))) {
         Add-Error 'E_VAULT_NOT_ALLOWED' 'The journal target does not match testVault and its recorded GUID.' 'journal'
         return
     }

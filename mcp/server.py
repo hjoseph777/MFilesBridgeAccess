@@ -88,7 +88,6 @@ SCRIPTS = {
 ALLOWED_FLAGS = {"-BlueprintPath", "-Json", "-PlanId", "-Rollback", "-Readback", "-Status", "-Apply", "-ApprovalFile"}
 VALUE_FLAGS = {"-BlueprintPath", "-PlanId", "-Rollback", "-Readback", "-ApprovalFile"}
 EXPECTED_VAULT_NAME = "testVault"
-EXPECTED_VAULT_GUID = uuid.UUID("A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2")
 APPROVAL_MINUTES = 15
 OUTPUT_CAP = 1_000_000
 ITEM_CAP = 200
@@ -222,7 +221,7 @@ def validate_approval_file(approval_file: Any, plan_id: str, action: str) -> Pat
         raise ToolInputError("E_NOT_APPROVED", "The approval is for another plan.")
     if data.get("action") != action:
         raise ToolInputError("E_NOT_APPROVED", f"The approval is not for {action}.")
-    if data.get("vaultName") != EXPECTED_VAULT_NAME or _guid_text(data.get("vaultGuid", "")) != str(EXPECTED_VAULT_GUID):
+    if data.get("vaultName") != EXPECTED_VAULT_NAME or not _guid_text(data.get("vaultGuid", "")):
         raise ToolInputError("E_VAULT_NOT_ALLOWED", f"The approval must name {EXPECTED_VAULT_NAME} with its GUID.")
     if action == "apply":
         try:

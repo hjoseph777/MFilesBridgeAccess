@@ -1,6 +1,13 @@
+# The bridge finds its vault by the exact name testVault (case-sensitive), not by a fixed GUID,
+# so each computer may have its own testVault. The GUID of the vault actually used is recorded
+# in each plan and journal, and bridge-apply.ps1 requires that every GUID in one run is the same.
+function Test-BridgeVaultGuidText([string]$Text) {
+    $parsed = [guid]::Empty
+    return ([guid]::TryParse($Text, [ref]$parsed) -and $parsed -ne [guid]::Empty)
+}
+
 function Connect-BridgeVault {
     $expectedName = 'testVault'
-    $expectedGuid = [guid]'{A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2}'
 
     try {
         $server = New-Object -ComObject MFilesAPI.MFilesServerApplication
@@ -19,10 +26,9 @@ function Connect-BridgeVault {
         $exception.Data['Code'] = 'E_VAULT_NOT_ALLOWED'
         throw $exception
     }
-    $targetGuid = [guid]::Empty
     if ($null -eq $target -or $target.Name -cne $expectedName -or
-        -not [guid]::TryParse([string]$target.GUID, [ref]$targetGuid) -or $targetGuid -ne $expectedGuid) {
-        $exception = [System.InvalidOperationException]::new('Required vault name or GUID does not match.')
+        -not (Test-BridgeVaultGuidText ([string]$target.GUID))) {
+        $exception = [System.InvalidOperationException]::new('Required vault name does not match or its GUID is not valid.')
         $exception.Data['Code'] = 'E_VAULT_NOT_ALLOWED'
         throw $exception
     }
@@ -36,7 +42,7 @@ function Connect-BridgeVault {
     }
     $vaultGuid = [guid]::Empty
     if ($null -eq $vault -or $vault.Name -cne $expectedName -or
-        -not [guid]::TryParse([string]$vault.GetGUID(), [ref]$vaultGuid) -or $vaultGuid -ne $expectedGuid) {
+        -not [guid]::TryParse([string]$vault.GetGUID(), [ref]$vaultGuid) -or $vaultGuid -ne [guid]([string]$target.GUID)) {
         $exception = [System.InvalidOperationException]::new('Logged-in vault name or GUID does not match.')
         $exception.Data['Code'] = 'E_VAULT_NOT_ALLOWED'
         throw $exception

@@ -12,7 +12,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ExpectedVaultName = 'testVault'
-$ExpectedVaultGuid = [guid]'{A7B85B37-4F4F-4047-9D9D-B16EC1A4B9F2}'
+# The vault is found by name; the approval names the GUID recorded in the plan or journal,
+# and bridge-apply.ps1 requires that GUID to be the connected vault.
 $ApprovalMinutes = 15
 $Root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $PlanDirectory = Join-Path $Root 'local\plans'
@@ -54,7 +55,9 @@ function Invoke-BridgeJson([string]$Script, [string[]]$Arguments) {
 
 function Test-Target([string]$Name, [string]$Guid) {
     $parsed = [guid]::Empty
-    return ($Name -ceq $ExpectedVaultName -and [guid]::TryParse($Guid, [ref]$parsed) -and $parsed -eq $ExpectedVaultGuid)
+    if (-not ($Name -ceq $ExpectedVaultName -and [guid]::TryParse($Guid, [ref]$parsed) -and $parsed -ne [guid]::Empty)) { return $false }
+    $script:TargetVaultGuid = $parsed
+    return $true
 }
 
 function Write-Counts([string]$Label, $Counts) {
@@ -83,7 +86,7 @@ $journalPath = Join-Path $JournalDirectory "$id.json"
 
 $approval = [ordered]@{
     approvalId = [guid]::NewGuid().ToString(); planId = $id; action = $action
-    vaultName = $ExpectedVaultName; vaultGuid = $ExpectedVaultGuid.ToString('B').ToUpperInvariant()
+    vaultName = $ExpectedVaultName; vaultGuid = ''
 }
 if ($ProvisioningProfile -ceq 'PersonGroup') { $approval.provisioningProfile = 'PersonGroup' }
 if ($DeleteOwnedAccounts) { $approval.rollbackOperation = 'deleteFirst' }
@@ -181,6 +184,7 @@ if ($action -ceq 'apply') {
     Write-Output "journal sha256: $($approval.journalSha256)"
 }
 
+$approval.vaultGuid = $script:TargetVaultGuid.ToString('B').ToUpperInvariant()
 $status = Invoke-BridgeJson 'bridge-apply.ps1' @('-Status')
 if (-not $status.ok) { Stop-Approval 'E_CONNECT' 'Could not read the vault status.' }
 Write-Output "vault: $ExpectedVaultName $($approval.vaultGuid)"
